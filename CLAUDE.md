@@ -53,7 +53,7 @@ need `build:dir` + `smoke` (proves node-pty survives packaging — load-bearing)
 - `src/preload/` — typed `contextBridge` seam; renderer never gets `ipcRenderer`/Node.
 - `src/renderer/` — React UI (sandboxed), view-state in Zustand (`stores/boardStore.ts`).
 - `src/mod/` — mods claude loads via `--plugin-dir`: `watcher-bridge` (reports), `watcher-memory`.
-- `src/shared/` — `ipc/contract.ts` (`CH` registry), `schemas/hookEvent.ts` (hook POST), `schemas/session.ts`.
+- `src/shared/` — `ipc/contract.ts` (`CH` registry), `schemas/hookEvent.ts` (hook POST), `schemas/session.ts`. `mobile/` (Android phone app: Expo, own tsc/eslint/Vitest, root lint ignores it; `modules/remote-service/` owns the socket; imports this as `@shared`): read `.claude/rules/mobile-design.md` first.
 - `src/__fixtures__/` — fake hook feed, launched-session fixtures (never shipped).
 
 Flow (one-way): launch spawn (minted `--session-id` + a channel token) → `reducer.upsertLaunched`;

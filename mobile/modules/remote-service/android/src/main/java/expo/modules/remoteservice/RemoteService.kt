@@ -23,10 +23,18 @@ class RemoteService : Service() {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     RemoteNotifications.init(this)
     val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
-    ServiceCompat.startForeground(this, RemoteNotifications.STATUS_ID, RemoteNotifications.statusNotification(this), type)
+    // `startForeground` can throw on Android 12+ (not allowed from the background) and 14+ (a type
+    // without its permission). Uncaught it crashes the process; instead the epoch's connection is
+    // stopped and JS is told (`failed`), like a refused `startForegroundService`.
+    val keep = ServiceStart.onStartCommand(
+      RemoteConnection.epoch,
+      RemoteConnection.gaveUp,
+      { ServiceCompat.startForeground(this, RemoteNotifications.STATUS_ID, RemoteNotifications.statusNotification(this), type) },
+      { RemoteConnection.failIfEpoch(it) }
+    )
     RemoteConnection.onGaveUp = { stopSelf() }
-    // Gave up before this ran (re-pair, revoke): nothing to keep alive, do not show "Connected".
-    if (lifecycle.onStart(this, RemoteConnection.epoch, RemoteConnection.gaveUp)) stopSelf()
+    // Refused, or gave up before this ran (re-pair, revoke): nothing to keep alive.
+    if (lifecycle.onStart(this, RemoteConnection.epoch, !keep)) stopSelf()
     return START_NOT_STICKY
   }
 

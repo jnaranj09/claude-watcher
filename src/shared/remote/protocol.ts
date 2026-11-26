@@ -45,8 +45,10 @@ export type RemoteErrorCode = (typeof REMOTE_ERROR_CODES)[number]
 const CodeSchema = z.enum(REMOTE_ERROR_CODES)
 
 const TerminalIdSchema = z.string().min(1).max(200)
+/** The most a single `input` frame may carry (a paste). */
+export const INPUT_MAX = 256 * 1024
 /** Same bounds as `CH.terminalResize` (`schemas/terminal.ts`): a view outside them is a bad frame. */
-const DimSchema = z.number().int().min(2).max(1000)
+export const DimSchema = z.number().int().min(2).max(1000)
 
 // ---- the board, as the phone sees it ----------------------------------------------------------
 
@@ -107,7 +109,7 @@ export const PhoneFrameSchema = z.discriminatedUnion('type', [
     .object({
       type: z.literal('input'),
       terminalId: TerminalIdSchema,
-      data: z.string().max(256 * 1024)
+      data: z.string().max(INPUT_MAX)
     })
     .strict(),
   z

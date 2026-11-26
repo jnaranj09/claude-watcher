@@ -9,7 +9,7 @@ import { PROTOCOL_VERSION, type MainFrame, type PhoneFrame } from '@shared/remot
 import { RPC_TIMEOUT_MS } from './constants'
 import { encodePhoneFrame, parseMainFrame } from './frames'
 import { createRpc, type Rpc } from './rpc'
-import { useConnectionStore, type ConnectionInput } from './state'
+import { useConnectionStore, type ConnectionInput, type ConnectionState } from './state'
 import { NativeStateEventSchema, type NativeStartConfig, type RemoteNative } from './transport'
 
 export interface ClientOptions {
@@ -17,6 +17,8 @@ export interface ClientOptions {
   appVersion: string
   now?: () => number
   apply?: (input: ConnectionInput, now: number) => void
+  /** The state `resume` reads (default: the connection store). */
+  state?: () => ConnectionState
   log?: (message: string) => void
   welcomeTimeoutMs?: number
 }
@@ -24,6 +26,8 @@ export interface ClientOptions {
 export interface Client {
   /** Start the socket with a stored token. */
   connect(config: { url: string; token: string }): void
+  /** The app came to the foreground: try again when the connection is not up (see `resume` below). */
+  resume(): void
   /** No token stored (or the user unpaired): stop the socket and show `notPaired`. */
   disconnect(): void
   send(frame: PhoneFrame): boolean
@@ -42,7 +46,9 @@ export function createClient(options: ClientOptions): Client {
   const apply = options.apply ?? ((input, at) => useConnectionStore.getState().apply(input, at))
   const log = options.log ?? ((m: string): void => console.warn(m))
   const timeoutMs = options.welcomeTimeoutMs ?? RPC_TIMEOUT_MS
+  const state = options.state ?? ((): ConnectionState => useConnectionStore.getState().state)
   const listeners = new Set<(frame: MainFrame) => void>()
+  let lastConfig: { url: string; token: string } | null = null
   let welcomeTimer: ReturnType<typeof setTimeout> | null = null
 
   const send = (frame: PhoneFrame): boolean => native.send(encodePhoneFrame(frame))
@@ -103,28 +109,43 @@ export function createClient(options: ClientOptions): Client {
     for (const listener of [...listeners]) listener(frame)
   }
 
+  function connect(config: { url: string; token: string }): void {
+    lastConfig = config
+    apply({ type: 'paired', hasToken: true }, now())
+    const start: NativeStartConfig = {
+      ...config,
+      protocolVersion: PROTOCOL_VERSION,
+      appVersion: options.appVersion
+    }
+    if (!native.start(start)) {
+      log(`${LOG} code=service_start_refused`)
+      apply({ type: 'transport', event: { kind: 'failed' } }, now())
+      return
+    }
+    // A listener that attaches after the socket opened still has to greet.
+    const current = NativeStateEventSchema.safeParse(native.currentState())
+    if (!current.success) log(`${LOG} code=bad_state_event path=currentState`)
+    else if (current.data.kind === 'open') onState(current.data)
+  }
+
   const offFrame = native.onFrame(onFrame)
   const offState = native.onState(onState)
 
   return {
-    connect(config) {
-      apply({ type: 'paired', hasToken: true }, now())
-      const start: NativeStartConfig = {
-        ...config,
-        protocolVersion: PROTOCOL_VERSION,
-        appVersion: options.appVersion
-      }
-      if (!native.start(start)) {
-        log(`${LOG} code=service_start_refused`)
-        apply({ type: 'transport', event: { kind: 'failed' } }, now())
-        return
-      }
-      // A listener that attaches after the socket opened still has to greet.
-      const current = NativeStateEventSchema.safeParse(native.currentState())
-      if (!current.success) log(`${LOG} code=bad_state_event path=currentState`)
-      else if (current.data.kind === 'open') onState(current.data)
+    connect,
+    resume() {
+      // Native already reconnects at once on the foreground while a socket exists. After a refused
+      // foreground-service start (or a `badUrl`) native has stopped and has none: start it again.
+      // `revoked` and `versionMismatch` need the phone to act (pair, update): a retry cannot help.
+      const current = state()
+      if (lastConfig === null || current === 'connected' || current === 'revoked') return
+      if (current === 'versionMismatch' || current === 'notPaired') return
+      const native_ = NativeStateEventSchema.safeParse(native.currentState())
+      if (native_.success && native_.data.kind === 'stopped') connect(lastConfig)
+      else native.reconnect()
     },
     disconnect() {
+      lastConfig = null
       native.stop()
       clearWelcomeTimer()
       rpc.rejectAll()

@@ -55,4 +55,56 @@ class ServiceStartTest {
     assertFalse(ok)
     assertEquals(listOf(3), stopped)
   }
+
+  // `startForeground` inside `onStartCommand` throws SecurityException when the type's permission is
+  // missing (Android 14+), and IllegalStateException when the app is not allowed to start one from
+  // the background (Android 12+): neither may escape the service.
+  @Test
+  fun aStartForegroundThatThrowsASecurityExceptionIsCaughtToo() {
+    val stopped = mutableListOf<Int>()
+    val ok = ServiceStart.launch(5, { throw SecurityException("missing FOREGROUND_SERVICE_SPECIAL_USE") }, { stopped.add(it) })
+    assertFalse(ok)
+    assertEquals(listOf(5), stopped)
+  }
+}
+
+class OnStartCommandTest {
+  @Test
+  fun aServiceThatPromotesItselfKeepsRunning() {
+    val failed = mutableListOf<Int>()
+    assertTrue(ServiceStart.onStartCommand(4, false, { }, { failed.add(it) }))
+    assertEquals(emptyList<Int>(), failed)
+  }
+
+  // The wrap `RemoteService.onStartCommand` relies on: a throwing `startForeground` must neither
+  // escape (it would crash the process) nor leave the service running with no connection.
+  @Test
+  fun aStartForegroundThatThrowsFailsThatEpochAndStopsTheService() {
+    val failed = mutableListOf<Int>()
+    assertFalse(ServiceStart.onStartCommand(4, false, { throw SecurityException("no permission") }, { failed.add(it) }))
+    assertEquals(listOf(4), failed)
+  }
+
+  @Test
+  fun aConnectionThatGaveUpBeforeTheStartStopsTheServiceWithoutAFailure() {
+    val failed = mutableListOf<Int>()
+    assertFalse(ServiceStart.onStartCommand(4, true, { }, { failed.add(it) }))
+    assertEquals(emptyList<Int>(), failed)
+  }
+}
+
+class FailIfEpochTest {
+  @Test
+  fun theCurrentEpochReportsFailedThenStops() {
+    val order = mutableListOf<String>()
+    assertTrue(ServiceStart.failIfEpoch(7, 7, { order.add("failed") }, { order.add("stop") }))
+    assertEquals(listOf("failed", "stop"), order)
+  }
+
+  @Test
+  fun aStaleEpochLeavesTheNewerConnectionAlone() {
+    val order = mutableListOf<String>()
+    assertFalse(ServiceStart.failIfEpoch(8, 7, { order.add("failed") }, { order.add("stop") }))
+    assertEquals(emptyList<String>(), order)
+  }
 }

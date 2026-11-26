@@ -13,6 +13,8 @@ export const NativeStateEventSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('upgradeRefused'), status: z.number().int() }).strict(),
   /** No TCP connection, or none within the connect timeout. */
   z.object({ kind: z.literal('failed') }).strict(),
+  /** The address OkHttp refuses to build a request for: it never gets better, native gave up. */
+  z.object({ kind: z.literal('badUrl') }).strict(),
   /** `stop()` ran, or native gave up (revoked, version mismatch): no reconnects until `start`. */
   z.object({ kind: z.literal('stopped') }).strict()
 ])

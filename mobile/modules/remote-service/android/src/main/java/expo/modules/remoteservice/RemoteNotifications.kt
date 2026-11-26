@@ -40,7 +40,7 @@ object RemoteNotifications {
 
   fun statusNotification(context: Context): Notification =
     NotificationCompat.Builder(context, STATUS_CHANNEL)
-      .setSmallIcon(android.R.drawable.stat_notify_sync)
+      .setSmallIcon(R.drawable.ic_stat_remote)
       .setContentTitle("Connected to your desktop")
       .setOngoing(true)
       .setVisibility(NotificationCompat.VISIBILITY_SECRET)
@@ -62,11 +62,11 @@ object RemoteNotifications {
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
     val publicVersion = NotificationCompat.Builder(context, ALERT_CHANNEL)
-      .setSmallIcon(android.R.drawable.stat_notify_chat)
+      .setSmallIcon(R.drawable.ic_stat_remote)
       .setContentTitle(PUBLIC_TEXT)
       .build()
     val notification = NotificationCompat.Builder(context, ALERT_CHANNEL)
-      .setSmallIcon(android.R.drawable.stat_notify_chat)
+      .setSmallIcon(R.drawable.ic_stat_remote)
       .setContentTitle(frame.title.ifEmpty { PUBLIC_TEXT })
       .setContentText(PUBLIC_TEXT)
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)

@@ -5,6 +5,7 @@
     "version": "0.1.0",
     "scheme": "claudewatcher",
     "orientation": "default",
+    "userInterfaceStyle": "automatic",
     "android": {
       "package": "com.claudewatcher.remote",
       "versionCode": 1,
@@ -27,7 +28,8 @@
             "usesCleartextTraffic": true
           }
         }
-      ]
+      ],
+      "expo-asset"
     ]
   }
 }

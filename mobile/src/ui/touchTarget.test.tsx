@@ -1,0 +1,137 @@
+// Sensor (mobile-design.md "Touch targets"): every pressable a primitive draws is at least 48 dp in
+// both directions, counting `hitSlop`. The size comes from the style (`width` / `height` or
+// `minWidth` / `minHeight`); a pressable with no height at all fails, because nothing then sets a
+// floor. A primitive added to `index.ts` without a sample here fails the coverage test.
+import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
+import type { ReactElement } from 'react'
+import { StyleSheet } from 'react-native'
+import { describe, expect, it } from 'vitest'
+import * as ui from './index'
+import { touch } from './tokens'
+
+const noop = (): void => {}
+
+const SAMPLES: Record<string, ReactElement[]> = {
+  Button: (['filled', 'tonal', 'outlined', 'text', 'deny'] as const).map((variant) => (
+    <ui.Button key={variant} label="OK" variant={variant} onPress={noop} />
+  )),
+  IconButton: [<ui.IconButton key="i" glyph="x" label="Close" onPress={noop} />],
+  KeyButton: [
+    <ui.KeyButton key="k" label="Esc" name="Escape" onPress={noop} />,
+    <ui.KeyButton key="l" label="Ctrl" name="Control" latched onPress={noop} />
+  ],
+  ListItem: [
+    <ui.ListItem key="a" title="One line" onPress={noop} />,
+    <ui.ListItem key="b" title="Two" supporting="lines" meta="2 min" onPress={noop} />
+  ],
+  NeedsCard: [
+    <ui.NeedsCard
+      key="n"
+      status="Needs you"
+      name="x"
+      command="Bash: ls"
+      age="2 min"
+      accessibilityLabel="x"
+      onPress={noop}
+    />
+  ],
+  Switch: [<ui.Switch key="s" label="Phone access" value onValueChange={noop} />],
+  TextField: [<ui.TextField key="t" label="Folder" value="" onChangeText={noop} />],
+  Dialog: [
+    <ui.Dialog
+      key="d"
+      visible
+      title="New session"
+      onDismiss={noop}
+      variant="sheet"
+      actions={<ui.Button label="Launch" onPress={noop} />}
+    >
+      <ui.Chip label="Review" selected onPress={noop} />
+    </ui.Dialog>
+  ],
+  Banner: [<ui.Banner key="b" lines={['Line']} actionLabel="Try again" onAction={noop} />],
+  TopBar: [
+    <ui.TopBar
+      key="b"
+      title="Sessions"
+      leading={{ glyph: 'm', label: 'Workspaces', onPress: noop }}
+      trailing={[{ glyph: '+', label: 'New session', onPress: noop }]}
+    />
+  ],
+  Chip: [<ui.Chip key="c" label="Scratch" selected={false} onPress={noop} />],
+  Tabs: [
+    <ui.Tabs
+      key="t"
+      selected="a"
+      onSelect={noop}
+      tabs={[
+        { key: 'a', label: 'Needs you', count: 2 },
+        { key: 'b', label: 'Working', count: 3 }
+      ]}
+    />
+  ]
+}
+
+/** Components with nothing to press. */
+const NOT_INTERACTIVE = new Set(['Text', 'StatusMark', 'ThemeProvider', 'SafeAreaProvider'])
+const HOOKS = new Set(['useColors', 'withAlpha', 'useSafeAreaInsets'])
+
+interface Slop {
+  top?: number
+  bottom?: number
+  left?: number
+  right?: number
+}
+
+function touchArea(node: ReactTestInstance): { width: number | null; height: number | null } {
+  const style = StyleSheet.flatten(node.props.style)
+  // `minWidth: 0` is the layout trick that lets a row's text truncate, not a floor: it counts as unset.
+  const num = (v: unknown): number | null => (typeof v === 'number' && v > 0 ? v : null)
+  const slop = (typeof node.props.hitSlop === 'object' ? node.props.hitSlop : {}) as Slop
+  const width = num(style.width) ?? num(style.minWidth)
+  const height = num(style.height) ?? num(style.minHeight)
+  return {
+    width: width === null ? null : width + (slop.left ?? 0) + (slop.right ?? 0),
+    height: height === null ? null : height + (slop.top ?? 0) + (slop.bottom ?? 0)
+  }
+}
+
+// React 19's renderer commits inside `act`.
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+async function targets(element: ReactElement): Promise<ReactTestInstance[]> {
+  let tree: ReactTestRenderer | undefined
+  await act(async () => {
+    tree = create(element)
+  })
+  return (tree as ReactTestRenderer).root.findAll(
+    (n) =>
+      typeof n.type === 'string' &&
+      (String(n.type) === 'Pressable' || String(n.type) === 'TextInput') &&
+      n.props.accessible !== false
+  )
+}
+
+describe('every primitive is covered', () => {
+  it('has a sample for each exported component', () => {
+    const exported = Object.keys(ui).filter((k) => !HOOKS.has(k) && !NOT_INTERACTIVE.has(k))
+    expect(exported.sort()).toEqual(Object.keys(SAMPLES).sort())
+  })
+})
+
+describe.each(Object.entries(SAMPLES))('%s', (_name, samples) => {
+  it.each(samples.map((s, i) => [i, s] as const))(
+    'sample %i: each touch target is at least 48 dp',
+    async (_i, element) => {
+      const found = await targets(element)
+      expect(found.length).toBeGreaterThan(0)
+      for (const node of found) {
+        const { width, height } = touchArea(node)
+        expect(height, 'a touch target needs a height or a minHeight').not.toBeNull()
+        expect(height ?? 0).toBeGreaterThanOrEqual(touch.min)
+        // A width left to the layout (a row that stretches) is allowed; a set one must reach 48 dp.
+        if (width !== null) expect(width).toBeGreaterThanOrEqual(touch.min)
+      }
+    }
+  )
+})

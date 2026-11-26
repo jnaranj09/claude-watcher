@@ -1,0 +1,45 @@
+---
+paths:
+  - 'mobile/src/**'
+  - 'mobile/App.tsx'
+  - 'mobile/eslint.config.mjs'
+---
+
+# Rule: the phone app's design system (`mobile/src/ui/`)
+
+Material 3 is the rule book, our own primitives are the parts, and our identity is tokens (spec
+2026-11-25 §9). No UI kit (`react-native-paper`, `@expo/ui`): Alternative O. Only primitives style a
+control; a screen composes them and lays them out with `View`.
+
+- **Touch targets are at least 48 dp, with 8 dp between neighbours.** A small visual gets a 48 dp
+  row (`Chip`) or `hitSlop` (`Switch`). Sensor: `mobile/src/ui/touchTarget.test.tsx` renders every
+  primitive exported from `mobile/src/ui/index.ts` and fails on a pressable under 48 dp or a primitive with
+  no sample. The 8 dp gap: Prose only.
+- **A 4 dp grid; every spacing and size number comes from `tokens.ts`** (`space`, `size`, `touch`,
+  `control`; a literal 0 is allowed). Sensor: `mobile/eslint.config.mjs` (`no-restricted-syntax`).
+- **Every colour is a role in `tokens.ts`**, copied from the owner's palette 2, Geist Mono (dark and
+  light). A hex literal anywhere else is a lint error. Sensor: `mobile/eslint.config.mjs`.
+- **Text contrast is at least 4.5:1, and 3:1 for large text, icons and outlines**, in both sets.
+  Gold on the light ground is only 1.6:1, so the Needs you disk, indicator and accent use `needsInk`.
+  Sensor: `mobile/src/ui/contrast.test.ts` (every text/background pair a primitive draws).
+- **Text follows the system font size: `allowFontScaling` is never turned off.** Type roles are the
+  M3 scale in `tokens.ts` (`type`). Sensor: `mobile/eslint.config.mjs`.
+- **Status is told by shape as well as colour** (`StatusMark`): Needs you a filled disk with `!`,
+  Working an open ring, Idle a hollow ring with a bar, unknown (the desktop is not answering) a
+  dashed ring. A status is never drawn as live while the desktop does not answer. Prose only.
+- **Pressed and focused states are an M3 state layer** (the content colour at 10 % over the
+  container, `stateLayer`). Prose only.
+- **Edge-to-edge:** content draws under the system bars and the top bar pads the status bar inset
+  (`useSafeAreaInsets`). Prose only.
+- **Predictive back:** `app.json` enables it, and a screen or sheet that handles back says so
+  (`useBack`, `Dialog.onDismiss`); a handled back never leaves the app. Prose only.
+- **Every control has a TalkBack name.** `IconButton`, `KeyButton` and `Switch` require a `label` or
+  `name`, `Button` falls back to its label, and Allow and Deny say which key they send. Sensor:
+  `tsc` (the props are required) and `mobile/src/terminal/ExtraKeys.test.tsx`.
+- **Allow and Deny show only while the session is `NeedsPermission` and its pending tool is not
+  `AskUserQuestion`.** Sensor: `mobile/src/screens/sessionModel.test.ts`.
+- **Every action ends in visible feedback**: a running one is `busy` and not pressable again, a
+  failed one shows one `Banner` line from `REMOTE_TERMS` (`useAction`). Prose only.
+- **Words:** new words go in `src/shared/copy/remoteTerms.ts`; words the desktop already types by
+  hand stay in `mobile/src/copy.ts` (`DESKTOP_WORDS`), because the desktop's
+  `copyTerms.guard.test.ts` keeps them out of `REMOTE_TERMS`. A screen never types a word. Prose only.

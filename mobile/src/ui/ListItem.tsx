@@ -1,0 +1,80 @@
+// An M3 list item: a leading slot, one or two text lines, and a meta or trailing slot. The whole row
+// is the touch target (56 dp one line, 72 dp two lines).
+import type { ReactNode } from 'react'
+import { Pressable, View } from 'react-native'
+import { Text } from './Text'
+import { useColors, withAlpha } from './theme'
+import { size, space, stateLayer } from './tokens'
+
+export interface ListItemProps {
+  title: string
+  supporting?: string
+  /** The supporting line is a command or a path: monospace. */
+  supportingMono?: boolean
+  /** Colour role of the supporting line. */
+  supportingTone?: 'onVar' | 'needsInk'
+  meta?: string
+  /** The chosen row of a list of choices (the shown workspace). */
+  selected?: boolean
+  leading?: ReactNode
+  onPress: () => void
+  /** The TalkBack name, when it must say more than the visible words. */
+  accessibilityLabel?: string
+  testID?: string
+}
+
+export function ListItem({
+  title,
+  supporting,
+  supportingMono = false,
+  supportingTone = 'onVar',
+  meta,
+  selected = false,
+  leading,
+  onPress,
+  accessibilityLabel,
+  testID
+}: ListItemProps): React.JSX.Element {
+  const c = useColors()
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={
+        accessibilityLabel ?? (supporting === undefined ? title : `${title}, ${supporting}`)
+      }
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      testID={testID}
+      style={({ pressed }) => ({
+        minHeight: supporting === undefined ? size.listItem : size.listItemTwo,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: space.lg,
+        paddingVertical: space.sm,
+        paddingHorizontal: space.lg,
+        backgroundColor: pressed
+          ? withAlpha(c.on, stateLayer.pressed)
+          : selected
+            ? c.surfHi
+            : 'transparent'
+      })}
+    >
+      {leading}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text variant="bodyLarge" numberOfLines={1}>
+          {title}
+        </Text>
+        {supporting !== undefined ? (
+          <Text variant="bodyMedium" tone={supportingTone} mono={supportingMono} numberOfLines={1}>
+            {supporting}
+          </Text>
+        ) : null}
+      </View>
+      {meta !== undefined ? (
+        <Text variant="labelSmall" tone="onVar">
+          {meta}
+        </Text>
+      ) : null}
+    </Pressable>
+  )
+}

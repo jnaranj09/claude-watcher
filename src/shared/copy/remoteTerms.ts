@@ -30,5 +30,61 @@ export const REMOTE_TERMS = {
   pairFailed: 'Could not start pairing.',
   revokeFailed: 'Could not revoke the phone.',
   /** The QR picture's accessible name. */
-  qrLabel: 'Pairing code for the phone app'
+  qrLabel: 'Pairing code for the phone app',
+
+  // ---- The phone app's own words (spec `## Copy`; step 8c). ---------------------------------------
+  /** The seen action: the desktop's word. The words the desktop types by hand (`Delete`,
+   *  `Archive`, `Rename`, `New session`, `Confirm delete`, `Workspaces`, ...) cannot live here:
+   *  `copyTerms.guard.test.ts` keeps them out of this file, so the phone has them in
+   *  `mobile/src/copy.ts` (`DESKTOP_WORDS`), checked against their desktop files. */
+  markSeen: 'Mark seen',
+  /** Allow and Deny send claude's own keys (`shared/remote/keys.ts`); the TalkBack labels say which. */
+  allow: 'Allow',
+  deny: 'Deny',
+  allowLabel: 'Allow: send 1',
+  denyLabel: 'Deny: send Escape',
+  /** The launch sheet. */
+  launch: 'Launch',
+  template: 'Template',
+  recentFolders: 'Recent folders',
+  typeAPath: 'Type a path',
+  /** The connection states (spec §7; Goal 8). */
+  noAnswer: "Can't reach the desktop. It may be asleep, closed, or Phone access is off.",
+  refused: 'The desktop refused the connection.',
+  revoked: 'This device was removed. Pair again from the desktop.',
+  versionMismatch: 'Update the phone app to match the desktop.',
+  connecting: 'Connecting…',
+  lastKnownScreen: 'Last known screen',
+  tryAgain: 'Try again',
+  /** The session list. */
+  moreActions: 'More actions',
+  backToSessions: 'Back to Sessions',
+  /** What the desktop shows a phone as until it is named (`Paired: Android phone`). */
+  defaultDeviceName: 'Android phone',
+  /** The page could not size the screen: no view is sent. */
+  terminalUnavailable: 'Could not size the terminal.',
+  /** Said after a card's text by TalkBack. */
+  openTerminal: 'Open terminal',
+  emptyColumn: 'No sessions here.',
+  /** Pairing. */
+  connectTitle: 'Connect to your desktop',
+  pairIntro: 'Pairing gives this phone a key to your sessions. It is done once.',
+  pairStep1: 'On the desktop, open Settings → Phone',
+  pairStep2: 'Turn on Phone access',
+  pairStep3: 'Choose Pair a phone, then scan the code',
+  tailscaleNote:
+    'The phone and the desktop talk only over your Tailscale network. Nothing goes through a cloud service.',
+  scanTheCode: 'Scan the code',
+  pairing: 'Pairing…',
+  cameraDenied: 'Allow the camera to scan the pairing code.',
+  invalidQr: 'That is not a pairing code for this app.',
+  pairCodeInvalid: 'The code expired or was used. Choose Pair a phone again on the desktop.',
+  /** How long a session has been in its column. */
+  ageNow: 'Now',
+  ageMinutes: (n: number): string => `${n} min`,
+  ageHours: (n: number): string => `${n} h`,
+  ageDays: (n: number): string => `${n} d`,
+  /** Failure lines of the phone's actions. */
+  actionFailed: 'Could not do that. Try again.',
+  loadFailed: 'Could not load the list. Try again.'
 } as const

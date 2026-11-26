@@ -12,5 +12,8 @@
   "ignoreBinaries": ["kwin_wayland", "ss", "mkfifo"],
   "rules": {
     "types": "off"
+  },
+  "ignoreIssues": {
+    "mobile/**": ["unlisted"]
   }
 }

@@ -1,0 +1,145 @@
+// One session's terminal (spec §9, owner pick "Terminal A"): the top bar, the xterm page, a thin
+// Deny/Allow strip while a permission prompt waits, one scrolling row of extra keys, then the system
+// keyboard. Back (button or gesture) returns to the list and the view sends `view {terminalId: null}`.
+import { useCallback, useState } from 'react'
+import { KeyboardAvoidingView, View } from 'react-native'
+import { WORDS } from '../copy'
+import { useConnectionStore } from '../connection/state'
+import { ApprovalStrip, ExtraKeys } from '../terminal/ExtraKeys'
+import { applyModifiers, NO_MODIFIERS, toggleModifier, type Modifiers } from '../terminal/keys'
+import { TerminalView } from '../terminal/TerminalView'
+import { Banner } from '../ui/Banner'
+import { Button } from '../ui/Button'
+import { TopBar } from '../ui/TopBar'
+import { useSafeAreaInsets } from '../ui/insets'
+import { useColors } from '../ui/theme'
+import { space } from '../ui/tokens'
+import { selectByTerminal, useBoardStore } from './boardStore'
+import { useClient } from './ClientContext'
+import { noticeFor } from './connectionNotice'
+import { useNavStore } from './navStore'
+import { newInPlace } from './remoteData'
+import { SessionActions } from './SessionActions'
+import { columnLabel, showsApproval } from './sessionModel'
+import { useAction } from './useAction'
+import { useBack } from './useBack'
+
+export function TerminalScreen({ terminalId }: { terminalId: string }): React.JSX.Element {
+  const c = useColors()
+  const insets = useSafeAreaInsets()
+  const client = useClient()
+  const state = useConnectionStore((s) => s.state)
+  const lastContactAt = useConnectionStore((s) => s.lastContactAt)
+  const session = useBoardStore((s) => selectByTerminal(s.sessions, terminalId))
+  const back = useNavStore((s) => s.back)
+  const [exited, setExited] = useState(false)
+  const [unavailable, setUnavailable] = useState(false)
+  const [restartKey, setRestartKey] = useState(0)
+  const [mods, setMods] = useState<Modifiers>(NO_MODIFIERS)
+  const [actions, setActions] = useState(false)
+  const respawn = useAction()
+
+  useBack(
+    useCallback(() => {
+      back()
+      return true
+    }, [back])
+  )
+
+  const connected = state === 'connected'
+  const inputOn = connected && !exited
+
+  const send = useCallback(
+    (data: string): void => {
+      if (inputOn) client.send({ type: 'input', terminalId, data })
+    },
+    [client, terminalId, inputOn]
+  )
+  // Typed on the soft keyboard or tapped as an extra key: a latched Ctrl or Alt is used up by it.
+  const type = useCallback(
+    (data: string): void => {
+      send(applyModifiers(data, mods))
+      setMods(NO_MODIFIERS)
+    },
+    [send, mods]
+  )
+
+  const subtitle = !connected
+    ? state === 'connecting'
+      ? WORDS.connecting
+      : WORDS.lastKnownScreen
+    : session === undefined
+      ? undefined
+      : [columnLabel(session.column), session.pendingToolName]
+          .filter((p) => p !== undefined && p !== '')
+          .join(' · ')
+  const notice = noticeFor(state, lastContactAt)
+
+  return (
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.bg }}>
+      <TopBar
+        small
+        title={session?.sessionName ?? WORDS.sessions}
+        {...(subtitle === undefined ? {} : { subtitle })}
+        subtitleTone={session?.column === 'needs-you' && connected ? 'needsInk' : 'onVar'}
+        leading={{ glyph: '←', label: WORDS.backToSessions, onPress: back }}
+        trailing={
+          session === undefined
+            ? []
+            : [{ glyph: '⋮', label: WORDS.moreActions, onPress: () => setActions(true) }]
+        }
+      />
+      {notice !== null ? (
+        <Banner
+          tone={notice.tone}
+          lines={notice.lines}
+          actionLabel={WORDS.tryAgain}
+          onAction={() => client.resume()}
+        />
+      ) : null}
+      {unavailable ? <Banner tone="error" lines={[WORDS.terminalUnavailable]} /> : null}
+      <View style={{ flex: 1, backgroundColor: c.termBg }}>
+        <TerminalView
+          terminalId={terminalId}
+          client={client}
+          connected={connected}
+          exited={exited}
+          restartKey={restartKey}
+          onData={type}
+          onExit={() => setExited(true)}
+          onUnavailable={() => setUnavailable(true)}
+        />
+      </View>
+      {exited ? (
+        <View style={{ padding: space.sm, backgroundColor: c.surf }}>
+          {respawn.failed ? <Banner tone="error" lines={[WORDS.actionFailed]} /> : null}
+          <Button
+            label={WORDS.newSession}
+            busy={respawn.busy}
+            disabled={!connected}
+            onPress={() =>
+              void respawn.run(async () => {
+                await newInPlace(client, terminalId)
+                setExited(false)
+                setRestartKey((k) => k + 1)
+              })
+            }
+          />
+        </View>
+      ) : null}
+      {inputOn && showsApproval(session) ? <ApprovalStrip onSend={send} /> : null}
+      <ExtraKeys
+        mods={mods}
+        onSend={type}
+        onToggle={(which) => setMods((m) => toggleModifier(m, which))}
+        disabled={!inputOn}
+      />
+      <View style={{ height: insets.bottom, backgroundColor: c.surf }} />
+      <SessionActions
+        session={actions && session !== undefined ? session : null}
+        onClose={() => setActions(false)}
+        onGone={back}
+      />
+    </KeyboardAvoidingView>
+  )
+}

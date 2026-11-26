@@ -11,7 +11,7 @@
 // plus `connecting` (a socket is being opened, or is open and has not been welcomed) and
 // `connected` (welcomed). Decisions, where the table is silent: any other close (1001 desktop
 // stopping, 1013 not ready, 1006 gone) is `noAnswer`; close 1008 (what main sends after a version
-// mismatch) is `versionMismatch`; a retry after `noAnswer` or `refused` keeps that state on screen
+// mismatch) is `versionMismatch`; an address OkHttp refuses (`badUrl`, native gave up) is `refused`; a retry after `noAnswer` or `refused` keeps that state on screen
 // (no flicker to `connecting`) until the desktop answers.
 import { create } from 'zustand'
 import type { MainFrame } from '@shared/remote/protocol'
@@ -70,6 +70,8 @@ function transport(
       return { ...prev, state: event.status === 401 ? 'revoked' : 'refused' }
     case 'failed':
       return FINAL.has(prev.state) ? prev : { ...prev, state: 'noAnswer' }
+    case 'badUrl':
+      return FINAL.has(prev.state) ? prev : { ...prev, state: 'refused' }
     case 'stopped':
       return prev
   }

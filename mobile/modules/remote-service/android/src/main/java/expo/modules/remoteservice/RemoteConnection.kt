@@ -25,7 +25,7 @@ data class ConnectionConfig(
  * (step 5a dry run, 2026-11-26). The device token goes in the `Authorization` header, never the URL.
  *
  * Every state is reported as a raw fact (`connecting`, `open`, `closed <code>`, `upgradeRefused
- * <status>`, `failed`, `stopped`); JS maps them to screens. Native only decides whether to retry
+ * <status>`, `failed`, `badUrl`, `stopped`); JS maps them to screens. Native only decides whether to retry
  * (`CloseDecision`). Alerts are shown natively and never queued or replayed.
  */
 object RemoteConnection {
@@ -87,6 +87,17 @@ object RemoteConnection {
     synchronized(lock) { if (epoch == atEpoch) stop() }
   }
 
+  /**
+   * Android refused the foreground service that was meant to keep this epoch's connection alive:
+   * tell JS (`failed`, shown as no answer, retried when the app is next in the foreground), then
+   * stop that connection. A newer `start` is left alone.
+   */
+  fun failIfEpoch(atEpoch: Int) {
+    synchronized(lock) {
+      ServiceStart.failIfEpoch(epoch, atEpoch, { emitLocked("failed", null) }, { stop() })
+    }
+  }
+
   fun stop() {
     synchronized(lock) {
       config = null
@@ -127,8 +138,9 @@ object RemoteConnection {
     val request = try {
       Request.Builder().url(cfg.url).header("Authorization", "Bearer ${cfg.token}").build()
     } catch (_: IllegalArgumentException) {
-      // A URL OkHttp refuses never gets better: report it and stop, do not retry for ever.
-      ended("failed", null, true)
+      // A URL OkHttp refuses never gets better: report `badUrl` (JS shows `refused`) and stop, do
+      // not retry for ever.
+      ended("badUrl", null, true)
       return
     }
     socket = http.newWebSocket(request, object : WebSocketListener() {

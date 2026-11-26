@@ -1,31 +1,83 @@
-// Placeholder shell for the foundation (step 8b): it shows the connection state as text. The
-// screens, the terminal view and the design system are step 8c.
+// The phone app's root: one connection client for every screen, the board wired to it, and the
+// screen the connection state and the route pick (pairing, the removed/update screens, the session
+// list, a terminal). The socket itself lives in native code (`modules/remote-service`).
 import Constants from 'expo-constants'
-import { useEffect } from 'react'
-import { Text, View } from 'react-native'
-import { createRemoteNative } from './modules/remote-service'
+import { useEffect, useState } from 'react'
+import { AppState, Linking, StatusBar, useColorScheme, View } from 'react-native'
+import { createRemoteNative, requestNotificationPermission } from './modules/remote-service'
 import { createClient } from './src/connection/client'
 import { useConnectionStore } from './src/connection/state'
-import { loadPairing } from './src/connection/tokenStore'
+import { clearPairing, loadPairing } from './src/connection/tokenStore'
+import { bindBoard } from './src/screens/boardBinding'
+import { ClientProvider } from './src/screens/ClientContext'
+import { PairingScreen } from './src/screens/PairingScreen'
+import { SessionListScreen } from './src/screens/SessionListScreen'
+import { StateScreen } from './src/screens/StateScreen'
+import { TerminalScreen } from './src/screens/TerminalScreen'
+import { parseTerminalLink, useNavStore } from './src/screens/navStore'
+import { SafeAreaProvider } from './src/ui/insets'
+import { useColors } from './src/ui/theme'
 
 // One source: app.json (`expo.version`), which `expo prebuild` copies into the APK.
 const APP_VERSION = Constants.expoConfig?.version ?? '0.0.0'
 
 export function App(): React.JSX.Element {
+  const [client] = useState(() =>
+    createClient({ native: createRemoteNative(), appVersion: APP_VERSION })
+  )
+  const colors = useColors()
+  const scheme = useColorScheme()
   const state = useConnectionStore((s) => s.state)
+  const route = useNavStore((s) => s.route)
 
   useEffect(() => {
-    const client = createClient({ native: createRemoteNative(), appVersion: APP_VERSION })
+    const unbind = bindBoard(client)
     void loadPairing().then((pairing) => {
       if (pairing === null) client.disconnect()
-      else client.connect(pairing)
+      else {
+        client.connect(pairing)
+        void requestNotificationPermission()
+      }
     })
-    return () => client.dispose()
-  }, [])
+    // Back in the foreground: native reconnects at once when it has a socket; `resume` also starts
+    // it again after a refused foreground service (step 8b review).
+    const appState = AppState.addEventListener('change', (next) => {
+      if (next === 'active') client.resume()
+    })
+    // An alert's tap: `claudewatcher://terminal/<terminalId>`.
+    const openLink = (url: string | null | undefined): void => {
+      const terminalId = url == null ? null : parseTerminalLink(url)
+      if (terminalId !== null) useNavStore.getState().open(terminalId)
+    }
+    void Linking.getInitialURL().then(openLink)
+    const link = Linking.addEventListener('url', ({ url }) => openLink(url))
+    return () => {
+      unbind()
+      appState.remove()
+      link.remove()
+      client.dispose()
+    }
+  }, [client])
+
+  // A removed device can never connect again: forget the token, so the next start shows pairing.
+  useEffect(() => {
+    if (state === 'revoked') void clearPairing()
+  }, [state])
+
+  let screen: React.JSX.Element
+  if (state === 'notPaired') screen = <PairingScreen />
+  else if (state === 'revoked' || state === 'versionMismatch')
+    screen = <StateScreen state={state} onPairAgain={() => client.disconnect()} />
+  else if (route.name === 'terminal')
+    screen = <TerminalScreen key={route.terminalId} terminalId={route.terminalId} />
+  else screen = <SessionListScreen />
 
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-      <Text accessibilityRole="header">{state}</Text>
-    </View>
+    <SafeAreaProvider>
+      <ClientProvider value={client}>
+        <StatusBar barStyle={scheme === 'light' ? 'dark-content' : 'light-content'} />
+        <View style={{ flex: 1, backgroundColor: colors.bg }}>{screen}</View>
+      </ClientProvider>
+    </SafeAreaProvider>
   )
 }
