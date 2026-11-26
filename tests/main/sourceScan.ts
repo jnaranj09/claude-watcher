@@ -88,11 +88,23 @@ function modViolations(from: string, file: string, specifiers: readonly string[]
   return hits
 }
 
+/** The layers and packages a file under `src/<from>` may not import. The remote server takes
+ *  everything it needs as injected values (spec 2026-11-25 §5): no `electron` import, not even a
+ *  type, under `src/main/remote/`. */
+function bannedFor(
+  from: string
+): { layers: readonly string[]; packages: readonly string[] } | undefined {
+  if (from.startsWith('main/remote/')) {
+    return { layers: BANNED_LAYERS['main']?.layers ?? [], packages: ['electron'] }
+  }
+  return BANNED_LAYERS[from.split('/')[0] ?? '']
+}
+
 /** `<file> → <target>` for each specifier that crosses a banned layer line. */
 export function layerViolations(file: string, specifiers: readonly string[]): string[] {
   const from = srcRel(file)
   if (from.startsWith('mod/')) return modViolations(from, file, specifiers)
-  const banned = BANNED_LAYERS[from.split('/')[0] ?? '']
+  const banned = bannedFor(from)
   if (banned === undefined) return []
   const hits: string[] = []
   for (const spec of specifiers) {
@@ -104,6 +116,56 @@ export function layerViolations(file: string, specifiers: readonly string[]): st
     }
   }
   return hits
+}
+
+/** `src/shared/` is imported by the phone app too (spec 2026-11-25 §9): a bare import there is
+ *  `zod`, or `@xterm/xterm` as a TYPE only. Anything else (a Node module, `electron`, `ws`) would
+ *  not load on the phone. Relative imports are the layer rule's business. */
+export function sharedPackageViolations(file: string, sf: ts.SourceFile): string[] {
+  const from = srcRel(file)
+  if (!from.startsWith('shared/')) return []
+  const hits: string[] = []
+  for (const { spec, typeOnly } of importSites(sf)) {
+    if (spec.startsWith('.') || spec === 'zod') continue
+    if (spec !== '@xterm/xterm') hits.push(`${from} → ${spec}`)
+    else if (!typeOnly) hits.push(`${from} → ${spec} (value import)`)
+  }
+  return hits
+}
+
+interface ImportSite {
+  spec: string
+  /** `import type`, `export type … from` or an `import('x')` type: erased at build, never loaded. */
+  typeOnly: boolean
+}
+
+const siteOf = (literal: ts.Node | undefined, typeOnly: boolean): ImportSite | null =>
+  literal !== undefined && ts.isStringLiteral(literal) ? { spec: literal.text, typeOnly } : null
+
+/** The import, re-export, `import('x')` type or dynamic import a node is, or null. */
+function importSiteOf(node: ts.Node): ImportSite | null {
+  if (ts.isImportDeclaration(node)) {
+    return siteOf(node.moduleSpecifier, node.importClause?.isTypeOnly === true)
+  }
+  if (ts.isExportDeclaration(node)) return siteOf(node.moduleSpecifier, node.isTypeOnly)
+  if (ts.isImportTypeNode(node)) {
+    return ts.isLiteralTypeNode(node.argument) ? siteOf(node.argument.literal, true) : null
+  }
+  if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+    return siteOf(node.arguments[0], false)
+  }
+  return null
+}
+
+function importSites(sf: ts.SourceFile): ImportSite[] {
+  const out: ImportSite[] = []
+  const visit = (node: ts.Node): void => {
+    const site = importSiteOf(node)
+    if (site !== null) out.push(site)
+    ts.forEachChild(node, visit)
+  }
+  visit(sf)
+  return out
 }
 
 // ── Silent catches (technical-taste §5b-17) ─────────────────────────────────────────────────────

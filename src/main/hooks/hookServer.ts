@@ -44,6 +44,7 @@ import { buildHookResponseBody } from './hookResponse'
 import { channelAllows, parseChannelPath, type HookGrant } from './hookChannel'
 import type { BoundaryErrorRecord } from '../c9watch/reducer'
 import type { McpRoute } from '../mcp/mcpEndpoint'
+import { hasOriginHeader } from '../net/requestGuards'
 
 /** A token route's answer: 200 with its JSON body, or 400 whose path and code the server logs as a
  *  boundary error, never with a value. */
@@ -203,7 +204,7 @@ export function createHookServer(options: HookServerOptions): HookServer {
     // web page the operator opens could otherwise post here. Claude's own hook POST carries no
     // `Origin` (probe 2026-09-28, claude 2.1.284: axios, no Origin/Referer). Refuse before the
     // body is read; log the CODE only — never the origin, it names the page.
-    if (req.headers.origin !== undefined) {
+    if (hasOriginHeader(req.headers)) {
       log({ path: '(request)', code: 'origin_rejected' })
       res.writeHead(403).end()
       return

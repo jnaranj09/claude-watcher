@@ -158,6 +158,8 @@ import { createExternalLinks } from './links/externalLinks'
 import { applicationMenuTemplate, installDevToolsToggle } from './appMenu/appMenu'
 import { createServerHealth } from './serverHealth'
 import { ServerHealthSchema, type ServerHealth } from '../shared/schemas/serverHealth'
+import { wireRemote, type RemoteWiring } from './remote/wireRemote'
+import type { RemoteState } from '../shared/schemas/remote'
 import { createStorageHealth } from './storageHealth'
 import { StorageHealthSchema, type StorageHealth } from '../shared/schemas/storageHealth'
 import { claimSingleInstance } from './lifecycle/singleInstance'
@@ -253,6 +255,14 @@ function pushServerHealth(health: ServerHealth): void {
   }
   for (const win of BrowserWindow.getAllWindows()) {
     if (!win.webContents.isDestroyed()) win.webContents.send(CH.serverHealth, r.data)
+  }
+}
+
+// The phone remote's state (spec 2026-11-25 §5) — pushed to the window on every health or device
+// change. `wireRemote` validates AT SOURCE before it calls this; the push re-checks nothing more.
+function pushRemoteState(state: RemoteState): void {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.webContents.isDestroyed()) win.webContents.send(CH.remoteState, state)
   }
 }
 
@@ -361,6 +371,8 @@ let hub: SessionHub | null = null
 // starts or stops the listener — settings drive it (`apply`), quit ends it (`stop`).
 let apiTokenStore: ApiTokenStore | null = null
 let apiLifecycle: ApiLifecycle | null = null
+/** The phone remote (remote/wireRemote.ts): null until app-ready. */
+let remote: RemoteWiring | null = null
 
 // Custom themes — the folder scanner and the apply lifecycle, built after app-ready (userData).
 let themeScanner: ThemeScanner | null = null
@@ -840,6 +852,7 @@ const createWindow = makeCreateWindow({
   ptys,
   getSettingsStore: () => settingsStore,
   getApiLifecycle: () => apiLifecycle,
+  getRemote: () => remote,
   getThemeLifecycle: () => themeLifecycle,
   getHub: () => hub,
   teardownWindowTerminals,
@@ -1468,6 +1481,16 @@ app
     if (SMOKE) apiLifecycle.apply({ apiEnabled: true, apiPort: 0 })
     registerApiIpc()
 
+    // The phone remote — nothing binds here either: the stored switch is applied on the window's
+    // first `did-finish-load` (createWindow). Does nothing under SMOKE.
+    remote = wireRemote({
+      dir: app.getPath('userData'),
+      ipc,
+      push: pushRemoteState,
+      report: storageHealth.reporterFor('remote'),
+      smoke: SMOKE
+    })
+
     await modsInstalled
 
     // NOTE: there is NO hook registration step — not here, not per-launch. The hook block is
@@ -1603,6 +1626,7 @@ app.on('before-quit', (e) => {
 // contained and logged by code).
 app.on('will-quit', () => {
   apiLifecycle?.stop()
+  remote?.stop()
   // Memory — close the WAL database cleanly. Null first, so a late invoke answers
   // `memory_unavailable` instead of touching a closed file; `close` never throws.
   const closing = memory

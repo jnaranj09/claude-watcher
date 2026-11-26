@@ -88,6 +88,8 @@ import type {
   ThemeApplyResult,
   ServerHealth,
   StorageHealth,
+  RemoteState,
+  RemotePairStartResult,
   ShellOpenRequest,
   ShellOpenResult,
   SessionSetupState,
@@ -956,6 +958,32 @@ const storageHealthApi = {
 
 export type StorageHealthApi = typeof storageHealthApi
 
+// The phone remote (spec 2026-11-25 §5, §6) — Settings → Phone. Main owns the server, the pairing
+// and the device; the renderer asks for the state once, follows the push, and sends four requests.
+// CH.* consts only.
+const remoteApi = {
+  getState(): Promise<RemoteState> {
+    return ipcRenderer.invoke(CH.remoteState)
+  },
+  /** Subscribe to every health or device change. Returns unsubscribe. */
+  onState(cb: (state: RemoteState) => void): () => void {
+    const listener = (_evt: unknown, state: RemoteState): void => cb(state)
+    ipcRenderer.on(CH.remoteState, listener)
+    return () => ipcRenderer.removeListener(CH.remoteState, listener)
+  },
+  setEnabled(enabled: boolean): Promise<RemoteState> {
+    return ipcRenderer.invoke(CH.remoteSetEnabled, { enabled })
+  },
+  pairStart(): Promise<RemotePairStartResult> {
+    return ipcRenderer.invoke(CH.remotePairStart)
+  },
+  revoke(): Promise<void> {
+    return ipcRenderer.invoke(CH.remoteRevoke)
+  }
+}
+
+export type RemoteApi = typeof remoteApi
+
 // Context (spec 2026-10-18 §4) — what a session's claude loaded, and its instruction files'
 // history. The renderer sends a session id + file index or a version id, never a path. A refusal
 // rejects with its code (contextCopy.ts maps it). CH.* consts only.
@@ -1044,6 +1072,8 @@ if (process.contextIsolated) {
     contextBridge.exposeInMainWorld('serverHealth', serverHealthApi)
     // Storage health — unreadable / unwritable store files (storage-health:get / :changed).
     contextBridge.exposeInMainWorld('storageHealth', storageHealthApi)
+    // The phone remote — Settings → Phone (remote:state / :set-enabled / :pair-start / :revoke).
+    contextBridge.exposeInMainWorld('remote', remoteApi)
     // Context — a session's loaded setup and its file history (session-setup:* / file-history:*).
     contextBridge.exposeInMainWorld('context', contextApi)
     // Drive and e2e profiles only: no other profile has the bridge, as none has the channel.
@@ -1107,6 +1137,8 @@ if (process.contextIsolated) {
   window.serverHealth = serverHealthApi
   // @ts-ignore — dead branch (contextIsolation=false is forbidden); Window.storageHealth is in index.d.ts
   window.storageHealth = storageHealthApi
+  // @ts-ignore — dead branch (contextIsolation=false is forbidden); Window.remote is in index.d.ts
+  window.remote = remoteApi
   // @ts-ignore — dead branch (contextIsolation=false is forbidden); Window.context is in index.d.ts
   window.context = contextApi
 }

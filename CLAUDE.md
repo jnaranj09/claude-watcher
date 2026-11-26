@@ -22,13 +22,11 @@ and tag their own picks `[AGENT]` in the spec.
 ## Commands
 
 `npm run dev` (HMR) · `build` (typecheck + bundle) · `build:dir` (packaged) · `typecheck` · `lint` ·
-`format` · `test` / `test:watch` (Vitest) · `test:e2e` (Playwright-Electron) · `test:coverage` then
-`crap` · `test:acceptance` (local) · `smoke` (after `build:dir`, or `smoke:packaged`) · release: `.claude/rules/release.md`.
-Single test — Vitest projects `unit` (jsdom), `shared-node`, `main-unit`, `zone-berlin` (node):
-`npx vitest run <file>` · `npx vitest run --project main-unit -t "desync"`.
+`format` · `test` / `test:watch` (Vitest) · `test:e2e` (Playwright-Electron) · `test:coverage` then `crap` ·
+`test:acceptance` (local) · `smoke` (after `build:dir`, or `smoke:packaged`) · release: `.claude/rules/release.md`.
+Single test — Vitest projects `unit` (jsdom), `shared-node`, `main-unit`, `zone-berlin` (node): `npx vitest run <file>` · `npx vitest run --project main-unit -t "desync"`.
 
-**Four profiles, four port sets — never ask the operator to close anything** (window titles end
-`(dev)` / `(drive)` / `(e2e)`; `src/main/profile.ts`):
+**Four profiles, four port sets — never ask the operator to close anything** (window titles end `(dev)` / `(drive)` / `(e2e)`; `src/main/profile.ts`):
 
 | Profile                                                | hook  | API   | userData                                            |
 | ------------------------------------------------------ | ----- | ----- | --------------------------------------------------- |
@@ -36,6 +34,8 @@ Single test — Vitest projects `unit` (jsdom), `shared-node`, `main-unit`, `zon
 | dev (`npm run dev`, signal `ELECTRON_RENDERER_URL`)    | 19279 | 19281 | `~/.config/claude-watcher-dev`                      |
 | drive (`CLAUDE_WATCHER_PROFILE=drive`, `tests/drive/`) | 29279 | 29281 | `~/.config/claude-watcher-drive`                    |
 | e2e (`CLAUDE_WATCHER_PROFILE=e2e`, `tests/e2e/`)       | 39279 | 39281 | temp dir per launch (`CLAUDE_WATCHER_E2E_DATA_DIR`) |
+
+- The phone remote server's port per profile: 9283 / 19283 / 29283 / 39283 (`REMOTE_PORTS`). Sensor: `profile.remote.test.ts`.
 
 **Visual changes:** tests cannot see CSS. `npm run build`, then drive the built app
 (`tests/drive/driveApp.mjs`) — recipe in `.claude/rules/run-app.md`.
@@ -45,7 +45,7 @@ need `build:dir` + `smoke` (proves node-pty survives packaging — load-bearing)
 ## Architecture
 
 - `src/main/` — main process. **node-pty runs HERE only.** `c9watch/` (reducer → enrich → ship;
-  historical name), `hooks/`, `pty/`, `kde/`, `lifecycle/`, `persistence/`, `api/`, `themes/`,
+  historical name), `hooks/`, `pty/`, `kde/`, `lifecycle/`, `persistence/`, `api/`, `remote/` (phone server, no `electron`), `themes/`,
   `mods/` (mod installs + host, Context), `ipc/` (trusted wrapper + every `register*Ipc`), `window/`
   (`createWindow`). `index.ts` = lifecycle + wiring only.
 - `src/main/hub/` — `SessionHub` + the session engine: main's session truth for the app's life,
@@ -166,8 +166,8 @@ answered; only `index.ts` may import `ipcMain` (guard). Exception: electron-stor
 no RunAsNode / NODE_OPTIONS / `--inspect`, asar-only (`electron-builder.yml`). **Smoke channels
 exist only under `C9_SMOKE=1`** (`smoke/smokeIpc.ts`, SEC-8): `CH.ptyStart`/`ptyInput`/`ptyResize`/
 `smokeReport` go through `registerSmokeIpc`; `CH.smokeConfig` is always registered. **A session id is no credential** (on argv): hooks, `/mod/report`, `/mod/prompt` need its channel token in the path (`hooks/hookChannel.ts`; 401 without, 403 for another live session; T-D13).
-- **`CH.driveFakePhoneView` and `window.drive` exist only in the drive and e2e profiles**
-  (`registerDriveIpc.ts`, guard `driveIpc.guard.test.ts`).
+- **The remote server (`remote/`) is the one non-loopback listener:** only the `tailscale0` address in 100.64.0.0/10, `Origin` header 403, the paired device's token (sha256 only, 0600 file; revoke closes with 4401). Sensor: `remoteBind.guard`, `layers.guard`; T-P1–T-P5.
+- **`CH.driveFakePhoneView` and `window.drive` exist only in the drive and e2e profiles** (`registerDriveIpc.ts`, guard `driveIpc.guard.test.ts`).
 
 ## No application menu (`appMenu/appMenu.ts`); focused-view keys (`lib/terminalFocus.ts`, R1/R27/R10)
 

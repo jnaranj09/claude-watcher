@@ -40,7 +40,9 @@ export const STORE_NAMES = [
   // A goal's `GOALS.md` in its project folder (spec 2026-10-29): only a failure no goal can show.
   'goals_file',
   // The memory database (spec 2026-11-11): <userData>/claude-watcher-memory.db.
-  'memory'
+  'memory',
+  // The remote server's settings and paired device (spec 2026-11-25 §5): <userData>/claude-watcher-remote.json.
+  'remote'
 ] as const
 export const STORAGE_PROBLEM_CODES = [
   'corrupt_reset',

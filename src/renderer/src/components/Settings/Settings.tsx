@@ -1,5 +1,5 @@
 // Settings — the app's preferences, on the ONE two-column shell (spec 2026-09-29 §3): a rail of
-// categories (Notifications, Appearance, Terminal, Memory, Keyboard, API) and the chosen category's
+// categories (Notifications, Appearance, Terminal, Memory, Keyboard, API, Phone) and the chosen category's
 // controls on the right. Every control persists on change through `persistSetting` (over
 // `persistSettingsPatch`: optimistic + persist + rollback), so there is no Save. It opens on
 // Notifications and never shows a placeholder. Action results are the dialog's ONE toast;
@@ -56,6 +56,7 @@ import {
 } from '../../../../shared/launch/claudeVersion'
 import { Button } from '../Button/Button'
 import { Callout } from '../Callout/Callout'
+import { PhoneSettings } from './PhoneSettings'
 import { KeyChordRecorder } from '../ShortcutsDialog/KeyChordRecorder'
 import { reminderSummary } from './reminderSummary'
 import {
@@ -957,6 +958,7 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }): JSX.Elemen
                   )}
                 </>
               )}
+              {category === 'phone' && <PhoneSettings />}
             </div>
           </ManageDialog.Pane>
         </ManageDialog.Columns>

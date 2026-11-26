@@ -14,8 +14,8 @@ a webhook) can create a card and watch it. OFF by default (`settings.apiEnabled`
 STATE — never prompts, assistant prose or tool input. Config (workspaces, templates incl.
 `initialPrompt`) is readable; session content never is.
 
-- A second, separate remote server (Tailscale address only, device token) is allowed; HTTP `/v1`
-  rules below are unchanged. Prose only.
+- A second, separate remote server (`src/main/remote/`: Tailscale address only, device token) is
+  allowed; HTTP `/v1` rules below are unchanged. Prose only.
 
 ## Canonical command
 

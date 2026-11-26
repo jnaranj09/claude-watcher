@@ -339,6 +339,17 @@ export const CH = {
   storageHealthGet: 'storage-health:get',
   storageHealth: 'storage-health:changed',
 
+  // The phone remote (spec 2026-11-25 §5, §6): `remote:state` is BOTH the invoke that returns the
+  // RemoteState (asked on mount) and the main → renderer push on every health or device change,
+  // validated at source (RemoteStateSchema). `remote:set-enabled` ({ enabled }, untrusted:
+  // RemoteSetEnabledSchema) → RemoteState; `remote:pair-start` → RemotePairStartResult (the QR
+  // payload, or the refusal `remote_not_listening`); `remote:revoke` → void, throws
+  // `store_write_failed` when the disk refuses the delete. Never log a code, a token or a name.
+  remoteState: 'remote:state',
+  remoteSetEnabled: 'remote:set-enabled',
+  remotePairStart: 'remote:pair-start',
+  remoteRevoke: 'remote:revoke',
+
   // Context (spec 2026-10-18 §4) — what a session's claude loaded, from its bridge mod report,
   // and the file history of its instruction files. Args are UNTRUSTED and never a path: a session
   // id + a file index, or a version id (schemas/contextIpc.ts). `session-setup:changed` is the
@@ -696,6 +707,12 @@ export type { Settings, SettingsPatch } from '../schemas/settings'
 
 // Server health — the hook/API listener state pushed to the banner and Settings.
 export type { ServerHealth, HookHealth, ApiHealth } from '../schemas/serverHealth'
+export type {
+  RemoteHealth,
+  RemoteState,
+  RemoteDeviceView,
+  RemotePairStartResult
+} from '../schemas/remote'
 export type {
   StorageHealth,
   StorageProblem,

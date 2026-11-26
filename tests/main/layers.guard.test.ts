@@ -5,7 +5,14 @@
 // imports it (spec 2026-10-18 §1.3).
 import { describe, it, expect } from 'vitest'
 import { join } from 'node:path'
-import { SRC, importSpecifiers, layerViolations, parseSource, sourceFiles } from './sourceScan'
+import {
+  SRC,
+  importSpecifiers,
+  layerViolations,
+  parseSource,
+  sharedPackageViolations,
+  sourceFiles
+} from './sourceScan'
 
 const at = (rel: string, text: string): string[] =>
   layerViolations(join(SRC, rel), importSpecifiers(parseSource(join(SRC, rel), text)))
@@ -69,9 +76,46 @@ describe('layer guard', () => {
     ])
   })
 
+  it('flags the remote server importing electron, whole or type-only', () => {
+    expect(at('main/remote/a.ts', "import { app } from 'electron'\n")).toEqual([
+      'main/remote/a.ts → electron'
+    ])
+    expect(at('main/remote/a.ts', "import type { App } from 'electron'\n")).toEqual([
+      'main/remote/a.ts → electron'
+    ])
+    expect(at('main/remote/a.ts', "import { createServer } from 'node:http'\n")).toEqual([])
+    expect(at('main/other.ts', "import { app } from 'electron'\n")).toEqual([])
+  })
+
+  const sharedAt = (text: string): string[] =>
+    sharedPackageViolations(join(SRC, 'shared/a.ts'), parseSource(join(SRC, 'shared/a.ts'), text))
+
+  it('flags a shared file importing any package but zod and type-only @xterm/xterm', () => {
+    expect(
+      sharedAt("import { z } from 'zod'\nimport type { ITheme } from '@xterm/xterm'\n")
+    ).toEqual([])
+    expect(sharedAt("import { Terminal } from '@xterm/xterm'\n")).toEqual([
+      'shared/a.ts → @xterm/xterm (value import)'
+    ])
+    expect(sharedAt("import { x } from 'ws'\nexport * from 'node:fs'\n")).toEqual([
+      'shared/a.ts → ws',
+      'shared/a.ts → node:fs'
+    ])
+    expect(sharedAt("import { y } from './y'\nimport type { E } from 'electron'\n")).toEqual([
+      'shared/a.ts → electron'
+    ])
+  })
+
   it('the real tree has no cross-layer import', () => {
     const hits = sourceFiles({ declarations: true }).flatMap((f) =>
       layerViolations(f, importSpecifiers(parseSource(f)))
+    )
+    expect(hits).toEqual([])
+  })
+
+  it('the real shared tree imports only zod and type-only @xterm/xterm', () => {
+    const hits = sourceFiles({ declarations: true }).flatMap((f) =>
+      sharedPackageViolations(f, parseSource(f))
     )
     expect(hits).toEqual([])
   })

@@ -1,40 +1,12 @@
 // Programmatic API — start/stop/restart the listener from the settings store.
 //
-// A pure state machine over an INJECTED `start`, so `index.ts` holds one line per event
-// (`apiLifecycle.apply(next)` on every settings patch, `stop()` on quit) and the decision of
-// whether that patch means anything lives here, unit-tested, with nothing from Electron in reach.
-//
-// Two properties this exists to hold:
-//   - `apply` is IDEMPOTENT. Every settings patch calls it, including the ones that only changed
-//     the font size, so it compares the requested port and does nothing when nothing moved — a
-//     needless restart drops every open SSE stream out from under its client.
-//   - Nothing here throws. A `start` that throws (the listener could not be constructed) and a
-//     `close` that throws are both contained and logged as a CODE, leaving the lifecycle STOPPED
-//     so the next `apply` retries rather than short-circuiting on a stale entry. This is main's
-//     settings handler and its quit path; a throw out of either is a broken app.
-//
-// R11 — a bind failure is ASYNC: `listen()` returns, and `EADDRINUSE` arrives later on the
-// server's `error` event. Until that was wired here the lifecycle kept its entry, believed it was
-// running, and short-circuited every later `apply` — the API stayed down until a restart. The
-// `onError` callback now clears the entry (so the next apply retries) and reports the state.
-//
-// NEVER-LOG-THE-VALUE: a caught error is reported by code alone — a bind error's message carries
-// the host and port, and it says nothing the code does not.
+// A thin adapter over the generic state machine (`listenerLifecycle.ts`, where the idempotence, the
+// never-crash containment and the async-bind rules (R11) are written and tested): the API's config
+// is its port, its log tag is `api`, and its health values are the machine's.
 // [.claude/rules/zod-boundaries.md; src/main/api/apiServer.ts]
 
 import type { ApiHealth } from '../../shared/schemas/serverHealth'
-
-/** The handle `start` hands back. `ApiServer` (apiServer.ts) satisfies it structurally. */
-interface ListenerHandle {
-  close(): void
-}
-
-/** The listener we own while running. `boundPort` fills in when the bind reports. */
-interface RunningListener {
-  requestedPort: number
-  handle: ListenerHandle | null
-  boundPort: number | null
-}
+import { createListenerLifecycle, type ListenerHandle } from '../listenerLifecycle'
 
 export interface ApiLifecycle {
   /** Idempotent: start when enabled and not running; stop when disabled; restart on a port change. */
@@ -56,75 +28,16 @@ export function createApiLifecycle(opts: {
   /** Every state the listener passes through, for Settings (server health, R11). */
   onState?: (state: ApiHealth) => void
 }): ApiLifecycle {
-  const log = opts.log ?? ((message: string): void => console.warn(message))
-  const report = opts.onState ?? ((): void => {})
-  let running: RunningListener | null = null
-
-  function stop(): void {
-    const entry = running
-    if (entry === null) return
-    // Clear FIRST: a `close` that throws must still leave us stopped, or a restart would give up
-    // half-way and every later `apply` would short-circuit against a listener that is gone.
-    running = null
-    try {
-      entry.handle?.close()
-    } catch {
-      log('[claude-watcher][api] code=close_failed')
-    }
-    log('[claude-watcher][api] code=stopped')
-    report('off')
-  }
-
-  function apply(settings: { apiEnabled: boolean; apiPort: number }): void {
-    if (!settings.apiEnabled) {
-      stop()
-      report('off') // also after a failed bind, when there was no entry for `stop` to clear
-      return
-    }
-    if (running !== null && running.requestedPort === settings.apiPort) return
-    stop()
-    const entry: RunningListener = {
-      requestedPort: settings.apiPort,
-      handle: null,
-      boundPort: null
-    }
-    running = entry
-    report('starting')
-    try {
-      // The bind callback closes over `entry`, never over `running`, so a report that arrives
-      // after a stop or a restart lands on the dead entry instead of reopening `port()` — and
-      // says nothing, or the log would announce a listener the operator just turned off.
-      entry.handle = opts.start(
-        settings.apiPort,
-        (port) => {
-          entry.boundPort = port
-          if (running !== entry) return
-          log(`[claude-watcher][api] code=listening port=${port}`)
-          report('listening')
-        },
-        (errno) => {
-          // Same dead-entry rule. The server already logged `listen_failed errno=`; here the
-          // entry is dropped so the next `apply` — even with the same port — starts again.
-          if (running !== entry) return
-          running = null
-          try {
-            entry.handle?.close()
-          } catch {
-            log('[claude-watcher][api] code=close_failed')
-          }
-          report(errno === 'EADDRINUSE' ? 'port_in_use' : 'failed')
-        }
-      )
-    } catch {
-      running = null
-      log('[claude-watcher][api] code=listen_failed')
-      report('failed')
-    }
-  }
-
+  const core = createListenerLifecycle<number>({
+    tag: 'api',
+    same: (a, b) => a === b,
+    start: opts.start,
+    ...(opts.log !== undefined ? { log: opts.log } : {}),
+    ...(opts.onState !== undefined ? { onState: opts.onState } : {})
+  })
   return {
-    apply,
-    stop,
-    port: () => running?.boundPort ?? null
+    apply: (settings) => core.apply(settings.apiEnabled ? settings.apiPort : null),
+    stop: core.stop,
+    port: core.port
   }
 }

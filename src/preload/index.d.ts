@@ -22,6 +22,7 @@ import type {
   LinksApi,
   ServerHealthApi,
   StorageHealthApi,
+  RemoteApi,
   ContextApi,
   DriveApi
 } from './index'
@@ -77,6 +78,8 @@ declare global {
     serverHealth: ServerHealthApi
     // Storage health — unreadable / unwritable store files (get / onChanged via CH.storageHealth*).
     storageHealth: StorageHealthApi
+    // The phone remote — Settings → Phone (state / onState / setEnabled / pairStart / revoke via CH.remote*).
+    remote: RemoteApi
     // Context — a session's loaded setup and its file history (CH.sessionSetup* / CH.fileHistory*).
     context: ContextApi
     // Drive and e2e profiles only (`window.drive` is undefined in every other profile): a fake phone view of a

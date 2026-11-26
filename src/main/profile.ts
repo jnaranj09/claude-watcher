@@ -80,6 +80,16 @@ export const E2E_PROFILE: Profile = {
   rememberWindowSize: false
 }
 
+// The remote server's port per profile (spec 2026-11-25 Constants). A SEPARATE export, keyed by
+// profile name, so the profile objects above stay as they are. Next to the API's 9281 (9280 is
+// taken by `kubectl-radar`), with the same 1xxxx / 2xxxx / 3xxxx mirrors.
+export const REMOTE_PORTS: Readonly<Record<ProfileName, number>> = {
+  default: 9283,
+  dev: 19283,
+  drive: 29283,
+  e2e: 39283
+}
+
 export const E2E_DATA_DIR_ENV = 'CLAUDE_WATCHER_E2E_DATA_DIR'
 
 /** The absolute data dir an e2e app must use, or null when missing or relative. */

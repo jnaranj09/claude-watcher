@@ -2,6 +2,7 @@ import { BrowserWindow } from 'electron'
 import type { IPty } from 'node-pty'
 import type { SettingsStore } from '../persistence/settings'
 import type { ApiLifecycle } from '../api/apiLifecycle'
+import type { RemoteWiring } from '../remote/wireRemote'
 import type { ThemeLifecycle } from '../themes/themeLifecycle'
 import { chosenWallpaper } from '../themes/themeApplyTrigger'
 import { installLinkGuards, type ExternalLinks } from '../links/externalLinks'
@@ -26,6 +27,8 @@ export interface CreateWindowDeps {
   ptys: Map<Electron.WebContents, IPty>
   getSettingsStore: () => SettingsStore | null
   getApiLifecycle: () => ApiLifecycle | null
+  /** The phone remote; its stored switch is applied with the API's, on the first load. */
+  getRemote?: () => RemoteWiring | null
   getThemeLifecycle: () => ThemeLifecycle | null
   /** The session hub, built at app-ready before this window; null in smoke mode. */
   getHub: () => SessionHub | null
@@ -47,6 +50,7 @@ export function makeCreateWindow(deps: CreateWindowDeps): () => void {
     ptys,
     getSettingsStore,
     getApiLifecycle,
+    getRemote,
     getThemeLifecycle,
     getHub,
     teardownWindowTerminals,
@@ -136,6 +140,9 @@ export function makeCreateWindow(deps: CreateWindowDeps): () => void {
       if (settingsStore === null) return
       getApiLifecycle()?.apply(settingsStore.get())
     })
+    // The phone remote's stored switch, at the same moment and for the same reason (the renderer
+    // must be running to receive the state push). It does nothing under SMOKE.
+    mainWindow.webContents.once('did-finish-load', () => getRemote?.()?.applyStored())
 
     // Custom themes — the FIRST apply of the persisted theme, here for the same reason as the API
     // above: the renderer must be running to receive the push. The renderer also asks for a reload

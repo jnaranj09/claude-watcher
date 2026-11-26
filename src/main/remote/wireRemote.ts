@@ -1,0 +1,144 @@
+// The ONE seam `index.ts` calls for the phone remote (spec 2026-11-25 §5): it builds the store, the
+// pairing and the lifecycle, registers the four IPC channels, and pushes the state on every change.
+// Wiring only: the decisions live in the units it joins (each unit-tested). No `electron` import —
+// the window push, the data dir and the storage reporter come in as values.
+//
+// Under SMOKE it does nothing (no listener, no IPC, no file): the smoke run never touches the
+// network, and the packaged smoke has no Tailscale.
+//
+// The stored `enabled` is applied once the window's first `did-finish-load` (`applyStored`), as the
+// API's is: the renderer must be running to receive the state push.
+import { networkInterfaces } from 'node:os'
+import { randomBytes } from 'node:crypto'
+import {
+  RemoteStateSchema,
+  type RemoteHealth,
+  type RemotePairStartResult,
+  type RemoteState
+} from '../../shared/schemas/remote'
+import type { StorageProblemCode } from '../../shared/schemas/storageHealth'
+import { registerRemoteIpc } from '../ipc/registerRemoteIpc'
+import type { TrustedIpc } from '../ipc/trustedIpc'
+import { PROFILE, REMOTE_PORTS, type ProfileName } from '../profile'
+import { createPairing } from './pairing'
+import { createRemoteLifecycle } from './remoteLifecycle'
+import { createRemoteServer, type RemoteServer } from './remoteServer'
+import { createRemoteStore } from './remoteStore'
+
+export interface RemoteWiring {
+  /** Apply the stored switch (once, after the window's first load). Idempotent. */
+  applyStored(): void
+  /** Quit: close the listener and every socket. */
+  stop(): void
+}
+
+export function wireRemote(deps: {
+  /** `app.getPath('userData')`. */
+  dir: string
+  ipc: TrustedIpc
+  /** Send a validated state to the window(s). */
+  push: (state: RemoteState) => void
+  /** `storageHealth.reporterFor('remote')`. */
+  report: (code: StorageProblemCode) => void
+  smoke: boolean
+  log?: (message: string) => void
+  /** Tests only: default to the app's profile and its remote port. */
+  profile?: ProfileName
+  port?: number
+}): RemoteWiring {
+  if (deps.smoke) return { applyStored: () => {}, stop: () => {} }
+
+  const log = deps.log ?? ((m: string): void => console.warn(m))
+  const profile = deps.profile ?? PROFILE.name
+  const store = createRemoteStore({ dir: deps.dir, report: deps.report, log })
+  const pairing = createPairing({ now: Date.now, random: randomBytes })
+  let health: RemoteHealth = 'off'
+  let server: RemoteServer | null = null
+
+  function state(): RemoteState {
+    const device = store.get().device
+    return {
+      health,
+      device:
+        device === null
+          ? null
+          : { name: device.name, pairedAt: device.pairedAt, lastSeenAt: device.lastSeenAt }
+    }
+  }
+
+  /** Validated AT SOURCE; a bad state is dropped, by path and code only. */
+  function push(): void {
+    const r = RemoteStateSchema.safeParse(state())
+    if (!r.success) {
+      const issue = r.error.issues[0]
+      log(
+        `[claude-watcher][remote] code=state_dropped path=${issue?.path.join('.') ?? ''} issue=${issue?.code ?? ''}`
+      )
+      return
+    }
+    deps.push(r.data)
+  }
+
+  const lifecycle = createRemoteLifecycle({
+    profile,
+    profilePort: deps.port ?? REMOTE_PORTS[profile],
+    interfaces: networkInterfaces,
+    start: (host, port, onListening, onError) => {
+      const created = createRemoteServer({
+        host,
+        port,
+        store,
+        pairing,
+        now: Date.now,
+        onListening,
+        onError,
+        onDeviceChange: push,
+        log
+      })
+      server = created
+      return {
+        close: () => {
+          created.close()
+          pairing.cancel()
+          if (server === created) server = null
+        }
+      }
+    },
+    log,
+    onState: (next) => {
+      health = next
+      push()
+    }
+  })
+
+  function applyStored(): void {
+    const file = store.get()
+    lifecycle.apply({ enabled: file.enabled, port: file.port })
+  }
+
+  registerRemoteIpc(deps.ipc, {
+    state,
+    setEnabled(enabled) {
+      store.setEnabled(enabled) // throws store_write_failed, the switch unchanged
+      applyStored()
+      return state()
+    },
+    pairStart(): RemotePairStartResult {
+      const at = lifecycle.address()
+      if (at === null) return { ok: false, code: 'remote_not_listening' }
+      return { ok: true, host: at.host, port: at.port, ...pairing.start() }
+    },
+    revoke() {
+      if (server !== null) server.revoke()
+      else {
+        store.setDevice(null)
+        push()
+      }
+    }
+  })
+
+  return {
+    applyStored,
+    stop: () => lifecycle.stop()
+  }
+}

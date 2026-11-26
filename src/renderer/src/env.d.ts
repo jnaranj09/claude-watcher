@@ -67,6 +67,8 @@ import type {
   ThemeBundle,
   ThemeApplyResult,
   ServerHealth,
+  RemoteState,
+  RemotePairStartResult,
   StorageHealth,
   ShellOpenResult,
   SessionSetupState,
@@ -327,6 +329,15 @@ declare global {
     storageHealth: {
       get(): Promise<StorageHealth>
       onChanged(cb: (health: StorageHealth) => void): () => void
+    }
+    // The phone remote — mirrors src/preload/index.ts `remoteApi`. MAIN owns the server, the
+    // pairing and the one paired device; the renderer draws the state and sends four requests.
+    remote: {
+      getState(): Promise<RemoteState>
+      onState(cb: (state: RemoteState) => void): () => void
+      setEnabled(enabled: boolean): Promise<RemoteState>
+      pairStart(): Promise<RemotePairStartResult>
+      revoke(): Promise<void>
     }
     // Context — mirrors src/preload/index.ts `contextApi`. MAIN resolves every path from its own
     // records; the renderer sends a session id + file index or a version id.
