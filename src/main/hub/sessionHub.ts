@@ -11,7 +11,7 @@
 // Smoke mode builds no hub (index.ts): its hook listener would bind the port the packaged app holds.
 // Every caller that once looked a per-window map up by `event.sender` asks the hub instead.
 import { CH, type Channel, type WatchSnapshotPayload } from '../../shared/ipc/contract'
-import { LaunchRequestedSchema } from '../../shared/schemas/launch'
+import { LaunchRequestedSchema, LaunchTerminalGoneSchema } from '../../shared/schemas/launch'
 import type { Session } from '../../shared/schemas/session'
 import type { RemoteSession } from '../../shared/remote/protocol'
 import type { ApiSeam } from '../api/apiSeam'
@@ -89,6 +89,9 @@ export interface SessionHub extends LaunchBoardSeam {
    *  the terminal's recipe in place. `not_dead` while its pty lives, `unknown_terminal` when no
    *  launch recipe exists for it, `spawn_failed` when the pty did not start. */
   respawnDead(terminalId: string): 'ok' | 'unknown_terminal' | 'not_dead' | 'spawn_failed'
+  /** A session terminal was stopped by a caller that is not the window (a phone Archive or
+   *  Delete): forget it for reloads and tell the window to drop its entry (`CH.launchTerminalGone`). */
+  terminalGone(terminalId: string): void
   getSession(sessionId: string): Session | undefined
   list(): Session[]
   readonly reducer: Reducer
@@ -306,6 +309,16 @@ export function createSessionHub(deps: SessionHubDeps): SessionHub {
     },
     terminalEnded: (terminalId) => {
       launchedTerminals.delete(terminalId)
+    },
+    terminalGone: (terminalId) => {
+      launchedTerminals.delete(terminalId)
+      const r = LaunchTerminalGoneSchema.safeParse({ terminalId })
+      if (!r.success) {
+        // A fixed code only: the id is caller content, and the zod issue stays out of the line.
+        console.error('[claude-watcher][hub] code=terminal_gone_invalid')
+        return
+      }
+      windowSink.send(CH.launchTerminalGone, r.data)
     },
     watchSnapshot: () => {
       const manager = deps.getTerminalManager()

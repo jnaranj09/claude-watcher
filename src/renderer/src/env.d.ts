@@ -22,6 +22,7 @@ import type {
   SessionLaunchResult,
   LaunchCorrelatedEvent,
   LaunchRequestedEvent,
+  LaunchTerminalGoneEvent,
   ApiTokenResult,
   PtyExitEvent,
   SmokeConfig,
@@ -174,6 +175,9 @@ declare global {
       // workspaceId }). Main registered the recipe; the renderer opens the terminal for the
       // API-created card exactly as a UI launch does. Returns an unsubscribe fn.
       onLaunchRequested(cb: (event: LaunchRequestedEvent) => void): () => void
+      // A session terminal stopped by a caller that is not this window (a phone Archive or Delete,
+      // `CH.launchTerminalGone`): drop its entry. Returns an unsubscribe fn.
+      onTerminalGone(cb: (event: LaunchTerminalGoneEvent) => void): () => void
       // Past sessions (D-3) — archive this terminal's session (stop + record + remove the card;
       // no confirmation). Resolves void; the card leaves as a normal `session.removed` delta.
       archiveSession(terminalId: string): Promise<void>

@@ -49,6 +49,8 @@ export interface ColorRoles {
   kbdFn: string
   kbdText: string
   scrim: string
+  /** Connected: a status colour only (a dot), never an action. From the connection-state mockups. */
+  ok: string
 }
 
 export const darkColors: ColorRoles = {
@@ -94,7 +96,8 @@ export const darkColors: ColorRoles = {
   kbdKey: '#2a2a2a',
   kbdFn: '#1f1f1f',
   kbdText: '#ededed',
-  scrim: 'rgba(8,8,10,0.62)'
+  scrim: 'rgba(8,8,10,0.62)',
+  ok: '#62c073'
 }
 
 export const lightColors: ColorRoles = {
@@ -140,7 +143,8 @@ export const lightColors: ColorRoles = {
   kbdKey: '#ffffff',
   kbdFn: '#cfd2d8',
   kbdText: '#1a1a1a',
-  scrim: 'rgba(20,20,24,0.32)'
+  scrim: 'rgba(20,20,24,0.32)',
+  ok: '#297a3a'
 }
 
 /** The 4 dp spacing grid (M3). `touch` is the smallest touch target; `gap` the smallest space
@@ -172,6 +176,9 @@ export const size = {
   handleHeight: 4,
   indicator: 3,
   idleBar: 8,
+  statusIcon: 40,
+  hero: 80,
+  dot: 8,
   cardAccent: 4,
   hairline: 1,
   outlineFocus: 2

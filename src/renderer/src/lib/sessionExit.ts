@@ -94,6 +94,17 @@ export async function deleteTerminalCore(
   return true
 }
 
+/** A terminal main stopped for a caller that is not this window (`CH.launchTerminalGone`, a phone
+ *  Archive or Delete): forget it, close its confirm, and drop the pin (the board shows) if it was the
+ *  pinned terminal: a pin alone keeps a pane mounted. The
+ *  desktop's own exits do this themselves after their IPC; nothing else tells the window. */
+export function terminalGone(terminalId: string): void {
+  const state = boardStore.getState()
+  state.forgetLaunchedTerminal(terminalId)
+  clearOwnConfirm(terminalId)
+  state.unpinTerminal(terminalId)
+}
+
 export type ExitVerb = 'archive' | 'delete'
 
 export interface ExitOutcome {

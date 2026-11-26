@@ -82,8 +82,12 @@ export function knowsSessionTerminal(deps: SessionServiceDeps, terminalId: strin
 }
 
 /** The four actions plus `knowsTerminal`, bound to `deps`: what the remote commands reach
- *  (`ApiContext.sessionService`). */
-export function createSessionService(deps: SessionServiceDeps): {
+ *  (`ApiContext.sessionService`). Its callers are not the window, which clears its own terminal
+ *  entry after the desktop's Archive and Delete; so `onTerminalGone` tells the window after a stop. */
+export function createSessionService(
+  deps: SessionServiceDeps,
+  onTerminalGone?: (terminalId: string) => void
+): {
   knowsTerminal(terminalId: string): boolean
   archive(terminalId: string): void
   delete(terminalId: string, sessionId: string | null): void
@@ -92,8 +96,14 @@ export function createSessionService(deps: SessionServiceDeps): {
 } {
   return {
     knowsTerminal: (terminalId) => knowsSessionTerminal(deps, terminalId),
-    archive: (terminalId) => archiveSession(deps, terminalId),
-    delete: (terminalId, sessionId) => deleteSession(deps, terminalId, sessionId),
+    archive: (terminalId) => {
+      archiveSession(deps, terminalId)
+      onTerminalGone?.(terminalId)
+    },
+    delete: (terminalId, sessionId) => {
+      deleteSession(deps, terminalId, sessionId)
+      onTerminalGone?.(terminalId)
+    },
     rename: (id, name) => renameSession(deps, id, name),
     seen: (id) => markSessionSeen(deps, id)
   }

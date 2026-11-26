@@ -54,26 +54,53 @@ const SAMPLES: Record<string, ReactElement[]> = {
     <ui.TopBar
       key="b"
       title="Sessions"
+      titleAction={{ label: 'Workspaces', onPress: noop }}
       leading={{ glyph: 'm', label: 'Workspaces', onPress: noop }}
       trailing={[{ glyph: '+', label: 'New session', onPress: noop }]}
     />
   ],
   Chip: [<ui.Chip key="c" label="Scratch" selected={false} onPress={noop} />],
-  Tabs: [
-    <ui.Tabs
-      key="t"
-      selected="a"
-      onSelect={noop}
-      tabs={[
-        { key: 'a', label: 'Needs you', count: 2 },
-        { key: 'b', label: 'Working', count: 3 }
-      ]}
+  ConnectionCard: [
+    <ui.ConnectionCard
+      key="c"
+      tone="info"
+      title="Can't reach the desktop"
+      detail="It may be asleep."
+      meta="Last contact 14:02"
+      actionLabel="Try again"
+      onAction={noop}
+    />,
+    <ui.ConnectionCard
+      key="d"
+      tone="error"
+      title="Refused"
+      detail={null}
+      meta={null}
+      actionLabel="Try again"
+      onAction={noop}
+    />
+  ],
+  StatePage: [
+    <ui.StatePage
+      key="p"
+      title="This device was removed"
+      detail="Pair again."
+      actionLabel="Scan the code"
+      onAction={noop}
     />
   ]
 }
 
 /** Components with nothing to press. */
-const NOT_INTERACTIVE = new Set(['Text', 'StatusMark', 'ThemeProvider', 'SafeAreaProvider'])
+const NOT_INTERACTIVE = new Set([
+  'Text',
+  'StatusMark',
+  'ThemeProvider',
+  'SafeAreaProvider',
+  'ConnectedPill',
+  'EmptyState',
+  'SectionHeader'
+])
 const HOOKS = new Set(['useColors', 'withAlpha', 'useSafeAreaInsets'])
 
 interface Slop {

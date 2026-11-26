@@ -104,6 +104,7 @@ import { useSessionSeen } from './hooks/useSessionSeen'
 // UX-13 — report the focused-view terminal so main can skip the alert for the session in view.
 import { useReportFocusedTerminal } from './hooks/useReportFocusedTerminal'
 import { useWatchSnapshot } from './hooks/useWatchSnapshot'
+import { useTerminalGone } from './hooks/useTerminalGone'
 // Custom themes — writes the applied bundle into <head> and the root color-scheme (T13).
 import { useApplyTheme } from './hooks/useApplyTheme'
 import { useServerHealth } from './hooks/useServerHealth'
@@ -243,6 +244,9 @@ function App(): React.JSX.Element {
     )
     return off
   }, [smoke])
+
+  // A terminal main stopped for a caller that is not this window (a phone Archive or Delete).
+  useTerminalGone(smoke !== false)
 
   // Reload recovery (spec 2026-11-25 §1) — the board and live terminals main sends on every load.
   useWatchSnapshot(smoke !== false)

@@ -890,7 +890,9 @@ function buildCommandContext(): ApiContext {
       respawnDead: (terminalId) => hub?.respawnDead(terminalId) ?? 'unknown_terminal',
       hasSession: (sessionId) => hub?.hasSession(sessionId) ?? false
     },
-    sessionService: createSessionService(sessionServiceDeps),
+    sessionService: createSessionService(sessionServiceDeps, (terminalId) =>
+      hub?.terminalGone(terminalId)
+    ),
     // The distinct folders of the live cards and the archived records, from main's own records.
     recentFolders: () =>
       recentFolders(

@@ -14,6 +14,7 @@ import { PairingScreen } from './src/screens/PairingScreen'
 import { SessionListScreen } from './src/screens/SessionListScreen'
 import { StateScreen } from './src/screens/StateScreen'
 import { TerminalScreen } from './src/screens/TerminalScreen'
+import { connectionView } from './src/screens/connectionNotice'
 import { parseTerminalLink, useNavStore } from './src/screens/navStore'
 import { SafeAreaProvider } from './src/ui/insets'
 import { useColors } from './src/ui/theme'
@@ -29,6 +30,7 @@ export function App(): React.JSX.Element {
   const scheme = useColorScheme()
   const state = useConnectionStore((s) => s.state)
   const route = useNavStore((s) => s.route)
+  const page = connectionView(state, null, null)
 
   useEffect(() => {
     const unbind = bindBoard(client)
@@ -66,8 +68,8 @@ export function App(): React.JSX.Element {
 
   let screen: React.JSX.Element
   if (state === 'notPaired') screen = <PairingScreen />
-  else if (state === 'revoked' || state === 'versionMismatch')
-    screen = <StateScreen state={state} onPairAgain={() => client.disconnect()} />
+  else if (page.kind === 'page')
+    screen = <StateScreen view={page} onPairAgain={() => client.disconnect()} />
   else if (route.name === 'terminal')
     screen = <TerminalScreen key={route.terminalId} terminalId={route.terminalId} />
   else screen = <SessionListScreen />

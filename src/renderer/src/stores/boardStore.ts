@@ -492,6 +492,10 @@ export interface BoardState {
    *  registry (e.g. a plain #terminals shell) is a no-op. Also removes it from
    *  `selectKeptAliveTerminalIds` so it is no longer kept mounted. */
   forgetLaunchedTerminal: (terminalId: string) => void
+  /** The terminal is gone for good (main stopped it for a caller that is not this window): if it is
+   *  the pinned terminal, drop the pin and show the board, so `selectKeptAliveTerminalIds` stops
+   *  keeping its pane mounted. Idempotent. */
+  unpinTerminal: (terminalId: string) => void
   /**
    * Workspaces — reconcile the focused view with a newly-active workspace.
    *
@@ -937,6 +941,11 @@ export function createBoardStore(options: BoardStoreOptions = {}): BoardStore {
       const next = { ...state.launchedTerminals }
       delete next[terminalId]
       set({ launchedTerminals: next })
+    },
+
+    unpinTerminal: (terminalId) => {
+      if (get().focusedTerminalId !== terminalId) return
+      set({ focusedTerminalId: null, viewMode: 'board' })
     },
 
     focusWorkspace: (activeId) => {

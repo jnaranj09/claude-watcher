@@ -1,25 +1,27 @@
-// The session list, "C with B's cards" (owner pick): one tab per board column with its count, one
-// workspace at a time from the Workspaces sheet, Needs you as large gold cards that show the pending
-// command, Working and Idle as compact rows. While the desktop does not answer, the rows are greyed
-// (a dashed mark): a status is never shown as live.
+// The session list, "B" (owner, device pass D6): one scrolling list under a heading per board column
+// with its count, no tabs. Needs you sessions are large gold cards that show the pending command;
+// Working and Idle are compact rows. One workspace at a time: the title is the switcher (a sheet).
+// Connected is a pill in the bar. While the desktop does not answer the body shows no sessions, only
+// `Sessions show here when the desktop answers.` under the banner card: a status is never shown as
+// live.
 import { useEffect, useMemo, useState } from 'react'
 import { ScrollView, View } from 'react-native'
 import { WORDS } from '../copy'
 import { useConnectionStore } from '../connection/state'
-import { Banner } from '../ui/Banner'
+import { ConnectedPill } from '../ui/ConnectedPill'
+import { EmptyState } from '../ui/EmptyState'
+import { SectionHeader } from '../ui/SectionHeader'
 import { Dialog } from '../ui/Dialog'
 import { IconButton } from '../ui/IconButton'
 import { ListItem } from '../ui/ListItem'
 import { NeedsCard } from '../ui/NeedsCard'
 import { StatusMark } from '../ui/StatusMark'
-import { Tabs, type TabSpec } from '../ui/Tabs'
-import { Text } from '../ui/Text'
 import { TopBar } from '../ui/TopBar'
 import { useColors } from '../ui/theme'
-import { shape, size, space } from '../ui/tokens'
+import { space } from '../ui/tokens'
 import { selectColumn, useBoardStore } from './boardStore'
 import { useClient } from './ClientContext'
-import { isStale, noticeFor } from './connectionNotice'
+import { ConnectionBanner } from './ConnectionBanner'
 import { LaunchSheet } from './LaunchSheet'
 import { useNavStore } from './navStore'
 import { loadWorkspaces } from './remoteData'
@@ -37,29 +39,13 @@ import {
 import { shownWorkspace, useWorkspaceStore } from './workspaceStore'
 import type { RemoteSession } from '@shared/remote/protocol'
 
-function Placeholders(): React.JSX.Element {
-  const c = useColors()
-  return (
-    <View accessibilityLabel={WORDS.connecting} style={{ gap: space.sm, padding: space.lg }}>
-      {[0, 1, 2, 3].map((i) => (
-        <View
-          key={i}
-          style={{ minHeight: size.listItemTwo, borderRadius: shape.md, backgroundColor: c.surfHi }}
-        />
-      ))}
-    </View>
-  )
-}
-
 export function SessionListScreen(): React.JSX.Element {
   const c = useColors()
   const client = useClient()
   const state = useConnectionStore((s) => s.state)
-  const lastContactAt = useConnectionStore((s) => s.lastContactAt)
   const sessions = useBoardStore((s) => s.sessions)
   const workspaces = useWorkspaceStore((s) => s.workspaces)
   const picked = useWorkspaceStore((s) => s.picked)
-  const [tab, setTab] = useState<ColumnKey>('needs-you')
   const [workspaceSheet, setWorkspaceSheet] = useState(false)
   const [launchSheet, setLaunchSheet] = useState(false)
   const [actionsFor, setActionsFor] = useState<RemoteSession | null>(null)
@@ -88,87 +74,78 @@ export function SessionListScreen(): React.JSX.Element {
       ) as Record<ColumnKey, RemoteSession[]>,
     [sessions, workspaceId]
   )
-  const tabs: TabSpec[] = COLUMN_ORDER.map((key) => ({
-    key,
-    label: columnLabel(key),
-    count: columns[key].length,
-    ...(key === 'needs-you' ? { tone: 'needsInk' as const } : {})
-  }))
-  const notice = noticeFor(state, lastContactAt)
-  const stale = isStale(state)
+  const connected = state === 'connected'
   const now = useNow()
   const workspaceName = (s: RemoteSession): string | null =>
     workspaces.find((w) => w.id === s.workspaceId)?.name ?? null
-  const shown = columns[tab]
+  const empty = COLUMN_ORDER.every((key) => columns[key].length === 0)
+
+  const row = (session: RemoteSession, key: ColumnKey): React.JSX.Element => {
+    const label = `${cardLabel(session, workspaceName(session), now)}. ${WORDS.openTerminal}`
+    const command = pendingCommand(session)
+    return (
+      <View
+        key={session.id}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.sm,
+          paddingRight: space.xs,
+          paddingLeft: key === 'needs-you' ? space.lg : 0
+        }}
+      >
+        {key === 'needs-you' ? (
+          <NeedsCard
+            status={WORDS.needsYou}
+            name={session.sessionName}
+            {...(command === null ? {} : { command })}
+            age={ageLabel(session.enteredColumnAt, now)}
+            accessibilityLabel={label}
+            onPress={() => open(session.terminalId)}
+          />
+        ) : (
+          <View style={{ flex: 1 }}>
+            <ListItem
+              title={session.sessionName}
+              supporting={workspaceName(session) ?? session.projectPath}
+              meta={ageLabel(session.enteredColumnAt, now)}
+              leading={<StatusMark status={statusOf(session)} />}
+              accessibilityLabel={label}
+              onPress={() => open(session.terminalId)}
+            />
+          </View>
+        )}
+        <IconButton
+          glyph="⋮"
+          label={`${WORDS.moreActions}: ${session.sessionName}`}
+          onPress={() => setActionsFor(session)}
+        />
+      </View>
+    )
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <TopBar
         title={workspace?.name ?? WORDS.sessions}
-        subtitle={state === 'connecting' ? WORDS.connecting : WORDS.workspaces}
-        leading={{ glyph: '☰', label: WORDS.workspaces, onPress: () => setWorkspaceSheet(true) }}
+        titleAction={{ label: WORDS.workspaces, onPress: () => setWorkspaceSheet(true) }}
+        {...(connected ? { trailingNode: <ConnectedPill label={WORDS.connected} /> } : {})}
         trailing={[{ glyph: '+', label: WORDS.newSession, onPress: () => setLaunchSheet(true) }]}
       />
-      {notice !== null ? (
-        <Banner
-          tone={notice.tone}
-          lines={notice.lines}
-          actionLabel={WORDS.tryAgain}
-          onAction={() => client.resume()}
-          testID="connection-notice"
-        />
-      ) : null}
-      <Tabs tabs={tabs} selected={tab} onSelect={(key) => setTab(key as ColumnKey)} />
-      {state === 'connecting' ? (
-        <Placeholders />
+      <ConnectionBanner />
+      {!connected ? (
+        <EmptyState glyph="…" text={WORDS.sessionsShowHere} />
       ) : (
-        <ScrollView contentContainerStyle={{ paddingVertical: space.sm, gap: space.sm }}>
-          {shown.length === 0 ? (
-            <View style={{ padding: space.lg }}>
-              <Text variant="bodyMedium" tone="onVar">
-                {WORDS.emptyColumn}
-              </Text>
-            </View>
-          ) : null}
-          {shown.map((session) => (
-            <View
-              key={session.id}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: space.sm,
-                paddingRight: space.xs,
-                paddingLeft: tab === 'needs-you' ? space.lg : 0
-              }}
-            >
-              {tab === 'needs-you' && !stale ? (
-                <NeedsCard
-                  status={WORDS.needsYou}
-                  name={session.sessionName}
-                  {...(pendingCommand(session) === null
-                    ? {}
-                    : { command: pendingCommand(session) as string })}
-                  age={ageLabel(session.enteredColumnAt, now)}
-                  accessibilityLabel={`${cardLabel(session, workspaceName(session), now)}. ${WORDS.openTerminal}`}
-                  onPress={() => open(session.terminalId)}
-                />
-              ) : (
-                <View style={{ flex: 1 }}>
-                  <ListItem
-                    title={session.sessionName}
-                    supporting={workspaceName(session) ?? session.projectPath}
-                    meta={ageLabel(session.enteredColumnAt, now)}
-                    leading={<StatusMark status={stale ? 'unknown' : statusOf(session)} />}
-                    accessibilityLabel={`${cardLabel(session, workspaceName(session), now)}. ${WORDS.openTerminal}`}
-                    onPress={() => open(session.terminalId)}
-                  />
-                </View>
-              )}
-              <IconButton
-                glyph="⋮"
-                label={`${WORDS.moreActions}: ${session.sessionName}`}
-                onPress={() => setActionsFor(session)}
+        <ScrollView contentContainerStyle={{ paddingBottom: space.xxl, gap: space.sm }}>
+          {empty ? <EmptyState glyph="○" text={WORDS.emptyColumn} /> : null}
+          {COLUMN_ORDER.filter((key) => columns[key].length > 0).map((key) => (
+            <View key={key} style={{ gap: space.sm }}>
+              <SectionHeader
+                label={columnLabel(key)}
+                count={columns[key].length}
+                tone={key === 'needs-you' ? 'needsInk' : 'onVar'}
               />
+              {columns[key].map((session) => row(session, key))}
             </View>
           ))}
         </ScrollView>

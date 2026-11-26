@@ -51,11 +51,25 @@ export const REMOTE_TERMS = {
   /** The connection states (spec §7; Goal 8). */
   noAnswer: "Can't reach the desktop. It may be asleep, closed, or Phone access is off.",
   refused: 'The desktop refused the connection.',
-  revoked: 'This device was removed. Pair again from the desktop.',
-  versionMismatch: 'Update the phone app to match the desktop.',
   connecting: 'Connecting…',
   lastKnownScreen: 'Last known screen',
   tryAgain: 'Try again',
+  /** Connection feedback (device pass D3-D5): the pill, the banner card and the full page. A title
+   *  and its detail are the shipped sentence split in two. */
+  connected: 'Connected',
+  lastTried: (time: string): string => `Last tried ${time}`,
+  sessionsShowHere: 'Sessions show here when the desktop answers.',
+  noAnswerTitle: "Can't reach the desktop",
+  noAnswerDetail: 'It may be asleep, closed, or Phone access is off.',
+  refusedTitle: 'The desktop refused the connection',
+  refusedDetail: 'Check Phone access in desktop Settings → Phone.',
+  badAddressTitle: "Can't open the desktop's address",
+  revokedTitle: 'This device was removed',
+  pairAgain: 'Pair again from the desktop.',
+  updateTitle: 'Update the phone app',
+  updateDetail: "It must match the desktop's version.",
+  /** The launch sheet with no template to launch. */
+  noTemplates: 'No templates yet. Create one on the desktop.',
   /** The session list. */
   moreActions: 'More actions',
   backToSessions: 'Back to Sessions',

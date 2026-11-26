@@ -16,7 +16,7 @@ import { useColors } from '../ui/theme'
 import { space } from '../ui/tokens'
 import { selectByTerminal, useBoardStore } from './boardStore'
 import { useClient } from './ClientContext'
-import { noticeFor } from './connectionNotice'
+import { ConnectionBanner } from './ConnectionBanner'
 import { useNavStore } from './navStore'
 import { newInPlace } from './remoteData'
 import { SessionActions } from './SessionActions'
@@ -29,11 +29,11 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
   const insets = useSafeAreaInsets()
   const client = useClient()
   const state = useConnectionStore((s) => s.state)
-  const lastContactAt = useConnectionStore((s) => s.lastContactAt)
   const session = useBoardStore((s) => selectByTerminal(s.sessions, terminalId))
   const back = useNavStore((s) => s.back)
   const [exited, setExited] = useState(false)
   const [unavailable, setUnavailable] = useState(false)
+  const [pageKey, setPageKey] = useState(0)
   const [restartKey, setRestartKey] = useState(0)
   const [mods, setMods] = useState<Modifiers>(NO_MODIFIERS)
   const [actions, setActions] = useState(false)
@@ -73,7 +73,6 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
       : [columnLabel(session.column), session.pendingToolName]
           .filter((p) => p !== undefined && p !== '')
           .join(' · ')
-  const notice = noticeFor(state, lastContactAt)
 
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.bg }}>
@@ -89,17 +88,22 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
             : [{ glyph: '⋮', label: WORDS.moreActions, onPress: () => setActions(true) }]
         }
       />
-      {notice !== null ? (
+      <ConnectionBanner />
+      {unavailable ? (
         <Banner
-          tone={notice.tone}
-          lines={notice.lines}
+          tone="error"
+          lines={[WORDS.terminalUnavailable]}
           actionLabel={WORDS.tryAgain}
-          onAction={() => client.resume()}
+          onAction={() => {
+            // A new page: it measures its screen again.
+            setUnavailable(false)
+            setPageKey((k) => k + 1)
+          }}
         />
       ) : null}
-      {unavailable ? <Banner tone="error" lines={[WORDS.terminalUnavailable]} /> : null}
       <View style={{ flex: 1, backgroundColor: c.termBg }}>
         <TerminalView
+          key={pageKey}
           terminalId={terminalId}
           client={client}
           connected={connected}

@@ -1,43 +1,84 @@
-// What the banner under the top bar says for each connection state (spec §7, Goal 8), in the Copy
-// table's words. Pure. `connecting` has no banner: the list shows placeholders and the bar says
-// `Connecting…`. `revoked` and `versionMismatch` take the whole screen (`StateScreen`), so they
-// are not banners either.
+// What each connection state shows (spec §7 Goal 8; owner picks, device pass 2026-11-26). Pure.
+// Connected is a pill in the top bar (`ConnectedPill`). `revoked`, `versionMismatch` and
+// `badAddress` block until the phone acts, so they are a full page with one big action; `noAnswer`,
+// `refused` and `connecting` pass, so they are the compact banner card under the bar.
 import { WORDS } from '../copy'
 import type { ConnectionState } from '../connection/state'
 
-export interface Notice {
-  lines: string[]
-  tone: 'info' | 'error'
-}
+export type ConnectionView =
+  | { kind: 'none' }
+  | {
+      kind: 'banner'
+      tone: 'info' | 'error'
+      title: string
+      detail: string | null
+      /** `Last contact <time> · Last tried <time>`, the parts it has. */
+      meta: string | null
+      /** `Try again` shows (not while it is already trying). */
+      retry: boolean
+    }
+  | {
+      kind: 'page'
+      title: string
+      detail: string
+      /** The big button is `Scan the code`. */ pair: boolean
+    }
 
-/** `HH:MM`, the clock time `Last contact` shows. */
+/** `HH:MM`, the clock time `Last contact` and `Last tried` show. */
 export function clockTime(ms: number): string {
   const d = new Date(ms)
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
-export function noticeFor(state: ConnectionState, lastContactAt: number | null): Notice | null {
+function meta(lastContactAt: number | null, lastTriedAt: number | null): string | null {
+  const parts = [
+    ...(lastContactAt === null ? [] : [WORDS.lastContact(clockTime(lastContactAt))]),
+    ...(lastTriedAt === null ? [] : [WORDS.lastTried(clockTime(lastTriedAt))])
+  ]
+  return parts.length === 0 ? null : parts.join(' · ')
+}
+
+export function connectionView(
+  state: ConnectionState,
+  lastContactAt: number | null,
+  lastTriedAt: number | null
+): ConnectionView {
   switch (state) {
     case 'noAnswer':
       return {
-        lines: [
-          WORDS.noAnswer,
-          ...(lastContactAt === null ? [] : [WORDS.lastContact(clockTime(lastContactAt))])
-        ],
-        tone: 'info'
+        kind: 'banner',
+        tone: 'info',
+        title: WORDS.noAnswerTitle,
+        detail: WORDS.noAnswerDetail,
+        meta: meta(lastContactAt, lastTriedAt),
+        retry: true
       }
     case 'refused':
-      return { lines: [WORDS.refused], tone: 'error' }
-    case 'notPaired':
+      return {
+        kind: 'banner',
+        tone: 'error',
+        title: WORDS.refusedTitle,
+        detail: WORDS.refusedDetail,
+        meta: meta(lastContactAt, lastTriedAt),
+        retry: true
+      }
     case 'connecting':
-    case 'connected':
+      return {
+        kind: 'banner',
+        tone: 'info',
+        title: WORDS.connecting,
+        detail: null,
+        meta: null,
+        retry: false
+      }
     case 'revoked':
+      return { kind: 'page', title: WORDS.revokedTitle, detail: WORDS.pairAgain, pair: true }
+    case 'badAddress':
+      return { kind: 'page', title: WORDS.badAddressTitle, detail: WORDS.pairAgain, pair: true }
     case 'versionMismatch':
-      return null
+      return { kind: 'page', title: WORDS.updateTitle, detail: WORDS.updateDetail, pair: false }
+    case 'notPaired':
+    case 'connected':
+      return { kind: 'none' }
   }
-}
-
-/** The state shows a list or a terminal that may be out of date: no status is shown as live. */
-export function isStale(state: ConnectionState): boolean {
-  return state === 'noAnswer' || state === 'refused'
 }

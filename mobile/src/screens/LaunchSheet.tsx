@@ -8,6 +8,7 @@ import { Banner } from '../ui/Banner'
 import { Button } from '../ui/Button'
 import { Chip } from '../ui/Chip'
 import { Dialog } from '../ui/Dialog'
+import { EmptyState } from '../ui/EmptyState'
 import { ListItem } from '../ui/ListItem'
 import { Text } from '../ui/Text'
 import { TextField } from '../ui/TextField'
@@ -30,6 +31,7 @@ export function LaunchSheet({ visible, onClose, onLaunched }: LaunchSheetProps):
   const [templates, setTemplates] = useState<ApiTemplate[]>([])
   const [recent, setRecent] = useState<string[]>([])
   const [loadFailed, setLoadFailed] = useState(false)
+  const [loaded, setLoaded] = useState(false)
   const [template, setTemplate] = useState<ApiTemplate | null>(null)
   const [name, setName] = useState('')
   const [folder, setFolder] = useState<FolderChoice | null>(null)
@@ -44,6 +46,7 @@ export function LaunchSheet({ visible, onClose, onLaunched }: LaunchSheetProps):
       .then(([found, folders]) => {
         if (!live) return
         setTemplates(found)
+        setLoaded(true)
         setRecent(folders)
         const first = found[0] ?? null
         setTemplate(first)
@@ -57,6 +60,8 @@ export function LaunchSheet({ visible, onClose, onLaunched }: LaunchSheetProps):
       live = false
     }
   }, [visible, client])
+
+  const noTemplates = loaded && !loadFailed && templates.length === 0
 
   const close = (): void => {
     setLoadFailed(false)
@@ -91,92 +96,100 @@ export function LaunchSheet({ visible, onClose, onLaunched }: LaunchSheetProps):
       actions={
         <>
           <Button variant="text" label={WORDS.cancel} onPress={close} />
-          <Button
-            label={WORDS.launch}
-            busy={launch.busy}
-            disabled={!canLaunch(form)}
-            onPress={start}
-          />
+          {noTemplates ? null : (
+            <Button
+              label={WORDS.launch}
+              busy={launch.busy}
+              disabled={!canLaunch(form)}
+              onPress={start}
+            />
+          )}
         </>
       }
     >
       {loadFailed ? <Banner tone="error" lines={[WORDS.loadFailed]} /> : null}
       {launch.failed ? <Banner tone="error" lines={[WORDS.launchFailed]} /> : null}
-      <Text variant="titleSmall" tone="onVar">
-        {WORDS.template}
-      </Text>
-      <View
-        accessibilityRole="radiogroup"
-        style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}
-      >
-        {templates.map((t) => (
-          <Chip
-            key={t.id}
-            label={t.name}
-            selected={t.id === template?.id}
-            onPress={() => pick(t)}
-          />
-        ))}
-      </View>
-      <TextField label={WORDS.sessionName} value={name} onChangeText={setName} />
-      {template?.params.map((param, i) => (
-        <TextField
-          key={param.label}
-          label={param.label}
-          value={args[i] ?? ''}
-          onChangeText={(text) => setArgs((prev) => prev.map((a, j) => (j === i ? text : a)))}
-        />
-      ))}
-      {typing ? (
-        <>
-          <TextField
-            label={WORDS.folder}
-            value={folder?.path ?? ''}
-            autoFocus
-            onChangeText={(path) => setFolder({ kind: 'typed', path })}
-          />
-          <Button
-            variant="text"
-            label={WORDS.recentFolders}
-            onPress={() => {
-              setTyping(false)
-              setMenuOpen(true)
-            }}
-          />
-        </>
+      {noTemplates ? (
+        <EmptyState glyph="+" text={WORDS.noTemplates} />
       ) : (
-        <ListItem
-          title={WORDS.folder}
-          supporting={folder?.path ?? ''}
-          supportingMono
-          onPress={() => setMenuOpen((open) => !open)}
-          accessibilityLabel={`${WORDS.folder}: ${folder?.path ?? ''}`}
-        />
-      )}
-      {menuOpen && !typing ? (
-        <View accessibilityRole="list" accessibilityLabel={WORDS.recentFolders}>
-          <Text variant="labelMedium" tone="onVar">
-            {WORDS.recentFolders}
+        <>
+          <Text variant="titleSmall" tone="onVar">
+            {WORDS.template}
           </Text>
-          {recent.map((path) => (
-            <ListItem
-              key={path}
-              title={path}
-              onPress={() => {
-                setFolder({ kind: 'recent', path })
-                setMenuOpen(false)
-              }}
+          <View
+            accessibilityRole="radiogroup"
+            style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}
+          >
+            {templates.map((t) => (
+              <Chip
+                key={t.id}
+                label={t.name}
+                selected={t.id === template?.id}
+                onPress={() => pick(t)}
+              />
+            ))}
+          </View>
+          <TextField label={WORDS.sessionName} value={name} onChangeText={setName} />
+          {template?.params.map((param, i) => (
+            <TextField
+              key={param.label}
+              label={param.label}
+              value={args[i] ?? ''}
+              onChangeText={(text) => setArgs((prev) => prev.map((a, j) => (j === i ? text : a)))}
             />
           ))}
-          <ListItem
-            title={WORDS.typeAPath}
-            onPress={() => {
-              setTyping(true)
-              setMenuOpen(false)
-            }}
-          />
-        </View>
-      ) : null}
+          {typing ? (
+            <>
+              <TextField
+                label={WORDS.folder}
+                value={folder?.path ?? ''}
+                autoFocus
+                onChangeText={(path) => setFolder({ kind: 'typed', path })}
+              />
+              <Button
+                variant="text"
+                label={WORDS.recentFolders}
+                onPress={() => {
+                  setTyping(false)
+                  setMenuOpen(true)
+                }}
+              />
+            </>
+          ) : (
+            <ListItem
+              title={WORDS.folder}
+              supporting={folder?.path ?? ''}
+              supportingMono
+              onPress={() => setMenuOpen((open) => !open)}
+              accessibilityLabel={`${WORDS.folder}: ${folder?.path ?? ''}`}
+            />
+          )}
+          {menuOpen && !typing ? (
+            <View accessibilityRole="list" accessibilityLabel={WORDS.recentFolders}>
+              <Text variant="labelMedium" tone="onVar">
+                {WORDS.recentFolders}
+              </Text>
+              {recent.map((path) => (
+                <ListItem
+                  key={path}
+                  title={path}
+                  onPress={() => {
+                    setFolder({ kind: 'recent', path })
+                    setMenuOpen(false)
+                  }}
+                />
+              ))}
+              <ListItem
+                title={WORDS.typeAPath}
+                onPress={() => {
+                  setTyping(true)
+                  setMenuOpen(false)
+                }}
+              />
+            </View>
+          ) : null}
+        </>
+      )}
     </Dialog>
   )
 }

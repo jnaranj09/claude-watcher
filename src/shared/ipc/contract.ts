@@ -96,6 +96,10 @@ export const CH = {
   // registered the launch recipe and pushes the terminalId; the renderer opens the terminal
   // exactly like a UI launch (openLaunchedTerminal), which is what spawns the pty.
   launchRequested: 'launch:requested',
+  // `launch:terminal-gone` (main → renderer): a session terminal was stopped by a caller that is not
+  // the window (a phone Archive or Delete), so the window drops its registry entry. The desktop's own
+  // Archive and Delete clear it themselves after their IPC; this is for every other caller.
+  launchTerminalGone: 'launch:terminal-gone',
   // Programmatic API — the bearer token the Settings panel shows and regenerates.
   apiTokenGet: 'api:token-get',
   apiTokenRegenerate: 'api:token-regenerate',
@@ -997,6 +1001,9 @@ export type LaunchRequestedEvent = {
   /** The workspace main will stamp on the card (the template's, else the active one). */
   workspaceId: string
 }
+
+/** The `launch:terminal-gone` push. Validated at source (LaunchTerminalGoneSchema). */
+export type LaunchTerminalGoneEvent = { terminalId: string }
 
 /** Programmatic API — `api:token-get` / `api:token-regenerate` return value. */
 export type ApiTokenResult = { token: string }

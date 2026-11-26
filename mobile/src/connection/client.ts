@@ -28,6 +28,8 @@ export interface Client {
   connect(config: { url: string; token: string }): void
   /** The app came to the foreground: try again when the connection is not up (see `resume` below). */
   resume(): void
+  /** `Try again`: stamp the time of the try, then `resume`. */
+  retry(): void
   /** No token stored (or the user unpaired): stop the socket and show `notPaired`. */
   disconnect(): void
   send(frame: PhoneFrame): boolean
@@ -128,21 +130,32 @@ export function createClient(options: ClientOptions): Client {
     else if (current.data.kind === 'open') onState(current.data)
   }
 
+  /** Native already reconnects at once on the foreground while a socket exists. After a refused
+   *  foreground-service start native has stopped and has none: start it again. `revoked`,
+   *  `versionMismatch` and `badAddress` need the phone to act (pair, update): a retry cannot help. */
+  function canResume(): boolean {
+    const current = state()
+    if (lastConfig === null || current === 'connected' || current === 'notPaired') return false
+    return current !== 'revoked' && current !== 'versionMismatch' && current !== 'badAddress'
+  }
+
+  function resume(): void {
+    if (!canResume() || lastConfig === null) return
+    const native_ = NativeStateEventSchema.safeParse(native.currentState())
+    if (native_.success && native_.data.kind === 'stopped') connect(lastConfig)
+    else native.reconnect()
+  }
+
   const offFrame = native.onFrame(onFrame)
   const offState = native.onState(onState)
 
   return {
     connect,
-    resume() {
-      // Native already reconnects at once on the foreground while a socket exists. After a refused
-      // foreground-service start (or a `badUrl`) native has stopped and has none: start it again.
-      // `revoked` and `versionMismatch` need the phone to act (pair, update): a retry cannot help.
-      const current = state()
-      if (lastConfig === null || current === 'connected' || current === 'revoked') return
-      if (current === 'versionMismatch' || current === 'notPaired') return
-      const native_ = NativeStateEventSchema.safeParse(native.currentState())
-      if (native_.success && native_.data.kind === 'stopped') connect(lastConfig)
-      else native.reconnect()
+    resume,
+    retry() {
+      if (!canResume()) return
+      apply({ type: 'tried' }, now())
+      resume()
     },
     disconnect() {
       lastConfig = null

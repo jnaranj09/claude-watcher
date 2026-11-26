@@ -77,6 +77,13 @@ useEffect(() => {
   `src/main/window/createWindow.hub.test.ts`,
   `src/renderer/src/stores/boardStore.snapshot.test.ts`,
   `tests/e2e/reloadKeepsTerminals.e2e.ts`.
+- **A session terminal stopped by a caller that is not the window is pushed to it.** The desktop's own
+  Archive and Delete clear the renderer's terminal entry after their IPC; a phone Archive or Delete
+  (the remote and HTTP command context, `createSessionService`) never passes through the renderer, so
+  `hub.terminalGone` pushes `CH.launchTerminalGone` and the renderer drops the entry and the pin
+  (`terminalGone` in `lib/sessionExit.ts`; a pin alone keeps a pane mounted). Sensor:
+  `src/main/hub/sessionHub.terminalGone.test.ts`, `src/main/sessions/sessionService.remoteGone.test.ts`,
+  `src/renderer/src/lib/sessionExit.terminalGone.test.ts`, `tests/acceptance/phoneExit.scenario.ts`.
 - **One pty, many sinks, a snapshot on attach.** `terminalManager` writes every pty chunk to a
   headless xterm (the mirror, `pty/terminalMirror.ts`, 500 lines of scrollback), then posts it to
   each live sink (`pty/terminalSinks.ts`). A sink attached to a terminal that has printed is

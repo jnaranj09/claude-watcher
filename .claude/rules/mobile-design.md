@@ -18,15 +18,18 @@ control; a screen composes them and lays them out with `View`.
 - **A 4 dp grid; every spacing and size number comes from `tokens.ts`** (`space`, `size`, `touch`,
   `control`; a literal 0 is allowed). Sensor: `mobile/eslint.config.mjs` (`no-restricted-syntax`).
 - **Every colour is a role in `tokens.ts`**, copied from the owner's palette 2, Geist Mono (dark and
-  light). A hex literal anywhere else is a lint error. Sensor: `mobile/eslint.config.mjs`.
+  light), except `ok` (the green Connected dot, a status colour only): it comes from the
+  connection-state mockups (`states-v2-3.html`), not from `palettes.json`. A hex literal anywhere
+  else is a lint error. Sensor: `mobile/eslint.config.mjs`, and `mobile/src/ui/palette.test.ts` (every
+  role but `ok` equals `palettes.json`; `ok` is pinned to its two values) and `contrast.test.ts`.
 - **Text contrast is at least 4.5:1, and 3:1 for large text, icons and outlines**, in both sets.
   Gold on the light ground is only 1.6:1, so the Needs you disk, indicator and accent use `needsInk`.
   Sensor: `mobile/src/ui/contrast.test.ts` (every text/background pair a primitive draws).
 - **Text follows the system font size: `allowFontScaling` is never turned off.** Type roles are the
   M3 scale in `tokens.ts` (`type`). Sensor: `mobile/eslint.config.mjs`.
 - **Status is told by shape as well as colour** (`StatusMark`): Needs you a filled disk with `!`,
-  Working an open ring, Idle a hollow ring with a bar, unknown (the desktop is not answering) a
-  dashed ring. A status is never drawn as live while the desktop does not answer. Prose only.
+  Working an open ring, Idle a hollow ring with a bar. While the desktop does not answer, the list
+  shows no sessions at all, so no status is drawn as live. Prose only.
 - **Pressed and focused states are an M3 state layer** (the content colour at 10 % over the
   container, `stateLayer`). Prose only.
 - **Edge-to-edge:** content draws under the system bars and the top bar pads the status bar inset
@@ -38,6 +41,11 @@ control; a screen composes them and lays them out with `View`.
   `tsc` (the props are required) and `mobile/src/terminal/ExtraKeys.test.tsx`.
 - **Allow and Deny show only while the session is `NeedsPermission` and its pending tool is not
   `AskUserQuestion`.** Sensor: `mobile/src/screens/sessionModel.test.ts`.
+- **Connection states have one look each** (owner picks, device pass): Connected is a pill in the top
+  bar (green is a status colour only, no blue anywhere); a state that blocks until the phone acts
+  (removed, update, bad address) is a full page with one big action; a passing one (no answer,
+  refused, connecting) is the compact banner card with `Try again`. Sensor:
+  `mobile/src/screens/connectionNotice.test.ts`.
 - **Every action ends in visible feedback**: a running one is `busy` and not pressable again, a
   failed one shows one `Banner` line from `REMOTE_TERMS` (`useAction`). Prose only.
 - **Words:** new words go in `src/shared/copy/remoteTerms.ts`; words the desktop already types by

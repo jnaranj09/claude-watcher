@@ -29,6 +29,9 @@ describe.skipIf(!existsSync(FILE))('tokens.ts is palettes.json "Geist Mono"', ()
   ] as const)('%s roles match one for one', (_name, colors, set) => {
     const source = palette?.[set] ?? {}
     const expected = Object.fromEntries(Object.entries(source).map(([k, v]) => [camel(k), v]))
-    expect(colors).toEqual(expected)
+    // `ok` (the Connected dot) is not in palettes.json: it comes from the connection-state mockups.
+    const { ok, ...fromPalette } = colors
+    expect(fromPalette).toEqual(expected)
+    expect(ok).toBe(set === 'dark' ? '#62c073' : '#297a3a')
   })
 })

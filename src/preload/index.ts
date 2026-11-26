@@ -28,6 +28,7 @@ import type {
   SessionDeleteRequest,
   LaunchCorrelatedEvent,
   LaunchRequestedEvent,
+  LaunchTerminalGoneEvent,
   ApiTokenResult,
   TelemetryAcknowledgeRequest,
   QuitGuardPayload,
@@ -228,6 +229,7 @@ ipcRenderer.on(CH.watchSnapshot, (_evt: unknown, snapshot: unknown): void => {
 })
 const heldWatchEvents = holdPush<WatchEventsPayload>(CH.watchEvents)
 const heldLaunchRequested = holdPush<LaunchRequestedEvent>(CH.launchRequested)
+const heldLaunchTerminalGone = holdPush<LaunchTerminalGoneEvent>(CH.launchTerminalGone)
 const heldLaunchCorrelated = holdPush<LaunchCorrelatedEvent>(CH.launchCorrelated)
 
 const watchApi = {
@@ -483,6 +485,11 @@ const launchApi = {
    *  terminal for an API-created card). Subscribe-returns-unsubscribe, like onCorrelated. */
   onLaunchRequested(cb: (event: LaunchRequestedEvent) => void): () => void {
     return heldLaunchRequested.subscribe(cb)
+  },
+  /** A session terminal stopped by a caller that is not this window (a phone Archive or Delete):
+   *  drop its entry. Returns an unsubscribe fn. */
+  onTerminalGone(cb: (event: LaunchTerminalGoneEvent) => void): () => void {
+    return heldLaunchTerminalGone.subscribe(cb)
   },
   /** Past sessions (D-3) — ARCHIVE this terminal's session: stop the pty, keep a record in the
    *  history, remove the card. No confirmation; reversible through `Past sessions`. */
