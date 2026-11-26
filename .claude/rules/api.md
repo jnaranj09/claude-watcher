@@ -14,6 +14,9 @@ a webhook) can create a card and watch it. OFF by default (`settings.apiEnabled`
 STATE — never prompts, assistant prose or tool input. Config (workspaces, templates incl.
 `initialPrompt`) is readable; session content never is.
 
+- A second, separate remote server (Tailscale address only, device token) is allowed; HTTP `/v1`
+  rules below are unchanged. Prose only.
+
 ## Canonical command
 
 ```ts
@@ -147,6 +150,6 @@ already opened in claude once.
 - Don't accept caller prose (no free-text `prompt` field — that is RCE behind one token).
 - Don't run a regex before the length check; don't anchor by hand (`compileParamPattern` compiles
   standalone first — `a)|(.*` escapes naive anchors).
-- Don't add a third listener (the MCP paths `/mcp/goals` and `/mcp/memory` and the memory mod's `/mod/memory/*` live on the :9279 hook listener, not here); don't bind `0.0.0.0` or make the host a setting; don't add CORS.
+- Don't add a third listener to this API (the MCP paths `/mcp/goals` and `/mcp/memory` and the memory mod's `/mod/memory/*` live on the :9279 hook listener, not here); don't bind `0.0.0.0` or make the host a setting; don't add CORS.
 - Don't widen `ApiSession` with content; don't drop `.strict()` from `api.ts` schemas.
 - Don't return an unvalidated 200; don't pass `writeError` a runtime value.

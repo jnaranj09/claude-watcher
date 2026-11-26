@@ -522,9 +522,14 @@ global` (one value for every config list), the rail's collapse (`railCollapsed`)
 - Security is never weakened to make something work: "fix the consumer, don't loosen the gate".
   Keep `sandbox`, `contextIsolation`, strict TS.
 - **The API is a control surface, not a content surface.**
-  - Localhost only, off by default, bearer token, no CORS, no LAN.
+  - Localhost only, off by default, bearer token, no CORS, no LAN (HTTP `/v1` stays so; the
+    remote server below is separate).
   - **No caller prose.** The owner's own instinct was "Params would allow injection wouldn't
     they?". Prompts come only from templates the operator wrote, with validated `$1..$n`.
+- **The remote server may carry session content** (session state and terminal bytes) to the
+  owner's paired phone only (owner, 2026-11-25). The API above stays a control surface. Prose only.
+- **A typed launch path, checked by main, may become a spawn cwd** for the phone's launch action
+  only (owner, 2026-11-25). The line below still holds for every IPC argument. Prose only.
 - **Logs:** `code=` plus Zod path only. Never values, names, paths, URLs or a `ZodError`.
 - **Every value put into a shell command is quoted**, and a test checks it against a real
   `/bin/sh`.
@@ -726,6 +731,7 @@ Specs and plans are git-ignored. Write them there and never `git add` them.
 | The app never writes into an operator's project                                                     | A goal's `Save to GOALS.md` keeps `<goal folder>/GOALS.md` (export only; only a file with the app's header; no write at startup)      | Owner 2026-10-29: commit a goal and its tasks with the project, like `IdeasBoard.md`                         |
 | A goal's folder is optional (goal → workspace folder → picker)                                      | A new goal needs a folder (create opens the picker); a goal's sessions start in it only; Daily tasks keep the fallback                | Owner 2026-10-29                                                                                             |
 | No database (JSON files only)                                                                       | Memory uses Electron's built-in SQLite (`node:sqlite`); still no second native module                                                 | Metadata filters and text search over items; owner 2026-11-11                                                |
+| API and everything else loopback only, one reader per pty, renderer-owned pty                       | A separate remote server on the Tailscale address (device token); one main-owned pty with many readers; HTTP `/v1` stays loopback     | Owner, 2026-11-25: answer a permission prompt from an Android phone                                          |
 | The app's mod only reports; it never changes claude                                                 | `watcher-bridge` still only reports; `watcher-memory` adds memory to what claude reads (four ways, never a rewrite or a deny)         | Owner 2026-11-11: the mod is for recall                                                                      |
 
 ## 13. Rejected — don't propose these again
@@ -736,7 +742,7 @@ Specs and plans are git-ignored. Write them there and never `git add` them.
   columns.
 - OS-global hotkeys, app self-raise on session events, hide-to-tray, KWin or Konsole focus tricks.
 - Auto-submit (`\r`), `term.paste()`, echo-then-backspace expansion.
-- Free-text prompts from API callers. LAN binding. CORS. Swagger saving the token.
+- Free-text prompts from API callers. LAN binding (the one exception: the remote server on the Tailscale address, §7). CORS. Swagger saving the token.
 - A workspace-level default template (template ordering belongs to a future favourites feature).
 - An "All workspaces" board. Auto-assigning a workspace by folder.
 - Coloured dots for identity. Empty New forms. A second create button. A toast library or UI kit.
