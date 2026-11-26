@@ -46,6 +46,8 @@ export default defineConfig(
       'security/semgrep/**',
       // Vendored agent skills (beaf0c7): third-party scripts, not app code.
       '.agents/**',
+      // The phone app has its own eslint config, tsconfig and tests (`mobile/`, spec 2026-11-25 §9).
+      'mobile/**',
       // The bridge mod's engine tests: typed and run by claude itself (`npm run test:mod`); no
       // tsconfig here can see `claude-code/testing`.
       'src/mod/**/*.test.ts'

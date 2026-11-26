@@ -1,0 +1,26 @@
+{
+  // The phone app. The same strict flags as the desktop's tsconfigs (CLAUDE.md "Strict TS": never
+  // drop a flag, fix the consumer). `@shared` is the desktop's `src/shared/`; `zod` resolves to THIS
+  // app's copy for it too (see metro.config.js).
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "noImplicitAny": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true,
+    "noEmit": true,
+    "allowJs": true,
+    "types": ["react", "react-native"],
+    "paths": {
+      "@shared/*": ["../src/shared/*"],
+      "zod": ["./node_modules/zod"]
+    }
+  },
+  "include": ["**/*.ts", "**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts"],
+  "exclude": ["node_modules", "android"]
+}

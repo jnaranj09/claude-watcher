@@ -15,6 +15,7 @@
 // terminal manager, the commands and their context are injected.
 import type { RawData } from 'ws'
 import {
+  CLOSE_VERSION,
   MainFrameSchema,
   PhoneFrameSchema,
   PROTOCOL_VERSION,
@@ -34,9 +35,6 @@ const LOG = '[claude-watcher][remote]'
 
 /** How often a stalled sink on a quiet pty is asked whether its socket has drained. */
 export const REMOTE_POLL_MS = 250
-
-/** The close code for a version mismatch (policy violation). */
-const CLOSE_VERSION = 1008
 
 /** The part of a `ws` socket the session uses (so a test can pass a plain fake). */
 export interface RemoteSocketLike {

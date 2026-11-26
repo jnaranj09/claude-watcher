@@ -13,6 +13,9 @@ import { EnrichedSessionUpdatedSchema } from '../schemas/watchDelta'
 /** Checked in `hello`. A different version is `welcome {ok:false, code:'version_mismatch'}`. */
 export const PROTOCOL_VERSION = 1
 
+/** The close code main sends right after `welcome {ok:false, code:'version_mismatch'}`. */
+export const CLOSE_VERSION = 1008
+
 /** Every code a frame can carry (spec §7 "Error codes", plus the command codes of §8). */
 export const REMOTE_ERROR_CODES = [
   'bad_frame',

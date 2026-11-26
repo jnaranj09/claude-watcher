@@ -1,6 +1,9 @@
 # The gate (CLAUDE.md "Gates"): typecheck, lint, test (with coverage), the CRAP budget, build, and
 # the security scans (`npm run security`, docs/threat-model.md). Runs on every push and PR to main,
 # and is CALLED by release.yml so a release never skips it.
+# Jobs: `gate` (the desktop), `security`, `dast`, and `mobile` (the phone app in `mobile/`: its own
+# typecheck, lint and tests, then `expo prebuild` and a Gradle debug build). Because release.yml calls
+# this workflow, the Gradle build of the phone app now gates every desktop release too.
 name: CI
 
 on:
@@ -38,6 +41,42 @@ jobs:
           node tools/crap/cc_ts.mjs --root . src > coverage/functions.json
           node tools/crap/crap.mjs --functions coverage/functions.json --coverage coverage/lcov.info --exclude src/mod/ --exclude src/__fixtures__/ --exclude src/renderer/src/test/ --cc-cap 0 --limit 30 --allow crap-allow.json --base-allow "$RUNNER_TEMP/base-allow.json"
       - run: npm run build
+
+  # The phone app (`mobile/`, spec 2026-11-25 §9): its own typecheck, lint and tests, then the native
+  # build. Local build only, no EAS (Goal 6): prebuild writes `mobile/android/` (not tracked), Gradle
+  # makes the debug APK. The Kotlin unit tests (backoff, close-code decision, alert parser) run in
+  # the same Gradle invocation. JDK 17: the version React Native's Gradle plugin is built for.
+  mobile:
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: platform-tools platforms;android-37 build-tools;37.0.0 ndk;27.1.12297006
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build:terminal
+      - run: npx expo prebuild --platform android --no-install
+        env:
+          CI: '1'
+      - run: ./gradlew assembleDebug :remote-service:testDebugUnitTest
+        working-directory: mobile/android
 
   security:
     runs-on: ubuntu-22.04

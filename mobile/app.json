@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "Claude Watcher",
+    "slug": "claude-watcher-mobile",
+    "version": "0.1.0",
+    "scheme": "claudewatcher",
+    "orientation": "default",
+    "android": {
+      "package": "com.claudewatcher.remote",
+      "versionCode": 1,
+      "predictiveBackGestureEnabled": true
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Claude Watcher scans the pairing code shown on your desktop.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
+    ]
+  }
+}

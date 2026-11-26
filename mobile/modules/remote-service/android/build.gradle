@@ -1,0 +1,24 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.remoteservice'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.remoteservice"
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+  }
+}
+
+dependencies {
+  // The one socket (spec §9). Pinned to the version the step 5a throwaway test app proved on the
+  // owner's phone; React Native itself pulls 4.9.2, Gradle resolves to the higher.
+  implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+  testImplementation 'junit:junit:4.13.2'
+  // `org.json` in a plain JVM test is the Android stub; the real library has the behaviour.
+  testImplementation 'org.json:json:20240303'
+}
