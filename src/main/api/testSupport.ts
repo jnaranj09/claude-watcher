@@ -13,6 +13,7 @@ import { request as httpRequest } from 'node:http'
 import type { ApiSession } from '../../shared/schemas/api'
 import type { Template } from '../../shared/schemas/template'
 import type { Workspace } from '../../shared/schemas/workspace'
+import type { RemoteSession } from '../../shared/remote/protocol'
 import type { LaunchRequest } from '../pty/launchSession'
 import type { AnyApiCommand, ApiContext } from './registry'
 import { createApiEventHub, type ApiSeam, type ApiSessionEvent } from './apiSeam'
@@ -80,6 +81,16 @@ export interface FakeContextSeed {
   /** `null` ⇒ `ctx.launcher()` answers null (SMOKE builds no hub): a create answers 503
    *  `no_window`. Omitted: the seam, or a fake of its own. */
   launcher: null
+  /** The phone's session list (`ctx.hub.remoteSessions`). Default none. */
+  remoteSessions: RemoteSession[]
+  /** `ctx.recentFolders()`. Default none. */
+  recentFolders: string[]
+  /** Terminal ids `ctx.sessionService.knowsTerminal` answers true for. Default none. */
+  knownTerminals: string[]
+  /** What `ctx.hub.respawnDead` answers. Default `ok`. */
+  respawn: 'ok' | 'unknown_terminal' | 'not_dead' | 'spawn_failed'
+  /** Session ids `ctx.hub.hasSession` answers true for. Default none. */
+  knownSessions: string[]
 }
 
 export function makeFakeContext(over: Partial<FakeContextSeed> = {}): {
@@ -88,6 +99,10 @@ export function makeFakeContext(over: Partial<FakeContextSeed> = {}): {
   /** What `ctx.launcher()` hands out: the seam when there is one, else a fake of its own. */
   launcher: FakeSeam
   log: string[]
+  /** The launches `ctx.hub.launchAndSpawn` received. */
+  hubLaunches: LaunchRequest[]
+  /** `ctx.sessionService` calls and `ctx.hub.respawnDead` calls, as `name:arg,arg`. */
+  serviceCalls: string[]
 } {
   // `?? makeFakeSeam()` would be wrong here: an EXPLICIT `seam: null` is the no-window case a
   // test is asking for, not an omission to be defaulted away.
@@ -96,6 +111,8 @@ export function makeFakeContext(over: Partial<FakeContextSeed> = {}): {
   const templates = over.templates ?? []
   const workspaces = over.workspaces ?? []
   const log: string[] = []
+  const hubLaunches: LaunchRequest[] = []
+  const serviceCalls: string[] = []
   const ctx: ApiContext = {
     seam: () => seam,
     launcher: () => (over.launcher === null ? null : launcher),
@@ -111,11 +128,31 @@ export function makeFakeContext(over: Partial<FakeContextSeed> = {}): {
     claudeVersionAllowsLaunch: () => over.claudeOk ?? true,
     isDirectory: () => over.folderExists ?? true,
     hooksListening: () => over.hooksListening ?? true,
+    hub: {
+      remoteSessions: () => [...(over.remoteSessions ?? [])],
+      launchAndSpawn: (req) => {
+        hubLaunches.push(req)
+        return { terminalId: 'term-1', workspaceId: req.workspaceId ?? 'default' }
+      },
+      respawnDead: (terminalId) => {
+        serviceCalls.push(`respawn:${terminalId}`)
+        return over.respawn ?? 'ok'
+      },
+      hasSession: (id) => (over.knownSessions ?? []).includes(id)
+    },
+    sessionService: {
+      knowsTerminal: (id) => (over.knownTerminals ?? []).includes(id),
+      archive: (id) => void serviceCalls.push(`archive:${id}`),
+      delete: (id, sessionId) => void serviceCalls.push(`delete:${id},${sessionId ?? 'null'}`),
+      rename: (id, name) => void serviceCalls.push(`rename:${id},${name}`),
+      seen: (id) => void serviceCalls.push(`seen:${id}`)
+    },
+    recentFolders: () => [...(over.recentFolders ?? [])],
     now: () => 1000,
     spawnTimeoutMs: 50,
     log: (m) => log.push(m)
   }
-  return { ctx, seam, launcher, log }
+  return { ctx, seam, launcher, log, hubLaunches, serviceCalls }
 }
 
 /** The bearer every test sends. 64 hex-ish chars, the shape `apiToken.ts` mints. */

@@ -1,7 +1,8 @@
 // Acceptance scenario: the size handoff between the desktop and the phone (spec 2026-11-25 CUJ 2,
 // Goal 3, §4). A session is open on the desktop; the phone views its terminal, so the pty takes the
-// phone's size and the pane says `Sized for phone`; the phone lets go and the pty goes back to the
-// desktop's size. Launches a real claude (local only).
+// phone's size and the pane says `Sized for phone`; the page reloads while the phone owns it, and
+// the reloaded pane is told again (`sizeOwnerReplay` at the open handler's call site); the phone
+// lets go and the pty goes back to the desktop's size. Launches a real claude (local only).
 //
 // There is no phone yet, so a fake one views the terminal through the e2e profile's hook
 // (`window.drive.fakePhoneView`, `ipc/registerDriveIpc.ts`: registered in the drive and e2e profiles
@@ -9,7 +10,7 @@
 import { test, expect } from '../e2e/fixtures'
 import { execFileSync } from 'node:child_process'
 import { readlinkSync } from 'node:fs'
-import { claudePids } from '../e2e/support/board'
+import { CARD, claudePids } from '../e2e/support/board'
 import { givenLaunchedSession } from './given'
 
 test.setTimeout(120000)
@@ -51,6 +52,20 @@ test('the pty takes the phone size while it views the terminal, and the desktop 
     await expect.poll(() => ptySizeOf(electronPid), { timeout: 10000 }).toBe('50x20')
     await expect(pane).toHaveAttribute('data-size-owner', 'phone')
     await expect(page.locator('[data-testid="sized-for-phone"]')).toHaveText('Sized for phone')
+  })
+
+  await test.step('When the page reloads while the phone owns the size, and the session is opened again', async () => {
+    const loaded = page.waitForEvent('load', { timeout: 15000 })
+    await page.evaluate(() => window.location.reload())
+    await loaded
+    await page.locator(CARD).first().click()
+    await expect(pane).toBeVisible({ timeout: 20000 })
+  })
+
+  await test.step('Then the new pane is told the phone owns the size (it missed the push)', async () => {
+    await expect(pane).toHaveAttribute('data-size-owner', 'phone', { timeout: 10000 })
+    await expect(page.locator('[data-testid="sized-for-phone"]')).toHaveText('Sized for phone')
+    expect(ptySizeOf(electronPid)).toBe('50x20')
   })
 
   await test.step('When the phone lets go of the terminal', async () => {

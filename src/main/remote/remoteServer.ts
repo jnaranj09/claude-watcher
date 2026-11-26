@@ -12,7 +12,8 @@
 //
 // This file is the TRANSPORT only: auth, `maxPayload`, the desktop's WebSocket ping every 20 s,
 // the stale close (no frame and no pong for 45 s) and the revoke-close. What a frame means (the
-// JSON protocol, the per-socket session) is `attach`'s business, supplied by a later step.
+// JSON protocol, the per-socket session) is `attach`'s business: `remoteSession.ts`, wired in
+// `wireRemote.ts`.
 //
 // Keepalive: MAIN pings (a control frame); the phone's WebSocket library pongs by itself, so it
 // works while the phone's CPU sleeps. Any frame or pong resets the stale timer.
@@ -59,8 +60,8 @@ export interface RemoteServerOptions {
   store: Pick<RemoteStore, 'get' | 'setDevice' | 'touchLastSeen'>
   pairing: Pick<Pairing, 'claim'>
   now: () => number
-  /** Called with each accepted socket (after the lastSeenAt stamp). The per-socket session of a
-   *  later step plugs in here; with none, a socket only keeps alive. */
+  /** Called with each accepted socket (after the lastSeenAt stamp). The per-socket session
+   *  (`remoteSession.ts`) plugs in here; with none, a socket only keeps alive. */
   attach?: (socket: WebSocket, device: { id: string; name: string }) => void
   /** The device or its last contact changed: main pushes the remote state. */
   onDeviceChange?: () => void

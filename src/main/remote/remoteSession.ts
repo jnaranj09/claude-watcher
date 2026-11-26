@@ -1,0 +1,429 @@
+// The per-socket remote session (spec 2026-11-25 §7): what each JSON frame from the paired phone
+// means, and what main sends back. The TRANSPORT (auth, `maxPayload`, the WebSocket ping every 20 s,
+// the stale close, the revoke-close) is `remoteServer.ts`: its stale timer is reset by any frame or
+// pong, so nothing here keeps a timer of its own for that, and a frame from a revoked phone never
+// reaches this file (`closeAll` removes the 'message' listeners before `close()`, T-P1).
+//
+// Per socket: `hello` (version check) → `welcome` → `state.snapshot`, then `state.delta` for each
+// board delta the desktop board also gets and `alert` for each session that enters Needs you
+// (unless the phone is viewing it). `view` attaches the phone as a remote sink on one terminal
+// (snapshot, then output; the phone owns the pty size while it views it), `input` types into the
+// viewed terminal with `source: 'phone'`, `rpc` runs a remote command.
+//
+// NEVER-LOG-THE-VALUE: only `code=` lines with a PATH — never a frame, terminal bytes, an input,
+// a session name or a command's content. No `electron` import (layers guard): the hub, the
+// terminal manager, the commands and their context are injected.
+import type { RawData } from 'ws'
+import {
+  MainFrameSchema,
+  PhoneFrameSchema,
+  PROTOCOL_VERSION,
+  REMOTE_ERROR_CODES,
+  RemoteDeltaSchema,
+  type MainFrame,
+  type PhoneFrame,
+  type RemoteErrorCode
+} from '../../shared/remote/protocol'
+import { REMOTE_TERMS } from '../../shared/copy/remoteTerms'
+import type { AnyApiCommand, ApiContext } from '../api/registry'
+import type { SessionHub } from '../hub/sessionHub'
+import type { TerminalManager } from '../pty/terminalManager'
+import { createRemoteSink, REMOTE_HIGH_MARK, REMOTE_LOW_MARK } from '../pty/terminalSinks'
+
+const LOG = '[claude-watcher][remote]'
+
+/** How often a stalled sink on a quiet pty is asked whether its socket has drained. */
+export const REMOTE_POLL_MS = 250
+
+/** The close code for a version mismatch (policy violation). */
+const CLOSE_VERSION = 1008
+
+/** The part of a `ws` socket the session uses (so a test can pass a plain fake). */
+export interface RemoteSocketLike {
+  readonly OPEN: number
+  readonly readyState: number
+  readonly bufferedAmount: number
+  send(data: string): void
+  close(code?: number): void
+  on(event: 'message', cb: (data: RawData, isBinary: boolean) => void): unknown
+  on(event: 'close', cb: () => void): unknown
+}
+
+export interface RemoteSessionDeps {
+  hub: Pick<
+    SessionHub,
+    | 'remoteSessions'
+    | 'onBoardEvent'
+    | 'onRaised'
+    | 'setRemoteViewer'
+    | 'terminalIdFor'
+    | 'sessionIdForTerminal'
+  >
+  terminals: Pick<
+    TerminalManager,
+    'attachSink' | 'detach' | 'pollSinks' | 'has' | 'sizeOwnerOf' | 'input'
+  >
+  /** `remoteCommands`. */
+  commands: readonly AnyApiCommand[]
+  context: ApiContext
+  appVersion: string
+  /** A `hello` arrived: the device's `lastSeenAt` is written (the remote state is pushed). */
+  onHello?: () => void
+  log?: (message: string) => void
+  /** Test knob; defaults to `REMOTE_POLL_MS`. */
+  pollMs?: number
+}
+
+export type ParsedFrame = { ok: true; frame: PhoneFrame } | { ok: false; path: string }
+
+/** One text frame → a phone frame, or the issue PATH that failed (never the value). */
+export function parseFrame(text: string): ParsedFrame {
+  let raw: unknown
+  try {
+    raw = JSON.parse(text)
+  } catch {
+    return { ok: false, path: '(root)' } // value-free: a SyntaxError message embeds a window of the text
+  }
+  const r = PhoneFrameSchema.safeParse(raw)
+  if (r.success) return { ok: true, frame: r.data }
+  return { ok: false, path: issuePath(r.error) }
+}
+
+function textOf(data: RawData): string {
+  if (Array.isArray(data)) return Buffer.concat(data).toString('utf8')
+  if (data instanceof ArrayBuffer) return Buffer.from(data).toString('utf8')
+  return data.toString('utf8')
+}
+
+type RpcFrame = Extract<PhoneFrame, { type: 'rpc' }>
+type RpcOutcome =
+  | { ok: true; output: unknown }
+  | { ok: false; status: number; code: RemoteErrorCode; path?: string }
+
+const rpcFail = (status: number, code: RemoteErrorCode, path?: string): RpcOutcome => ({
+  ok: false,
+  status,
+  code,
+  ...(path !== undefined ? { path } : {})
+})
+
+/** The command's own schemas over the frame's params, query and body: the parsed input, or the
+ *  issue PATH that failed (never the value). */
+function parseRpcInput(
+  command: AnyApiCommand,
+  input: RpcFrame['input']
+):
+  | { ok: true; input: { params: unknown; query: unknown; body: unknown } }
+  | { ok: false; path: string } {
+  const params = command.params.safeParse(input.params ?? {})
+  if (!params.success) return { ok: false, path: issuePath(params.error) }
+  const query = command.query.safeParse(input.query ?? {})
+  if (!query.success) return { ok: false, path: issuePath(query.error) }
+  if (command.body === null) {
+    return { ok: true, input: { params: params.data, query: query.data, body: undefined } }
+  }
+  const body = command.body.safeParse(input.body ?? {})
+  if (!body.success) return { ok: false, path: issuePath(body.error) }
+  return { ok: true, input: { params: params.data, query: query.data, body: body.data } }
+}
+
+/** The first issue's path, never its value. */
+function issuePath(error: { issues: ReadonlyArray<{ path: PropertyKey[] }> }): string {
+  return (error.issues[0]?.path ?? []).map(String).join('.') || '(root)'
+}
+
+/** One `rpc`: find the command, check its input, run it, validate its output AT SOURCE (as the HTTP
+ *  router does). A throw is dropped by value: it can quote a path or a name. */
+async function runRpc(
+  deps: RemoteSessionDeps,
+  log: (message: string) => void,
+  frame: RpcFrame
+): Promise<RpcOutcome> {
+  const command = deps.commands.find((c) => c.id === frame.command)
+  if (command === undefined) return rpcFail(404, 'unknown_command')
+  const input = parseRpcInput(command, frame.input)
+  if (!input.ok) {
+    log(`${LOG} code=invalid_request command=${command.id} path=${input.path}`)
+    return rpcFail(400, 'invalid_request', input.path)
+  }
+  if (command.handler === undefined || command.output === 'text/event-stream') {
+    log(`${LOG} code=command_misconfigured command=${command.id}`)
+    return rpcFail(500, 'internal')
+  }
+  try {
+    const result = await command.handler(deps.context, input.input)
+    if (!result.ok) {
+      const code = REMOTE_ERROR_CODES.find((c) => c === result.code) ?? 'internal'
+      return rpcFail(result.status, code, result.path)
+    }
+    const output = command.output.safeParse(result.body)
+    if (output.success) return { ok: true, output: output.data }
+    log(`${LOG} code=output_invalid command=${command.id}`)
+    return rpcFail(500, 'internal')
+  } catch {
+    log(`${LOG} code=rpc_handler_threw command=${command.id}`)
+    return rpcFail(500, 'internal')
+  }
+}
+
+/**
+ * The `attach` callback `createRemoteServer` calls with each accepted socket. One device at a time,
+ * so one viewer slot is shared by every socket: only the socket that set the viewer clears it on
+ * close (a reconnecting phone's new socket must not lose its view to the old socket's late close).
+ */
+export function createRemoteSessions(
+  deps: RemoteSessionDeps
+): (socket: RemoteSocketLike, device: { id: string; name: string }) => void {
+  const log = deps.log ?? ((m: string): void => console.warn(m))
+  const pollMs = deps.pollMs ?? REMOTE_POLL_MS
+  /** The socket whose `view` the hub's remote viewer currently shows. */
+  let viewerOwner: object | null = null
+  /** Sink ids are per socket: an old socket's late close detaches only its own sink. */
+  let sinkSeq = 0
+  /** The socket that last said hello: the device's one live session. A newer hello retires it. */
+  let live: { retire(): void } | null = null
+
+  return (socket, device) => {
+    const self = {}
+    const me = { retire: (): void => retire() }
+    let greeted = false
+    let off: Array<() => void> = []
+    let viewing: string | null = null
+    let poll: NodeJS.Timeout | null = null
+    const sinkId = `remote-${device.id}-${++sinkSeq}`
+    let retired = false
+
+    function send(frame: MainFrame): void {
+      if (socket.readyState !== socket.OPEN) return
+      // Validate AT SOURCE (main → phone), except the terminal bytes: those are built from typed
+      // values on the hot path and never carry session content of their own.
+      if (!frame.type.startsWith('terminal.')) {
+        const r = MainFrameSchema.safeParse(frame)
+        if (!r.success) {
+          log(`${LOG} code=frame_invalid path=${issuePath(r.error)}`)
+          return
+        }
+      }
+      try {
+        socket.send(JSON.stringify(frame))
+      } catch {
+        log(`${LOG} code=send_failed`)
+      }
+    }
+    const sendError = (code: RemoteErrorCode, path?: string): void =>
+      send({ type: 'error', code, ...(path !== undefined ? { path } : {}) })
+
+    function stopPolling(): void {
+      if (poll !== null) clearInterval(poll)
+      poll = null
+    }
+    // A stalled sink on a pty that prints nothing more never notices its socket drained: poll the
+    // manager until the socket is below the low mark (step 4 review). Started by a send that left
+    // the socket over the high mark, stopped once it has drained, on detach and on close.
+    function startPolling(terminalId: string): void {
+      if (poll !== null) return
+      poll = setInterval(() => {
+        deps.terminals.pollSinks(terminalId)
+        if (socket.bufferedAmount < REMOTE_LOW_MARK) stopPolling()
+      }, pollMs)
+    }
+
+    function detachViewed(): void {
+      stopPolling()
+      if (viewing !== null) deps.terminals.detach(viewing, sinkId)
+      viewing = null
+    }
+
+    function setViewer(terminalId: string | null, cols: number, rows: number): void {
+      viewerOwner = self
+      deps.hub.setRemoteViewer({ kind: 'remote', deviceId: device.id, terminalId, cols, rows })
+    }
+
+    function attachTerminal(terminalId: string, cols: number, rows: number): void {
+      if (!deps.terminals.has(terminalId) || deps.hub.sessionIdForTerminal(terminalId) === null) {
+        sendError('unknown_terminal')
+        return
+      }
+      detachViewed()
+      viewing = terminalId
+      // The viewer first: the phone's size is the pty's from here (spec §4), so the snapshot the
+      // sink gets is already drawn at the phone's size.
+      setViewer(terminalId, cols, rows)
+      const owner = deps.terminals.sizeOwnerOf(terminalId)
+      if (owner !== null) {
+        send({
+          type: 'terminal.sizeOwner',
+          terminalId,
+          owner: owner.owner,
+          cols: owner.cols,
+          rows: owner.rows
+        })
+      }
+      let snapshotSent = false
+      const sink = createRemoteSink(
+        sinkId,
+        (message) => {
+          if (message.type === 'exit') {
+            send({ type: 'terminal.exit', terminalId, exitCode: message.exitCode })
+            return
+          }
+          if (message.type === 'snapshot') snapshotSent = true
+          send({
+            type: message.type === 'snapshot' ? 'terminal.snapshot' : 'terminal.output',
+            terminalId,
+            data: message.data
+          })
+          if (socket.bufferedAmount > REMOTE_HIGH_MARK) startPolling(terminalId)
+        },
+        () => socket.bufferedAmount,
+        () => stopPolling()
+      )
+      deps.terminals.attachSink(terminalId, sink)
+      // The reply to `view` is always a `terminal.snapshot` (spec §7). A terminal that has printed
+      // nothing has no screen, so its sink is live at once and the manager posts none: say so.
+      if (sink.state === 'live' && !snapshotSent) {
+        send({ type: 'terminal.snapshot', terminalId, data: '' })
+      }
+    }
+
+    function onView(frame: Extract<PhoneFrame, { type: 'view' }>): void {
+      if (frame.terminalId === null) {
+        detachViewed()
+        setViewer(null, frame.cols, frame.rows)
+        return
+      }
+      attachTerminal(frame.terminalId, frame.cols, frame.rows)
+    }
+
+    function onInput(frame: Extract<PhoneFrame, { type: 'input' }>): void {
+      if (frame.terminalId !== viewing) {
+        sendError('not_viewing')
+        return
+      }
+      if (!deps.terminals.input(frame.terminalId, frame.data, 'phone'))
+        sendError('unknown_terminal')
+    }
+
+    function subscribe(): void {
+      off.push(
+        deps.hub.onBoardEvent(({ event }) => {
+          let candidate: unknown
+          if (event.type === 'session.updated') {
+            const terminalId = deps.hub.terminalIdFor(event.id)
+            if (terminalId === null) return
+            candidate = { ...event, terminalId }
+          } else if (event.type === 'session.removed') {
+            candidate = event
+          } else {
+            return
+          }
+          const r = RemoteDeltaSchema.safeParse(candidate)
+          if (!r.success) {
+            const issue = r.error.issues[0]
+            log(
+              `${LOG} code=delta_dropped path=${issue?.path.join('.') ?? ''} issue=${issue?.code ?? ''}`
+            )
+            return
+          }
+          send({ type: 'state.delta', delta: r.data })
+        }),
+        deps.hub.onRaised((raised) => {
+          const terminalId = deps.hub.terminalIdFor(raised.id)
+          // The phone's own skip rule (CUJ 7): not for the terminal it is viewing.
+          if (terminalId === null || terminalId === viewing) return
+          send({
+            type: 'alert',
+            terminalId,
+            sessionId: raised.id,
+            kind: 'needs-you',
+            title: raised.sessionName,
+            body: REMOTE_TERMS.alertBody(raised.pendingToolName)
+          })
+        })
+      )
+    }
+
+    function onHello(frame: Extract<PhoneFrame, { type: 'hello' }>): void {
+      deps.onHello?.()
+      if (frame.protocolVersion !== PROTOCOL_VERSION) {
+        send({ type: 'welcome', ok: false, code: 'version_mismatch' })
+        socket.close(CLOSE_VERSION)
+        return
+      }
+      send({
+        type: 'welcome',
+        ok: true,
+        protocolVersion: PROTOCOL_VERSION,
+        appVersion: deps.appVersion
+      })
+      // One device, one live socket: a half-dead older socket is retired now (it types and views
+      // no more) instead of at its stale close.
+      if (live !== me) {
+        live?.retire()
+        live = me
+      }
+      // Subscribe and snapshot in one tick: no delta falls between them. A repeated hello gets a
+      // fresh snapshot and keeps its one set of subscriptions.
+      if (!greeted) subscribe()
+      greeted = true
+      send({ type: 'state.snapshot', sessions: deps.hub.remoteSessions() })
+    }
+
+    async function onRpc(frame: Extract<PhoneFrame, { type: 'rpc' }>): Promise<void> {
+      const result = await runRpc(deps, log, frame)
+      send({ type: 'rpc.result', id: frame.id, ...result })
+    }
+
+    function handle(frame: PhoneFrame): void {
+      if (frame.type === 'hello') return onHello(frame)
+      if (!greeted) return sendError('bad_frame', 'type')
+      if (frame.type === 'view') return onView(frame)
+      if (frame.type === 'input') return onInput(frame)
+      void onRpc(frame)
+    }
+
+    /** Stop acting for this socket: no feeds, no sink, no input; the socket is closed. The viewer slot
+     *  is given back only if this socket still owns it. */
+    function retire(): void {
+      if (retired) return
+      retired = true
+      teardown()
+      socket.close(1000)
+    }
+
+    socket.on('message', (data, isBinary) => {
+      if (retired) return
+      // Nothing here may throw into the socket's emitter (an uncaught exception in main).
+      try {
+        const parsed = isBinary
+          ? ({ ok: false, path: '(root)' } as const)
+          : parseFrame(textOf(data))
+        if (!parsed.ok) {
+          log(`${LOG} code=bad_frame path=${parsed.path}`)
+          sendError('bad_frame', parsed.path)
+          return
+        }
+        handle(parsed.frame)
+      } catch {
+        log(`${LOG} code=frame_handler_threw`)
+      }
+    })
+
+    function teardown(): void {
+      for (const unsubscribe of off) unsubscribe()
+      off = []
+      detachViewed()
+      // The desktop owns the size again (spec §4: including a stale close).
+      if (viewerOwner === self) {
+        viewerOwner = null
+        deps.hub.setRemoteViewer(null)
+      }
+      if (live === me) live = null
+    }
+
+    socket.on('close', () => {
+      retired = true
+      teardown()
+    })
+  }
+}

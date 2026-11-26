@@ -1,5 +1,10 @@
 import { CH } from '../../shared/ipc/contract'
-import type { Channel, ReducerWatchEventsPayload } from '../../shared/ipc/contract'
+import type {
+  AttentionRaisedEvent,
+  Channel,
+  ReducerWatchEventsPayload,
+  WatchEventsPayload
+} from '../../shared/ipc/contract'
 // Story 1.4 fix — validate-at-source for the watch:status connection-state push.
 import { WatchStatusSchema } from '../../shared/schemas/watchDelta'
 import { DEFAULT_SETTINGS } from '../../shared/schemas/settings'
@@ -166,8 +171,12 @@ export interface SessionEngineDeps {
   requestLaunch: ApiSeam['requestLaunch']
   /** The attached window, or null: every push to the renderer goes through it (hub/windowView.ts). */
   window: () => WindowPort | null
-  /** UX-13 — the operator is looking at this session (the hub's `isViewingSession`). */
+  /** UX-13 — the operator is looking at this session on the desktop (the hub's
+   *  `isViewingSession`). Gates the desktop POPUP and the reminders. */
   isViewing: (sessionId: string) => boolean
+  /** The operator is looking at this session on the desktop OR the phone (the hub's
+   *  `isViewedAnywhere`, spec 2026-11-25 §1). Gates only the desktop alert SOUND. */
+  isViewedAnywhere: (sessionId: string) => boolean
   /** The hook listener's port; the profile's (`hookContract.ts` PORT) when absent. Tests pass 0
    *  (an ephemeral port) and read the bound one from `onHookListening`. */
   hookPort?: number
@@ -227,6 +236,12 @@ export interface SessionEngine {
   reducer: Reducer
   tracker: AttentionTracker
   rulesEngine: RulesEngine
+  /** The remote server's feeds (spec 2026-11-25 §7): every board event the window also gets
+   *  (`session.updated` / `session.removed`, enriched, launched sessions only), and every launched
+   *  session's `attention.raised` (no viewing rule here: the phone applies its own). A throwing
+   *  subscriber is contained. Each returns its unsubscribe. */
+  onBoardEvent(cb: (payload: WatchEventsPayload) => void): () => void
+  onRaised(cb: (event: AttentionRaisedEvent) => void): () => void
   /** A window was attached: send it the cold-load-complete signal (Story 5.3). */
   windowAttached(): void
   /** Stop timers, the tray, the API subscribers, the hook listener and the transcript tails.
@@ -243,6 +258,7 @@ export function createSessionEngine(deps: SessionEngineDeps): SessionEngine {
   const {
     window: windowPort,
     isViewing,
+    isViewedAnywhere,
     hookPort,
     onHookListening,
     now = Date.now,
@@ -392,6 +408,20 @@ export function createSessionEngine(deps: SessionEngineDeps): SessionEngine {
     warn: (line) => console.warn(line)
   }
 
+  // The remote server's feeds (see `SessionEngine.onBoardEvent`). A subscriber that throws is
+  // contained by code only: one bad phone socket must never break the board.
+  const boardListeners = new Set<(payload: WatchEventsPayload) => void>()
+  const raisedListeners = new Set<(event: AttentionRaisedEvent) => void>()
+  function fanOut<T>(listeners: ReadonlySet<(value: T) => void>, value: T): void {
+    for (const listener of [...listeners]) {
+      try {
+        listener(value)
+      } catch {
+        console.warn('[claude-watcher][hub] code=feed_subscriber_threw')
+      }
+    }
+  }
+
   function handleDelta(delta: ReducerWatchEventsPayload): void {
     // After `dispose` nothing is handled: no tray, no timers, no pushes.
     if (disposed) return
@@ -444,6 +474,7 @@ export function createSessionEngine(deps: SessionEngineDeps): SessionEngine {
         // stale card); if its id was never launched, there was no card to remove anyway.
         if (outbound !== null && shouldShipToBoard(outbound.event, (id) => launchedSet.has(id))) {
           windowSink.send(CH.watchEvents, outbound)
+          fanOut(boardListeners, outbound)
           // Programmatic API — fan the SAME gated, enriched delta out to any open SSE stream, from
           // inside the same `if` so the two consumers cannot diverge: a session the board never
           // shows (an external, non-app-launched one) never reaches an API client either. The type
@@ -471,14 +502,21 @@ export function createSessionEngine(deps: SessionEngineDeps): SessionEngine {
         // is gated here, never the computation, and the frozen AttentionEvent union is NOT
         // reshaped.
         for (const raised of raisedEvents) {
-          // UX-13 — no sound and no popup for the session the operator is looking at.
-          if (!shouldEmitRaise(raised.id, (id) => launchedSet.has(id), isViewing)) continue
-          windowSink.send(CH.watchEvents, { epoch: delta.epoch, event: raised })
+          const isLaunched = (id: string): boolean => launchedSet.has(id)
+          // The phone's alert feed: every launched raise. Its own skip rule (the phone viewing the
+          // session) lives in the remote session, not here.
+          if (isLaunched(raised.id)) fanOut(raisedListeners, raised)
+          // UX-13 — the desktop SOUND rides this push, and it is also silent for the session the
+          // operator works on the PHONE (`isViewedAnywhere`, spec 2026-11-25 §1).
+          if (shouldEmitRaise(raised.id, isLaunched, isViewedAnywhere)) {
+            windowSink.send(CH.watchEvents, { epoch: delta.epoch, event: raised })
+          }
           // Story 2.2 — fire the KDE notification 1:1 off this SAME attention.raised (the
-          // raisedEvents array is already debounced by the tracker; add NO second debounce).
-          // The notifier never throws (never-crash) and only ever sees the tracker's needs-you-
-          // entry output, so it never fires on session.updated/removed (AC-2, by construction).
-          notifier.notify(raised)
+          // raisedEvents array is already debounced by the tracker; add NO second debounce). The
+          // POPUP keeps the desktop rule only: no popup for the session the operator is looking at
+          // on the desktop. The notifier never throws (never-crash) and only ever sees the
+          // tracker's needs-you-entry output, so it never fires on session.updated/removed (AC-2).
+          if (shouldEmitRaise(raised.id, isLaunched, isViewing)) notifier.notify(raised)
         }
       },
       afterRules: ({ before, after }) => {
@@ -1059,6 +1097,14 @@ export function createSessionEngine(deps: SessionEngineDeps): SessionEngine {
     reducer,
     tracker,
     rulesEngine,
+    onBoardEvent: (cb) => {
+      boardListeners.add(cb)
+      return () => void boardListeners.delete(cb)
+    },
+    onRaised: (cb) => {
+      raisedListeners.add(cb)
+      return () => void raisedListeners.delete(cb)
+    },
     windowAttached: () => {
       setTimeout(emitEngineStarted, 0)
       setTimeout(emitEngineStarted, ENGINE_STARTED_RESEND_MS)

@@ -15,7 +15,9 @@ STATE — never prompts, assistant prose or tool input. Config (workspaces, temp
 `initialPrompt`) is readable; session content never is.
 
 - A second, separate remote server (`src/main/remote/`: Tailscale address only, device token) is
-  allowed; HTTP `/v1` rules below are unchanged. Prose only.
+  allowed; HTTP `/v1` rules below are unchanged. Its commands are their own list, `remoteCommands`
+  (`remote/commands/`), built with `defineCommand`; `apiCommands` never changes for the phone.
+  Sensor: `src/main/remote/commands/index.test.ts`.
 
 ## Canonical command
 

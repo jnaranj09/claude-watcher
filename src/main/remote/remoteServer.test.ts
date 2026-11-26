@@ -1,7 +1,8 @@
 // The remote server's transport (spec 2026-11-25 §5, §6, and the request-order and keepalive
 // bullets of §7): request order, device-token auth, pairing, maxPayload, the desktop's WebSocket
 // ping, the stale close and revoke-close. Real `http` + `ws` on 127.0.0.1 port 0 (the e2e profile's
-// own bind); the JSON frames come in a later step, so nothing here sends one.
+// own bind); no `attach` is passed, so nothing here sends a JSON frame (the per-socket session is
+// `remoteSession.test.ts`).
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { request as httpRequest, type IncomingHttpHeaders } from 'node:http'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'

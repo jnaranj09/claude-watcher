@@ -4,16 +4,19 @@
 // TypeScript checks methods bivariantly, which is what lets a concrete ApiCommand<{id:string},…>
 // sit in a list typed AnyApiCommand.
 import type { ZodType } from 'zod'
-import type { ApiErrorCode } from '../../shared/schemas/api'
+import type { CH } from '../../shared/ipc/contract'
+import type { ApiErrorCode, RemoteOnlyErrorCode } from '../../shared/schemas/api'
 import type { TemplatesStore } from '../persistence/templates'
 import type { WorkspacesStore } from '../persistence/workspaces'
+import type { SessionHub } from '../hub/sessionHub'
 import type { ApiSeam } from './apiSeam'
 
 export type ApiOk<O> = { ok: true; status: 200 | 201; body: O }
 export type ApiErr = {
   ok: false
   status: 400 | 401 | 404 | 405 | 409 | 500 | 503 | 504
-  code: ApiErrorCode
+  /** An HTTP code, or one only the remote commands answer (`REMOTE_ONLY_ERROR_CODES`). */
+  code: ApiErrorCode | RemoteOnlyErrorCode
   /** The Zod issue PATH that failed — never the value that failed it. */
   path?: string
 }
@@ -43,6 +46,21 @@ export interface ApiContext {
   /** SEC-6 — true only while THIS process's hook server is bound (`serverHealth.hookListening`).
    *  Without it a spawn gets no `--settings`, so a card could never move. */
   hooksListening(): boolean
+  /** The session hub's reads and its one launch (spec 2026-11-25 §8): the phone's session list
+   *  (`remoteSessions`), a launch with a folder of its own, the dead pane's `New session`. */
+  hub: Pick<SessionHub, 'remoteSessions' | 'launchAndSpawn' | 'respawnDead' | 'hasSession'>
+  /** Archive, delete, rename, seen: the functions the IPC handlers call (`sessions/sessionService.ts`),
+   *  plus whether a terminal id is one main knows (live, or dead with its recipe). */
+  sessionService: {
+    knowsTerminal(terminalId: string): boolean
+    archive(terminalId: string): void
+    delete(terminalId: string, sessionId: string | null): void
+    rename(id: string, name: string): void
+    seen(id: string): void
+  }
+  /** The distinct project folders of live and archived sessions, newest first, at most 10: the
+   *  only folders a phone may launch into besides a typed one. */
+  recentFolders(): string[]
   now(): number
   spawnTimeoutMs: number
   /** Code-only log sink. */
@@ -57,6 +75,10 @@ export interface ApiInput<P, Q, B> {
 
 export interface ApiCommand<P, Q, B, O> {
   id: string
+  /** Remote commands only: the desktop IPC channels (`CH` keys) this command matches. Optional,
+   *  so the HTTP commands are unchanged. `tests/main/remoteMirrors.guard.test.ts` checks each key
+   *  exists in `CH`. */
+  mirrors?: ReadonlyArray<keyof typeof CH>
   method: 'GET' | 'POST'
   /** `/v1/sessions/{id}/events` — `{name}` segments become `params`. */
   path: string

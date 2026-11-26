@@ -37,6 +37,14 @@ session truth (`state.md`); every input is parsed at one boundary (`zod-boundari
   `/clear` rebind keeps the open wait, so the new id logs nothing. An approval key logs
   `code=permission_answered_key session=<id> source=<desktop|phone> ts=<ISO>`. `ts=` comes from the
   engine's injected `now`. Sensor: `src/main/hub/sessionHub.test.ts`.
+- **The phone's feeds and the sound gate.** The engine hands the remote server the SAME gated,
+  enriched board events the window gets (`hub.onBoardEvent`) and every launched session's raise
+  (`hub.onRaised`, no viewing rule: the phone skips only the terminal it views). The desktop alert
+  SOUND (the raise pushed to the window) is silent while the phone views that session
+  (`isViewedAnywhere`); the desktop POPUP keeps the desktop rule (`isViewingSession`). A subscriber
+  that throws is contained (`code=feed_subscriber_threw`). Alerts are not queued for a phone that is
+  offline: its `state.snapshot` after `welcome` shows what is in Needs you. Sensor:
+  `src/main/hub/soundGate.test.ts`, `src/main/hub/remoteFeed.test.ts`.
 
 - **Min claude 2.1.245, checked at launch** (`pty/claudeVersion.ts`, `MIN_CLAUDE_VERSION` in
   `src/shared/launch/`). Spawn passes `--session-id`, `-n`, `--settings`; an older claude rejects

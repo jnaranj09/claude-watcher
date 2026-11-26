@@ -62,6 +62,19 @@ export const API_ERROR_CODES = [
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number]
 
 /**
+ * The codes only the remote commands answer (spec 2026-11-25 §8): the phone's launch folder and
+ * terminal handles. Kept OUT of `API_ERROR_CODES` on purpose: that enum is the HTTP wire's, and the
+ * OpenAPI error table is generated from it, so a code no HTTP route can answer must not appear
+ * there. A command's `ApiErr` may carry either list; the HTTP router only ever sees the first.
+ */
+export const REMOTE_ONLY_ERROR_CODES = [
+  'folder_not_recent',
+  'unknown_terminal',
+  'not_dead'
+] as const
+export type RemoteOnlyErrorCode = (typeof REMOTE_ONLY_ERROR_CODES)[number]
+
+/**
  * The ONE error body every failing response uses: `{ error: { code, path? } }`.
  *
  * `path` is the Zod issue PATH (e.g. `name`, `args.0`) — the field that failed, never the value
@@ -246,4 +259,33 @@ export const TemplatesListQuerySchema = z
           'templates only (global ones are not included). Omit it for every template.'
       )
   })
+  .strict()
+
+// ---- The remote commands (spec 2026-11-25 §8) ------------------------------------------------
+// Same building block as the HTTP commands, but on the phone's own list (`remoteCommands`), so the
+// schemas live beside the others and stay `.strict()`.
+
+/** `sessions.launch` folder: one of the folders main listed in `folders.recent`, or a typed
+ *  absolute path (the one exception to technical-taste §7, owner-approved 2026-11-25). */
+export const LaunchFolderSchema = z.union([
+  z.object({ recent: z.string().min(1).max(4096) }).strict(),
+  z.object({ typed: z.string().min(1).max(4096) }).strict()
+])
+
+export const SessionsLaunchBodySchema = z
+  .object({
+    templateId: z.string().min(1),
+    name: SessionNameSchema,
+    folder: LaunchFolderSchema,
+    args: z.array(z.string()).default([])
+  })
+  .strict()
+export type SessionsLaunchBody = z.infer<typeof SessionsLaunchBodySchema>
+
+/** `sessions.launch` and `sessions.newInPlace` output, and `sessions.newInPlace` body. */
+export const TerminalIdBodySchema = z.object({ terminalId: z.string().min(1) }).strict()
+
+/** `folders.recent` output: at most 10 distinct folders, newest first. */
+export const FoldersRecentOutputSchema = z
+  .object({ folders: z.array(z.string().min(1)).max(10) })
   .strict()

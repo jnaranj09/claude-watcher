@@ -159,6 +159,10 @@ import { applicationMenuTemplate, installDevToolsToggle } from './appMenu/appMen
 import { createServerHealth } from './serverHealth'
 import { ServerHealthSchema, type ServerHealth } from '../shared/schemas/serverHealth'
 import { wireRemote, type RemoteWiring } from './remote/wireRemote'
+import { recentFolders } from './remote/recentFolders'
+import { remoteCommands } from './remote/commands'
+import { createSessionService, type SessionServiceDeps } from './sessions/sessionService'
+import type { ApiContext } from './api/registry'
 import type { RemoteState } from '../shared/schemas/remote'
 import { createStorageHealth } from './storageHealth'
 import { StorageHealthSchema, type StorageHealth } from '../shared/schemas/storageHealth'
@@ -837,6 +841,64 @@ function claudeVersionAllowsLaunch(): boolean {
 function claudeVersionAllowsApiLaunch(): boolean {
   return claudeVersionGate.allowsApiLaunch()
 }
+
+/**
+ * What an API or remote command may reach (`api/registry.ts` `ApiContext`), built once per listener
+ * start and once for the phone's sessions. Read at call time: the stores and the hub come and go
+ * with app-ready and quit.
+ */
+function buildCommandContext(): ApiContext {
+  const sessionServiceDeps: SessionServiceDeps = {
+    getHub: () => hub,
+    getTerminalManager: () => terminalManager,
+    getPastSessionsStore: () => pastSessionsStore,
+    getLaunchService: () => launchService,
+    getShellCompanions: () => shellCompanions
+  }
+  return {
+    // Session truth is the hub's; with no window attached (gone, or not ready yet) the hub
+    // gives no board seam and the reads answer `no_window` (503, retryable) instead of
+    // inventing a board of its own.
+    seam: () => hub?.apiSeam() ?? null,
+    // A create spawns in main (`hub.launchAndSpawn`), so it needs no window. No hub (SMOKE)
+    // launches nothing: the create answers `no_window` as it always did there.
+    launcher: () => hub?.launchSeam() ?? null,
+    // NARROW on purpose (`Pick<…, 'get'>` / `'activeId' | 'get'`): the API reads the
+    // operator's own config, it is never a second write path into it.
+    templates: requireTemplatesStore(),
+    workspaces: requireWorkspacesStore(),
+    // The SAME version gate the in-app launch runs, so an API create cannot spawn a claude
+    // the `+ New session` popover would refuse — but its API face: no desktop error box
+    // (the caller gets 503 `claude_version`) and no shell probe per retry (R25).
+    claudeVersionAllowsLaunch: claudeVersionAllowsApiLaunch,
+    // UX-11 — `409 folder_missing` before the launch, never a 201 for a card that dies.
+    isDirectory: isExistingDirectory,
+    // SEC-6 — the same bind signal `hookSettingsPathForSpawn` (ipc/registerLaunchIpc.ts) reads:
+    // no bind, no create.
+    hooksListening: () => serverHealth.hookListening(),
+    now: Date.now,
+    spawnTimeoutMs: API_SPAWN_TIMEOUT_MS,
+    log: apiLog,
+    // The hub's reads and its one launch (spec 2026-11-25 §8). No hub (SMOKE) answers empty and
+    // refuses a launch: the remote is never wired there either.
+    hub: {
+      remoteSessions: () => hub?.remoteSessions() ?? [],
+      launchAndSpawn: (req) => {
+        if (hub === null) throw new Error('hub not initialized')
+        return hub.launchAndSpawn(req)
+      },
+      respawnDead: (terminalId) => hub?.respawnDead(terminalId) ?? 'unknown_terminal',
+      hasSession: (sessionId) => hub?.hasSession(sessionId) ?? false
+    },
+    sessionService: createSessionService(sessionServiceDeps),
+    // The distinct folders of the live cards and the archived records, from main's own records.
+    recentFolders: () =>
+      recentFolders(
+        (hub?.list() ?? []).map((s) => ({ folder: s.projectPath, at: s.launchedAt ?? 0 })),
+        (pastSessionsStore?.list() ?? []).map((r) => ({ folder: r.cwd, at: r.endedAt }))
+      )
+  }
+}
 // External links — the ONE opener. `shell.openExternal` is the cross-platform call (xdg-open on
 // Linux, `open` on macOS, ShellExecute on Windows); the gate in front of it allows http(s) only.
 const externalLinks = createExternalLinks({ openExternal: (url) => shell.openExternal(url) })
@@ -1431,31 +1493,7 @@ app
         })
         const server: ApiServer = createApiServer({
           commands: apiCommands,
-          context: {
-            // Session truth is the hub's; with no window attached (gone, or not ready yet) the hub
-            // gives no board seam and the reads answer `no_window` (503, retryable) instead of
-            // inventing a board of its own.
-            seam: () => hub?.apiSeam() ?? null,
-            // A create spawns in main (`hub.launchAndSpawn`), so it needs no window. No hub (SMOKE)
-            // launches nothing: the create answers `no_window` as it always did there.
-            launcher: () => hub?.launchSeam() ?? null,
-            // NARROW on purpose (`Pick<…, 'get'>` / `'activeId' | 'get'`): the API reads the
-            // operator's own config, it is never a second write path into it.
-            templates: requireTemplatesStore(),
-            workspaces: requireWorkspacesStore(),
-            // The SAME version gate the in-app launch runs, so an API create cannot spawn a claude
-            // the `+ New session` popover would refuse — but its API face: no desktop error box
-            // (the caller gets 503 `claude_version`) and no shell probe per retry (R25).
-            claudeVersionAllowsLaunch: claudeVersionAllowsApiLaunch,
-            // UX-11 — `409 folder_missing` before the launch, never a 201 for a card that dies.
-            isDirectory: isExistingDirectory,
-            // SEC-6 — the same bind signal `hookSettingsPathForSpawn` (ipc/registerLaunchIpc.ts) reads:
-            // no bind, no create.
-            hooksListening: () => serverHealth.hookListening(),
-            now: Date.now,
-            spawnTimeoutMs: API_SPAWN_TIMEOUT_MS,
-            log: apiLog
-          },
+          context: buildCommandContext(),
           // A GETTER, never the value: a Regenerate takes effect on the very next request, with no
           // restart and without dropping the open streams.
           token: () => store.current(),
@@ -1488,7 +1526,18 @@ app
       ipc,
       push: pushRemoteState,
       report: storageHealth.reporterFor('remote'),
-      smoke: SMOKE
+      smoke: SMOKE,
+      // Read when the first phone connects: the hub, the manager and the stores exist by then.
+      sessionDeps: () =>
+        hub === null || terminalManager === null
+          ? null
+          : {
+              hub,
+              terminals: terminalManager,
+              commands: remoteCommands,
+              context: buildCommandContext(),
+              appVersion: app.getVersion()
+            }
     })
 
     await modsInstalled

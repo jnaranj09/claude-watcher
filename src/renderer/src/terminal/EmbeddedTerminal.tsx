@@ -490,6 +490,13 @@ export function EmbeddedTerminal({
       if (info.terminalId === terminalId) setDead(deadFrom(info.exitCode, info.signal))
     })
 
+    // A phone `New session` respawned THIS dead terminal in place (spec §8): main spawned a fresh pty
+    // under the same id and pushed the correlation. Re-open into it instead of staying dead. No
+    // `window.launch` (a test without the launch bridge, or one without correlations): nothing to listen to.
+    const offRevive = window.launch?.onCorrelated?.(({ terminalId: id }) => {
+      if (id === terminalId && deadRef.current !== null) setOpenNonce((n) => n + 1)
+    })
+
     // Spec 2026-11-25 §4 — who owns the pty's size. The phone: the xterm takes its cols×rows (main
     // already resized the pty, so this is the reflow after it, terminal.md). The desktop again: fit
     // the pane and report, which resizes the pty back.
@@ -610,6 +617,7 @@ export function EmbeddedTerminal({
       window.removeEventListener('message', portHandler)
       unsubscribeOpen()
       offExit()
+      offRevive?.()
       offSizeOwner()
       doFitRef.current = null
       // Stop the pty cleanly (port.close() THEN pty.kill() in main) — no orphan from a normal

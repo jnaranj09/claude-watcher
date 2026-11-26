@@ -33,8 +33,8 @@ export interface ViewedAnywhereDeps extends ViewedSessionDeps {
 }
 
 /** The desktop rule above, OR the phone shows this session's terminal (spec 2026-11-25 §1
- *  "Viewers"). Nothing calls it yet: step 7 wires it to gate only the desktop alert SOUND, so the
- *  desktop stays quiet while the operator works that session on the phone; popups keep
+ *  "Viewers"). It gates only the desktop alert SOUND (`hub/sessionEngine.ts`), so the desktop
+ *  stays quiet while the operator works that session on the phone; popups keep
  *  `isViewingSession`. */
 export function isViewedAnywhere(sessionId: string, deps: ViewedAnywhereDeps): boolean {
   if (isViewingSession(sessionId, deps)) return true

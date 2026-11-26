@@ -13,6 +13,7 @@
 import { CH, type Channel, type WatchSnapshotPayload } from '../../shared/ipc/contract'
 import { LaunchRequestedSchema } from '../../shared/schemas/launch'
 import type { Session } from '../../shared/schemas/session'
+import type { RemoteSession } from '../../shared/remote/protocol'
 import type { ApiSeam } from '../api/apiSeam'
 import type { AttentionTracker } from '../c9watch/attention'
 import type { Reducer } from '../c9watch/reducer'
@@ -24,7 +25,12 @@ import { buildLaunchedSession } from '../pty/launchSynthesis'
 import { launchTags } from '../rules/launchTags'
 import type { RulesEngine } from '../rules/rulesEngine'
 import { buildWatchSnapshot, type SnapshotTerminal } from './watchSnapshot'
-import { createSessionEngine, type LaunchBoardSeam, type SessionEngineDeps } from './sessionEngine'
+import {
+  createSessionEngine,
+  type LaunchBoardSeam,
+  type SessionEngine,
+  type SessionEngineDeps
+} from './sessionEngine'
 import type { WindowPort } from './windowView'
 
 /** Who looks at the sessions (spec §1 "Viewers"). The hub holds the window viewer while a window
@@ -35,7 +41,10 @@ export type Viewer =
   | { kind: 'remote'; deviceId: string; terminalId: string | null; cols: number; rows: number }
 
 /** The engine's dependencies, without the three the hub supplies itself. */
-export type SessionHubDeps = Omit<SessionEngineDeps, 'window' | 'isViewing' | 'requestLaunch'>
+export type SessionHubDeps = Omit<
+  SessionEngineDeps,
+  'window' | 'isViewing' | 'isViewedAnywhere' | 'requestLaunch'
+>
 
 /** The pty size a spawn gets before any `CH.terminalResize` has reported one (spec §2). */
 export const DEFAULT_PTY_SIZE = { cols: 120, rows: 40 } as const
@@ -67,6 +76,19 @@ export interface SessionHub extends LaunchBoardSeam {
   isViewingSession(sessionId: string): boolean
   /** The desktop rule, or the remote viewer shows this session's terminal (spec §1). */
   isViewedAnywhere(sessionId: string): boolean
+  /** The board feeds the remote server subscribes to (spec §7): see `SessionEngine`. */
+  onBoardEvent: SessionEngine['onBoardEvent']
+  onRaised: SessionEngine['onRaised']
+  /** The launched cards as the phone sees them: the enriched board card plus its `terminalId`
+   *  (`terminalIdFor`). A card with no terminal (a binding already gone) is left out: the phone
+   *  could not act on it. */
+  remoteSessions(): RemoteSession[]
+  /** The terminal bound to a session (the reverse of `sessionIdForTerminal`), or null. */
+  terminalIdFor(sessionId: string): string | null
+  /** The dead pane's `New session` (case (b)) for a caller with no window: mint afresh and spawn
+   *  the terminal's recipe in place. `not_dead` while its pty lives, `unknown_terminal` when no
+   *  launch recipe exists for it, `spawn_failed` when the pty did not start. */
+  respawnDead(terminalId: string): 'ok' | 'unknown_terminal' | 'not_dead' | 'spawn_failed'
   getSession(sessionId: string): Session | undefined
   list(): Session[]
   readonly reducer: Reducer
@@ -234,15 +256,40 @@ export function createSessionHub(deps: SessionHubDeps): SessionHub {
     return { terminalId, workspaceId }
   }
 
+  const viewedAnywhere = (sessionId: string): boolean =>
+    isViewedAnywhere(sessionId, {
+      ...desktop,
+      remoteTerminalId: () => {
+        for (const v of viewers()) if (v.kind === 'remote') return v.terminalId
+        return null
+      }
+    })
+
+  const terminalIdFor = (sessionId: string): string | null =>
+    deps.getLaunchService()?.terminalIdFor(sessionId) ?? null
+
+  function respawnDead(terminalId: string): ReturnType<SessionHub['respawnDead']> {
+    const manager = deps.getTerminalManager()
+    const launchService = deps.getLaunchService()
+    if (manager === null || launchService === null) return 'unknown_terminal'
+    if (manager.has(terminalId)) return 'not_dead'
+    if (launchService.peekSpawnOverride(terminalId) === null) return 'unknown_terminal'
+    const minted = launchService.mintSpawn(terminalId)
+    if (minted === null) return 'unknown_terminal'
+    awaitingFirstOpen.delete(terminalId)
+    return spawnMinted(terminalId, minted) ? 'ok' : 'spawn_failed'
+  }
+
   const engine = createSessionEngine({
     ...deps,
     window: () => port,
     isViewing: viewing,
+    isViewedAnywhere: viewedAnywhere,
     requestLaunch: launchAndSpawn
   })
   const { board, reducer } = engine
 
-  return {
+  const self: SessionHub = {
     ...board,
     attachWindow: (next) => {
       // A window after quit (macOS `activate` re-creating one) gets nothing: the engine is gone.
@@ -285,14 +332,19 @@ export function createSessionHub(deps: SessionHubDeps): SessionHub {
       deps.getTerminalManager()?.refreshSizeOwners()
     },
     isViewingSession: viewing,
-    isViewedAnywhere: (sessionId) =>
-      isViewedAnywhere(sessionId, {
-        ...desktop,
-        remoteTerminalId: () => {
-          for (const v of viewers()) if (v.kind === 'remote') return v.terminalId
-          return null
-        }
-      }),
+    isViewedAnywhere: viewedAnywhere,
+    onBoardEvent: engine.onBoardEvent,
+    onRaised: engine.onRaised,
+    remoteSessions: () => {
+      const sessions: RemoteSession[] = []
+      for (const card of self.watchSnapshot()?.sessions ?? []) {
+        const terminalId = terminalIdFor(card.id)
+        if (terminalId !== null) sessions.push({ ...card, terminalId })
+      }
+      return sessions
+    },
+    terminalIdFor,
+    respawnDead,
     getSession: (sessionId) => reducer.snapshotMap().get(sessionId),
     list: () => [...reducer.snapshotMap().values()],
     reducer,
@@ -327,6 +379,7 @@ export function createSessionHub(deps: SessionHubDeps): SessionHub {
       engine.dispose()
     }
   }
+  return self
 }
 
 /** The hub as the one-entry board map `boardWorkspaceOf` reads (ipc/boardWorkspaceOf.ts keeps the

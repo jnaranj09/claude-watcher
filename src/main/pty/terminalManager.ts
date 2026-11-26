@@ -170,6 +170,10 @@ export interface TerminalManager {
    *  snapshot, then every later chunk once. It reads output only: the caller routes its input. An
    *  unknown terminal closes the sink and returns false. */
   attachSink(terminalId: string, sink: Sink): boolean
+  /** Type into a LIVE terminal from a sink that has no port of its own (the phone's `input` frame):
+   *  the same input path a window's keystrokes take, so the observer (`onInput`) sees it labelled
+   *  with `source`. False for an unknown terminal (nothing is written). NEVER log `data`. */
+  input(terminalId: string, data: string, source: InputSource): boolean
   /** Give every remote sink of the terminal whose socket has drained below the low mark a fresh
    *  snapshot (`code=remote_sink_resync`). The remote server calls it while a sink is stalled: a
    *  quiet pty sends no chunk to notice the drain. No-op for an unknown terminal. */
@@ -542,6 +546,19 @@ export function createTerminalManager(options: TerminalManagerOptions): Terminal
     return true
   }
 
+  function input(terminalId: string, data: string, source: InputSource): boolean {
+    const live = terminals.get(terminalId)
+    if (live === undefined || live.destroyed) return false
+    applyPortInput(
+      terminalId,
+      live.pty,
+      { onAck: () => undefined },
+      { type: 'input', data },
+      source
+    )
+    return true
+  }
+
   function pollSinks(terminalId: string): void {
     const live = terminals.get(terminalId)
     if (live === undefined || live.destroyed) return
@@ -676,6 +693,7 @@ export function createTerminalManager(options: TerminalManagerOptions): Terminal
     spawn,
     attach,
     attachSink,
+    input,
     pollSinks,
     detach,
     open,

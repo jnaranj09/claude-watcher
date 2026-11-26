@@ -15,7 +15,7 @@
 // [.claude/rules/zod-boundaries.md; src/main/hooks/hookServer.ts (the :9279 precedent)]
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { bearerMatches } from '../net/requestGuards'
-import type { ApiErrorCode } from '../../shared/schemas/api'
+import { API_ERROR_CODES, type ApiErrorCode } from '../../shared/schemas/api'
 import {
   API_DEFAULT_PORT,
   API_HOST,
@@ -133,7 +133,16 @@ export function createApiServer(options: ApiServerOptions): ApiServer {
     res.end(JSON.stringify(body))
   }
   function writeErr(res: ServerResponse, err: ApiErr): void {
-    writeError(res, err.status, err.code, err.path)
+    // A code only the remote commands answer is not on the HTTP wire's enum: no HTTP command returns
+    // one, so a stray one is a bug. Say so by code, and answer 500 `internal` (never the command's
+    // own status with a code the wire does not have).
+    const code = API_ERROR_CODES.find((c) => c === err.code)
+    if (code === undefined) {
+      log('[claude-watcher][api] code=remote_code_on_http')
+      writeError(res, 500, 'internal')
+      return
+    }
+    writeError(res, err.status, code, err.path)
   }
 
   function readBody(

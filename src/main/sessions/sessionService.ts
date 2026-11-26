@@ -73,3 +73,28 @@ export function renameSession(deps: SessionServiceDeps, id: string, name: string
 export function markSessionSeen(deps: SessionServiceDeps, id: string): void {
   deps.getHub()?.seenLaunched(id)
 }
+
+// A terminal id main knows: its pty is live, or it is dead but still has its launch recipe (a dead
+// pane Archive or Delete still works on it). Anything else is not a session terminal.
+export function knowsSessionTerminal(deps: SessionServiceDeps, terminalId: string): boolean {
+  if (deps.getTerminalManager()?.has(terminalId) === true) return true
+  return deps.getLaunchService()?.peekSpawnOverride(terminalId) != null
+}
+
+/** The four actions plus `knowsTerminal`, bound to `deps`: what the remote commands reach
+ *  (`ApiContext.sessionService`). */
+export function createSessionService(deps: SessionServiceDeps): {
+  knowsTerminal(terminalId: string): boolean
+  archive(terminalId: string): void
+  delete(terminalId: string, sessionId: string | null): void
+  rename(id: string, name: string): void
+  seen(id: string): void
+} {
+  return {
+    knowsTerminal: (terminalId) => knowsSessionTerminal(deps, terminalId),
+    archive: (terminalId) => archiveSession(deps, terminalId),
+    delete: (terminalId, sessionId) => deleteSession(deps, terminalId, sessionId),
+    rename: (id, name) => renameSession(deps, id, name),
+    seen: (id) => markSessionSeen(deps, id)
+  }
+}

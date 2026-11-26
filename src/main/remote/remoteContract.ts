@@ -1,5 +1,5 @@
 // The remote server's constants (spec 2026-11-25 Constants: that table owns each value).
-// Pure: no electron. The protocol's own constants (frames, version) come in a later step.
+// Pure: no electron. The protocol's own constants (frames, version) are `shared/remote/protocol.ts`.
 
 /** Pairing code lifetime. */
 export const PAIR_CODE_TTL_MS = 120_000

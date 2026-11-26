@@ -97,7 +97,8 @@ useEffect(() => {
   resizes the pty and mirror only while the desktop owns it; an owner change (`refreshSizeOwners`)
   resizes both and pushes `CH.terminalSizeOwner` (validated at source; a window that mounts while
   the phone owns is told again on attach: `sizeOwnerReplay`, `terminalEvents.test.ts` cover the
-  decision; its call site in the open handler has no test yet). While the phone owns,
+  decision; `tests/acceptance/sizeHandoff.scenario.ts` reloads the page while the phone owns the
+  size and fails if the open handler's call is removed). While the phone owns,
   `EmbeddedTerminal` takes the phone's cols×rows (the ONE local `term.resize(`, in the
   phone branch of the `onSizeOwner` callback, after main resized the pty; `terminalRules.test.ts`
   pins it there and nowhere else), shows `Sized for phone` above it, centers it and scrolls inside

@@ -23,6 +23,7 @@ import { PROFILE, REMOTE_PORTS, type ProfileName } from '../profile'
 import { createPairing } from './pairing'
 import { createRemoteLifecycle } from './remoteLifecycle'
 import { createRemoteServer, type RemoteServer } from './remoteServer'
+import { createRemoteSessions, type RemoteSessionDeps } from './remoteSession'
 import { createRemoteStore } from './remoteStore'
 
 export interface RemoteWiring {
@@ -41,6 +42,11 @@ export function wireRemote(deps: {
   /** `storageHealth.reporterFor('remote')`. */
   report: (code: StorageProblemCode) => void
   smoke: boolean
+  /** The per-socket session's collaborators (the hub, the terminal manager, the command list and
+   *  its context), read when the FIRST phone connects: they exist only after app-ready. Null: not
+   *  ready, the socket is closed (1013, try again later). Absent (tests of the wiring alone): a
+   *  socket only keeps alive. */
+  sessionDeps?: () => Omit<RemoteSessionDeps, 'onHello' | 'log'> | null
   log?: (message: string) => void
   /** Tests only: default to the app's profile and its remote port. */
   profile?: ProfileName
@@ -54,6 +60,37 @@ export function wireRemote(deps: {
   const pairing = createPairing({ now: Date.now, random: randomBytes })
   let health: RemoteHealth = 'off'
   let server: RemoteServer | null = null
+  /** Built once, at the first connection: it holds the one viewer slot every socket shares. */
+  let sessions: ReturnType<typeof createRemoteSessions> | null = null
+  const attach: NonNullable<Parameters<typeof createRemoteServer>[0]['attach']> = (
+    socket,
+    device
+  ) => {
+    if (sessions === null) {
+      // Runs inside the upgrade callback: a store that is not ready throws here, and that must not
+      // be an uncaught exception in main. Fail closed (the phone retries), by code only.
+      let ready: ReturnType<NonNullable<typeof deps.sessionDeps>> | undefined
+      try {
+        ready = deps.sessionDeps?.()
+      } catch {
+        log('[claude-watcher][remote] code=session_deps_failed')
+      }
+      if (ready === undefined || ready === null) {
+        socket.close(1013)
+        return
+      }
+      sessions = createRemoteSessions({
+        ...ready,
+        // `lastSeenAt` is written on each `hello`, not on every pong (spec §5).
+        onHello: () => {
+          store.touchLastSeen(Date.now())
+          push()
+        },
+        log
+      })
+    }
+    sessions(socket, device)
+  }
 
   function state(): RemoteState {
     const device = store.get().device
@@ -93,6 +130,7 @@ export function wireRemote(deps: {
         onListening,
         onError,
         onDeviceChange: push,
+        ...(deps.sessionDeps !== undefined ? { attach } : {}),
         log
       })
       server = created

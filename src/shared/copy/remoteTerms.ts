@@ -3,6 +3,10 @@
 // has one name on both screens. Only zod and type-only xterm may be imported under `src/shared/`.
 
 export const REMOTE_TERMS = {
+  /** The phone alert's body, the board column's own word (`StatusDot/statusLabel.ts`). With the
+   *  pending tool's name: `Needs you: Bash`. Nothing more: the lock screen hides the body anyway. */
+  alertBody: (toolName?: string): string =>
+    toolName !== undefined && toolName !== '' ? `Needs you: ${toolName}` : 'Needs you',
   /** The desktop's pane while the phone holds the pty's size: the line above the narrow view. */
   sizedForPhone: 'Sized for phone',
   /** The Settings category. */
