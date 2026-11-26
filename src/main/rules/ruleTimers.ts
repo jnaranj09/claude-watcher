@@ -1,4 +1,4 @@
-// Rules — the TIME-IN-COLUMN timer owner (spec §2.3). One per window (inside the rules engine),
+// Rules — the TIME-IN-COLUMN timer owner (spec §2.3). One for the app (inside the rules engine),
 // with the same injected timer seam as attentionReminders.ts.
 //
 //   - A timer is armed ONLY on a real column entry, a workspace move, or a rule save. Same-column

@@ -88,7 +88,7 @@ export const CH = {
   sessionSetWorkspace: 'session:set-workspace',
   // `launch:correlated` (main → renderer): the `{ terminalId, sessionId }` binding the renderer
   // cannot derive itself. Pushed after each mint (`registerTerminalIpc.ts`) and after a `/clear`
-  // rebind (`watchFeed.ts`). The renderer builds `terminalIdBySessionId` from it, so the attention
+  // rebind (`sessionEngine.ts`). The renderer builds `terminalIdBySessionId` from it, so the attention
   // rail can switch the visible terminal by session id (a pure show/hide, no per-switch IPC). A
   // separate channel, not a member of the frozen `AttentionEvent` union.
   launchCorrelated: 'launch:correlated',

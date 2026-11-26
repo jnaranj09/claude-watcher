@@ -20,7 +20,7 @@ export interface PastSessionOpenDeps {
   get(id: string): PastSession | null
   /** Production: `statSync(path).isDirectory()` inside a try (a missing path is `false`). */
   isDirectory(path: string): boolean
-  /** True when any window's board still shows this id (the renderer then focuses the live card). */
+  /** True when the board still shows this id (the renderer then focuses the live card). */
   isLive(sessionId: string): boolean
   /** Does claude still have the conversation? Production: `pty/claudeTranscript.ts` — the known
    *  path, else a scan of claude's projects folders by id; fails open. */

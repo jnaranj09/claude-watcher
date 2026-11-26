@@ -8,7 +8,8 @@ import { installLinkGuards, type ExternalLinks } from '../links/externalLinks'
 import type { QuitGuardState } from '../lifecycle/quitGuard'
 import type { RendererSource } from '../ipc/trustedIpc'
 import { PROFILE } from '../profile'
-import type { WatchFeed } from './watchFeed'
+import type { SessionHub } from '../hub/sessionHub'
+import { createWindowView } from '../hub/windowView'
 import { initialWindowSize, trackWindowSize } from './windowSize'
 
 /** What the main window reads from the app. Paths and the renderer source are resolved by
@@ -26,8 +27,8 @@ export interface CreateWindowDeps {
   getSettingsStore: () => SettingsStore | null
   getApiLifecycle: () => ApiLifecycle | null
   getThemeLifecycle: () => ThemeLifecycle | null
-  registerWatchFeed: WatchFeed['registerWatchFeed']
-  teardownWatchFeed: WatchFeed['teardownWatchFeed']
+  /** The session hub, built at app-ready before this window; null in smoke mode. */
+  getHub: () => SessionHub | null
   teardownWindowTerminals: (wc: Electron.WebContents) => void
   /** The window's renderer loaded (`did-finish-load`): memory's held save results go to it. */
   rendererLoaded: (wc: Electron.WebContents) => void
@@ -46,8 +47,7 @@ export function makeCreateWindow(deps: CreateWindowDeps): () => void {
     getSettingsStore,
     getApiLifecycle,
     getThemeLifecycle,
-    registerWatchFeed,
-    teardownWatchFeed,
+    getHub,
     teardownWindowTerminals,
     rendererLoaded
   } = deps
@@ -122,9 +122,9 @@ export function makeCreateWindow(deps: CreateWindowDeps): () => void {
     // window in which a create answers 504 `spawn_timeout` while the app is perfectly healthy.
     // `did-finish-load` is the cheapest signal that the renderer's own code is running.
     //
-    // It does NOT close the window entirely: the per-window API seam is built by registerWatchFeed
-    // on `ready-to-show`, which may land after this. A create in that gap answers `no_window` (503,
-    // retryable) — an honest, actionable answer, unlike a silent 504.
+    // It does NOT close the window entirely: the hub hands the API its seam only once this window
+    // is attached on `ready-to-show`, which may land after this. A create in that gap answers
+    // `no_window` (503, retryable) — an honest, actionable answer, unlike a silent 504.
     //
     // `apply` is idempotent, so the `activate` path re-creating a window re-applies to no effect,
     // and a null settings store (it is built before createWindow runs) simply skips the start.
@@ -185,9 +185,9 @@ export function makeCreateWindow(deps: CreateWindowDeps): () => void {
 
     // CAPTURED BEFORE destruction: by the time `'closed'` fires the BrowserWindow is destroyed
     // and even the `webContents` GETTER throws `Object has been destroyed` (Electron surfaces it
-    // as the main-process error popup on every real quit — the tray-Quit bug). The registries
-    // below key by the WebContents OBJECT reference, which stays valid as a Map key after
-    // destruction, so capturing at registration time is both safe and sufficient.
+    // as the main-process error popup on every real quit — the tray-Quit bug). The `ptys` and
+    // terminal-owner maps key by the WebContents OBJECT reference, which stays valid as a Map key
+    // after destruction, so capturing at registration time is both safe and sufficient.
     const closedWc = mainWindow.webContents
     mainWindow.on('closed', () => {
       const wc = closedWc
@@ -201,19 +201,22 @@ export function makeCreateWindow(deps: CreateWindowDeps): () => void {
       // this loop is a safe idempotent no-op. On a direct window close (4-2 will flip this to
       // minimize instead), it tears down this window's terminals cleanly.
       //
-      // BEFORE teardownWatchFeed (Past sessions, D-3): it first ARCHIVES this window's live
-      // sessions through the window's board seam, and teardownWatchFeed is what drops that seam.
-      // The stops themselves fire no onExit, so they never reach the feed torn down below.
+      // BEFORE the hub lets go (Past sessions, D-3): it first ARCHIVES this window's live sessions
+      // through the hub's board. The stops themselves fire no onExit.
       teardownWindowTerminals(wc)
-      // Drop this window's session-engine registries + close its hook listener.
-      teardownWatchFeed(wc)
+      // Spec 2026-11-25 §1 quit order: the hub stops pushing to this window, then stops the
+      // engine and closes the hook listener. `closed` happens only on quit (a title-bar close
+      // minimizes, above).
+      const hub = getHub()
+      hub?.detachWindow()
+      hub?.dispose()
     })
 
-    // Story 6.4 — start the native session engine for this window once it is ready to
-    // show (the renderer can receive CH.watchEvents deltas by then). Registered per
-    // window, torn down on close; smoke mode skips it.
+    // Story 6.4 — the session hub starts pushing to this window once it is ready to show (the
+    // renderer can receive CH.watchEvents deltas by then). Smoke mode has no hub.
     mainWindow.on('ready-to-show', () => {
-      registerWatchFeed(mainWindow)
+      if (SMOKE) return
+      getHub()?.attachWindow(createWindowView(mainWindow))
     })
 
     // HMR for renderer base on electron-vite cli.

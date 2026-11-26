@@ -7,8 +7,9 @@
 //   - the CH.terminalStop handler → `stopTerminalAndRemoveBound` (stop + gated removal),
 //   - the terminalManager onExit callback → `removeBoundSession` (the pty already died —
 //     the double-ctrl+c case; no gate needed).
-// The `removeSession` callback is the per-window routing seam: index.ts resolves the owning
-// window and dispatches `reducer.applyHookStatus(id, { kind: 'removed' })` deltas through the
+// The `removeSession` callback is the routing seam: the caller checks the terminal still has an
+// owning window and hands the removal to the SessionHub, which dispatches
+// `reducer.applyHookStatus(id, { kind: 'removed' })` deltas through the
 // SAME handleDelta chokepoint every c9watch/hook delta rides (REUSE — no new reducer API).
 //
 // IDEMPOTENT BY CONSTRUCTION: the binding is cleared (unbind) BEFORE the removal is

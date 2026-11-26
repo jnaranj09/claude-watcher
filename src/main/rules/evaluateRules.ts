@@ -1,5 +1,5 @@
 // Rules — the PURE evaluation (spec §2): the rules + ONE event + a card snapshot → the card's new
-// tag list. No store, no clock, no IO: the per-window engine and the launch path both call it.
+// tag list. No store, no clock, no IO: the hub's engine and the launch path both call it.
 //
 //   SCOPE    (T-10) only rules that are global or scoped to the card's workspace run — delegated
 //            to `inRuleScope` (ruleRefs.ts), the ONE place that comparison lives.

@@ -72,7 +72,7 @@ export type HookStatusChange =
        *  the ask (claude was unblocked some other way); an interrupt with work running is
        *  `Working`, never idle. */
       taskIds?: readonly string[]
-      /** An Esc or a `[Request interrupted by user]` (`watchFeed.demoteOnInterrupt`), sent as
+      /** An Esc or a `[Request interrupted by user]` (`sessionEngine.demoteOnInterrupt`), sent as
        *  `WaitingForInput`. The reducer shows it as `Working` while the last Stop had work
        *  running (owner, 2026-10-26: running work is never idle). */
       interrupt?: true

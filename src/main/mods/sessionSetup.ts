@@ -19,7 +19,7 @@ export interface SessionSetup {
 }
 
 export function createSessionSetup(deps: {
-  /** A session some window's board shows now (index.ts `isSessionLive`). */
+  /** A session the board shows now (index.ts `isSessionLive`). */
   isKnown: (sessionId: string) => boolean
   /** Fires once per accepted report (Context's push, the file history). */
   onChange: (sessionId: string, report: ModReport) => void

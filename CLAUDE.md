@@ -44,10 +44,10 @@ need `build:dir` + `smoke` (proves node-pty survives packaging — load-bearing)
 
 ## Architecture
 
-- `src/main/` — main process. **node-pty runs HERE only.** `c9watch/` (reducer → enrich → ship;
-  historical name), `hooks/`, `pty/`, `kde/`, `lifecycle/`, `persistence/`, `api/`, `themes/`,
-  `mods/` (mod installs + host, Context), `ipc/` (trusted wrapper + every `register*Ipc`), `window/`
-  (`createWindow`, watch feed). `index.ts` = lifecycle + wiring only. Main owns session truth.
+- `src/main/` — main process. **node-pty runs HERE only.** `c9watch/` (reducer → enrich → ship; historical name),
+  `hooks/`, `pty/`, `kde/`, `lifecycle/`, `persistence/`, `api/`, `themes/`, `mods/` (mod installs + host, Context),
+  `ipc/` (trusted wrapper + every `register*Ipc`), `window/` (`createWindow`, the session engine). `index.ts` = lifecycle + wiring only.
+- `src/main/hub/` — `SessionHub`: main's session truth for the app's life, built once at app-ready before the window (none under SMOKE); the window attaches a `WindowPort`.
 - `src/preload/` — typed `contextBridge` seam; renderer never gets `ipcRenderer`/Node.
 - `src/renderer/` — React UI (sandboxed), view-state in Zustand (`stores/boardStore.ts`).
 - `src/mod/` — mods claude loads via `--plugin-dir`: `watcher-bridge` (reports), `watcher-memory`.

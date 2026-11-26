@@ -44,8 +44,8 @@ export function createWorkspacesIpcHandlers(store: WorkspacesStore): WorkspacesI
  * An unknown SESSION id is deliberately NOT checked here — that is the reducer's
  * `set_workspace_unknown_id` no-op (a move racing a stop that already removed the card).
  *
- * Returns the validated move; index.ts routes it to the SENDER's board seam, because session
- * truth is per-window and a move must never broadcast to every window.
+ * Returns the validated move; ipc/registerLaunchIpc.ts routes it to the SessionHub's board, the
+ * one place session truth lives.
  */
 export function parseSessionWorkspaceMove(
   store: WorkspacesStore,

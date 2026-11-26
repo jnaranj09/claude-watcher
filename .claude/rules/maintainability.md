@@ -327,7 +327,7 @@ Landed walks today:
   many emitters are templates with a substitution (`` `code=… session=${id}` ``). Its probe is
   written as such a template. A token built at run time (`code=${code}`) goes on an
   allow-list naming its emitter file, and the test checks that the file holds the token as a
-  string literal (`'interrupt_key'` in `window/watchFeed.ts`). Unit tests are out of scope: they
+  string literal (`'interrupt_key'` in `hub/sessionEngine.ts`). Unit tests are out of scope: they
   call the emitter and assert its output, so a lost emitter already turns them red.
   `tests/tools/` emits its own codes. It lands with its migration step.
 - **(d) Wire shape.** Planned: every test stand-in for an IPC rejection is built by
@@ -417,7 +417,7 @@ Landed walks today:
   `ptyExit` (smoke bytes), `themeApplied` (its `push` sink in `index.ts` only receives a bundle
   `themes/themeLifecycle.ts` has already checked with `ThemeBundleSchema.safeParse`, or the
   built-in default), and `attentionActivate` and `attentionReminder` (DI
-  `send` seams in `window/watchFeed.ts`; validation lives in the sink). The other is by file, for
+  `send` seams in `hub/sessionEngine.ts`; validation lives in the sink). The other is by file, for
   a sink that calls an injected `send` with only a payload, no channel: `kde/notificationActivate.ts`
   and `kde/reminderSink.ts`, each with the reason "calls an injected `send` with a payload it just
   validated (`safeParse`)". The by-file entry exempts only a call whose first argument is not a

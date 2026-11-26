@@ -60,7 +60,7 @@ export function interruptDemotes(status: string | undefined, data: string): bool
 }
 
 /**
- * The key seam (`watchFeed.interruptLaunched`): call `demote` only when this key interrupts a card
+ * The key seam (`sessionEngine.interruptLaunched`): call `demote` only when this key interrupts a card
  * in `status`. One function so the wiring is tested, like `applyApprovalKey`.
  */
 export function applyInterruptKey(

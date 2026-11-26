@@ -39,21 +39,19 @@ import { buildLaunchedSession } from '../pty/launchSynthesis'
 import { buildPtyEnv } from '../pty/ptyEnv'
 import { interruptKeyName, isInterruptKey } from '../pty/interruptKey'
 import type { OrphanRegistry } from '../hooks/sessionRebind'
-import type { ReducerLike } from '../lifecycle/computeLiveLaunchedSessions'
-import type { LaunchBoardSeam } from '../window/watchFeed'
+import type { SessionHub } from '../hub/sessionHub'
 import type { TrustedIpc } from './trustedIpc'
 import { sendLaunchCorrelated } from './sendLaunchCorrelated'
 
-/** What the terminal-lifecycle IPC reads from the app. Maps are owned by index.ts; values it
- *  assigns after app-ready are GETTERS, read at call time. */
+/** What the terminal-lifecycle IPC reads from the app. The owner map is owned by index.ts; values
+ *  it assigns after app-ready (the hub among them) are GETTERS, read at call time. */
 export interface TerminalIpcDeps {
   ipc: TrustedIpc
   /** The default spawn shell (`$SHELL`). */
   shell: string
   terminalOwners: Map<string, Electron.WebContents>
-  launchBoardSeams: Map<Electron.WebContents, LaunchBoardSeam>
-  reducers: Map<Electron.WebContents, ReducerLike>
-  focusedTerminals: Map<Electron.WebContents, string | null>
+  /** The session hub; null in smoke mode (no session engine there). */
+  getHub: () => SessionHub | null
   orphanRegistry: OrphanRegistry
   getTerminalManager: () => TerminalManager | null
   getLaunchService: () => LaunchService | null
@@ -92,9 +90,7 @@ export function registerTerminalIpc(deps: TerminalIpcDeps): TerminalManager {
     ipc,
     shell: SHELL,
     terminalOwners,
-    launchBoardSeams,
-    reducers,
-    focusedTerminals,
+    getHub,
     orphanRegistry,
     getTerminalManager,
     getLaunchService,
@@ -120,7 +116,7 @@ export function registerTerminalIpc(deps: TerminalIpcDeps): TerminalManager {
     // pressed the key — so this is idle-by-truth: the calm column, no notification. Guarded
     // on an ACTUAL status change (`interruptDemotes`) so a stray Escape (closing a menu) or a
     // Ctrl+C at an idle prompt cannot emit a pointless delta. Never logs `data` — that is what the operator is typing.
-    onInput: (terminalId, data) => {
+    onInput: (terminalId, data, source) => {
       // Only single-key chunks matter (Escape, Ctrl+C, or an answer to a permission prompt); a paste
       // or typed text is never looked up.
       if (data.length !== 1) return
@@ -131,7 +127,7 @@ export function registerTerminalIpc(deps: TerminalIpcDeps): TerminalManager {
       const wc = terminalOwners.get(terminalId)
       if (wc === undefined) return
       if (!isInterruptKey(data)) {
-        launchBoardSeams.get(wc)?.keyLaunched(sessionId, data)
+        getHub()?.keyLaunched(sessionId, data, source)
         return
       }
       // The key was SEEN on the pty. What the board then does about it is logged by
@@ -139,7 +135,7 @@ export function registerTerminalIpc(deps: TerminalIpcDeps): TerminalManager {
       console.log(
         `[c9watch][pty] code=interrupt_key_seen session=${sessionId} key=${interruptKeyName(data)}`
       )
-      launchBoardSeams.get(wc)?.interruptLaunched(sessionId, data)
+      getHub()?.interruptLaunched(sessionId, data)
     },
     onExit: (terminalId, exitCode, signal) => {
       const launchService = getLaunchService()
@@ -168,16 +164,16 @@ export function registerTerminalIpc(deps: TerminalIpcDeps): TerminalManager {
       // Story 6.3 — FAST REMOVAL (the double-ctrl+c case): a launched claude that exits for
       // real removes its board card IMMEDIATELY — no SessionEnd hook / feed event needed.
       // Resolve the exact spawn-time binding, clear it (a later Reopen mints a fresh id +
-      // binding anyway), and route the removal through the owning window's board seam →
+      // binding anyway), and route the removal through the hub's board →
       // reducer.applyHookStatus(removed) → the SAME handleDelta chokepoint. Runs even when
-      // the owning window is gone (the unbind keeps the binding lifecycle coherent; the seam
-      // lookup is then a graceful no-op). Idempotent: no binding (plain shell / spawn-fail
+      // the owning window is gone (the unbind keeps the binding lifecycle coherent; the board
+      // removal is then skipped). Idempotent: no binding (plain shell / spawn-fail
       // dust / already removed) → no-op; a late SessionEnd for the removed id emits [].
       if (launchService !== null) {
         // Ctrl+C twice / `/exit` / a crash — all ARCHIVE (D-3): the pty is really gone, and the
         // card's history is worth keeping unless the operator explicitly deletes it.
         removeBoundSession(terminalId, launchService, (sessionId) => {
-          if (wc !== undefined) launchBoardSeams.get(wc)?.removeLaunched(sessionId, 'archive')
+          if (wc !== undefined) getHub()?.removeLaunched(sessionId, 'archive')
         })
       }
     },
@@ -188,7 +184,7 @@ export function registerTerminalIpc(deps: TerminalIpcDeps): TerminalManager {
   // view:focused-terminal (UX-13) — the renderer reports which terminal its focused view shows
   // (null on the board). View-state only; read by `isViewingSession` to skip the alert for the
   // session the operator is typing in. A malformed push is dropped, logged by PATH + CODE.
-  ipc.on(CH.viewFocusedTerminal, (event, raw: unknown) => {
+  ipc.on(CH.viewFocusedTerminal, (_event, raw: unknown) => {
     const parsed = ViewFocusedTerminalSchema.safeParse(raw)
     if (!parsed.success) {
       const issue = parsed.error.issues[0]
@@ -197,8 +193,8 @@ export function registerTerminalIpc(deps: TerminalIpcDeps): TerminalManager {
       )
       return
     }
-    // Only a window with a live feed; a late push after teardown must not re-add its entry.
-    if (reducers.has(event.sender)) focusedTerminals.set(event.sender, parsed.data.terminalId)
+    // The hub ignores it while no window is attached: a late push after close re-adds nothing.
+    getHub()?.setFocusedTerminal(parsed.data.terminalId)
   })
 
   // terminal:open — create a MessageChannel, wire its MAIN end (port1) to a fresh pty via the
@@ -289,7 +285,7 @@ export function registerTerminalIpc(deps: TerminalIpcDeps): TerminalManager {
       // carries that id, and a removal of a never-present id emits nothing).
       const ptyPid = terminalManager.pidOf(terminalId)
       if (ptyPid !== null) {
-        // (b) Synthesize the launched Session into THIS window's reducer via upsertLaunched →
+        // (b) Synthesize the launched Session into the hub's reducer via upsertLaunched →
         // the SAME handleDelta chokepoint as every c9watch/hook delta. The Session is
         // CONSTRUCTED from main-owned values (the minted uuid, the picked cwd, the pty pid) —
         // internal data, NOT external input, so it is NOT re-run through SessionSchema
@@ -304,7 +300,7 @@ export function registerTerminalIpc(deps: TerminalIpcDeps): TerminalManager {
         // Programmatic API — a launch that names its workspace (a template's own scope) lands
         // there; every other launch keeps landing in main's active workspace.
         const workspaceId = minted.workspaceId ?? requireWorkspacesStore().activeId()
-        launchBoardSeams.get(wc)?.upsertLaunched(
+        getHub()?.upsertLaunched(
           buildLaunchedSession(
             minted,
             ptyPid,
@@ -368,7 +364,7 @@ export function registerTerminalIpc(deps: TerminalIpcDeps): TerminalManager {
         // An unmount-stop that really kills the pty is ARCHIVE too (D-3) — CH.terminalStop is
         // not the operator's Delete; that is the explicit CH.sessionDelete exit below.
         const wc = terminalOwners.get(terminalId)
-        if (wc !== undefined) launchBoardSeams.get(wc)?.removeLaunched(sessionId, 'archive')
+        if (wc !== undefined) getHub()?.removeLaunched(sessionId, 'archive')
       }
     )
     // Card shell pane — the shell dies with its parent's frame, unless THIS stop was a stale-token

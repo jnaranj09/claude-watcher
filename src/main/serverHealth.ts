@@ -21,7 +21,7 @@ export interface ServerHealthState {
   hookBound(): void
   /** A bind/server error on the hook listener (`EADDRINUSE`, …). Never the message. */
   hookFailed(errno: string): void
-  /** The window's hook server was closed — the next one starts from scratch. */
+  /** The hub's hook server was closed (quit) — the next one starts from scratch. */
   hookClosed(): void
   /** The per-spawn write of the hook settings file succeeded / failed. */
   hookSettingsWritten(ok: boolean): void

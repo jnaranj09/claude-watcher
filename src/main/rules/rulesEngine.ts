@@ -1,4 +1,4 @@
-// Rules — the per-window ENGINE (spec §2, Approach A). `handleDelta` in src/main/window/watchFeed.ts
+// Rules — the ENGINE (spec §2, Approach A). `handleDelta` in src/main/hub/sessionEngine.ts
 // feeds it every reducer delta, with the tracker's column for that id BEFORE and AFTER the tracker saw it.
 // The tracker stays the ONLY component that knows columns; the engine reads the edge from it.
 //
@@ -12,8 +12,8 @@
 //   - Tags are written through `setTags` (index.ts: reducer.setTags → handleDelta), LAST, so the
 //     renderer always receives the status first and the tags second.
 //
-// Lifetime (spec §2.6, settled while planning): one engine per WINDOW, created and disposed with
-// that window's reducer. The reducer — session truth — is per window, so the engine lives exactly as
+// Lifetime (spec §2.6; the SessionHub, spec 2026-11-25 §1): one engine, created and disposed with
+// the reducer it tags. Both live in the hub, from app-ready to quit, so the engine lives exactly as
 // long as the sessions it tags.
 import type { Column, ReducerWatchEventsPayload } from '../../shared/ipc/contract'
 import type { Session } from '../../shared/schemas/session'

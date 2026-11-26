@@ -80,7 +80,7 @@
   {
     "file": "src/main/ipc/registerTerminalIpc.ts",
     "name": "registerTerminalIpc",
-    "crap": 552,
+    "crap": 506,
     "reason": "pinned at T16 start (2026-11-24)"
   },
   {
@@ -123,42 +123,6 @@
     "file": "src/main/pty/ptyFactory.ts",
     "name": "createPty",
     "crap": 42,
-    "reason": "pinned at T16 start (2026-11-24)"
-  },
-  {
-    "file": "src/main/window/createWindow.ts",
-    "name": "makeCreateWindow",
-    "crap": 36.15,
-    "reason": "pinned at T16 start (2026-11-24)"
-  },
-  {
-    "file": "src/main/window/watchFeed.ts",
-    "name": "createWatchFeed.registerWatchFeed.handleDelta",
-    "crap": 42,
-    "reason": "pinned at T16 start (2026-11-24)"
-  },
-  {
-    "file": "src/main/window/watchFeed.ts",
-    "name": "createWatchFeed.registerWatchFeed.handleDelta.ship",
-    "crap": 72,
-    "reason": "pinned at T16 start (2026-11-24)"
-  },
-  {
-    "file": "src/main/window/watchFeed.ts",
-    "name": "createWatchFeed.registerWatchFeed.requestLaunch",
-    "crap": 56,
-    "reason": "pinned at T16 start (2026-11-24)"
-  },
-  {
-    "file": "src/main/window/watchFeed.ts",
-    "name": "createWatchFeed.registerWatchFeed.onHookEvent",
-    "crap": 210,
-    "reason": "pinned at T16 start (2026-11-24)"
-  },
-  {
-    "file": "src/main/window/watchFeed.ts",
-    "name": "createWatchFeed.teardownWatchFeed",
-    "crap": 56,
     "reason": "pinned at T16 start (2026-11-24)"
   },
   {

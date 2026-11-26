@@ -93,7 +93,7 @@ export const GOAL_ERROR = {
   goalNotFound: 'goal_not_found',
   taskNotFound: 'task_not_found',
   workspaceMismatch: 'goal_workspace_mismatch',
-  /** `goals:link-task`: the session is not live on the calling window's board, or it sits in
+  /** `goals:link-task`: the session is not live on the board, or it sits in
    *  another workspace than the task. */
   sessionNotFound: 'session_not_found'
 } as const

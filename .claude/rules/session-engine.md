@@ -9,6 +9,7 @@ paths:
   - 'src/main/index.ts'
   - 'src/main/ipc/**'
   - 'src/main/window/**'
+  - 'src/main/hub/**'
   - 'src/main/memory/**'
   - 'src/main/mcp/**'
   - 'src/shared/launch/**'
@@ -21,6 +22,21 @@ paths:
 
 Moved from CLAUDE.md on 2026-10-01 (context budget, technical-taste §5b-19); unchanged. Main owns
 session truth (`state.md`); every input is parsed at one boundary (`zod-boundaries.md`).
+
+- **One engine, for the app's life.** The SessionHub (`src/main/hub/sessionHub.ts`) builds the
+  engine (`hub/sessionEngine.ts` `createSessionEngine`: reducer, rules, tracker, notifier, reminders,
+  tray, hook server, transcript tails, API event hub) once at app-ready, before the window; none
+  under SMOKE. The window attaches its `WindowPort` (`hub/windowView.ts`) on `ready-to-show`; with
+  none attached hooks still reduce and only the pushes are dropped. Window `closed` (quit only):
+  `teardownWindowTerminals`, then `hub.detachWindow()`, then `hub.dispose()` (closes the hook
+  listener). After `dispose` the board takes no writes and `attachWindow` is a no-op
+  (`code=attach_after_dispose`). Sensor: `src/main/hub/sessionHub.test.ts`,
+  `src/main/window/createWindow.hub.test.ts`.
+- **The metric's log lines** (spec 2026-11-25 Goal 1). Entering NeedsPermission logs
+  `code=permission_requested session=<id> ts=<ISO>` once per entry (`hub/permissionMetric.ts`); a
+  `/clear` rebind keeps the open wait, so the new id logs nothing. An approval key logs
+  `code=permission_answered_key session=<id> source=<desktop|phone> ts=<ISO>`. `ts=` comes from the
+  engine's injected `now`. Sensor: `src/main/hub/sessionHub.test.ts`.
 
 - **Min claude 2.1.245, checked at launch** (`pty/claudeVersion.ts`, `MIN_CLAUDE_VERSION` in
   `src/shared/launch/`). Spawn passes `--session-id`, `-n`, `--settings`; an older claude rejects
@@ -515,7 +531,7 @@ watcher-bridge` right after `--settings` (new and `--resume`), and the env gets
   drops it. Quit/close fire no pty onExit, so `archiveBoundSessions` (`pty/launchRemoval.ts`) runs
   first — in `teardownAllSessions` before `destroyAll` (only memory's `quitExtractor` comes
   before it), and in `teardownWindowTerminals` before
-  `teardownWatchFeed`. Never throws (`code=teardown_archive_failed`). `Delete` → reason `delete`:
+  `hub.dispose()`. Never throws (`code=teardown_archive_failed`). `Delete` → reason `delete`:
   no record, earlier record dropped, using the override's `lastSessionId` (`deleteTerminalSession`;
   renderer `sessionId` is a hint). Never touches claude's files. Late `SessionEnd` is idempotent.
 - **Resume:** `Past sessions` reopens with `claude --resume <id>` (`resumeSessionId`; id kept) plus
@@ -594,7 +610,7 @@ watcher-bridge` right after `--settings` (new and `--resume`), and the env gets
   the prompt for the same `agent_id`'s last `PreToolUse`, only if the tool names match;
   `PreToolUse(AskUserQuestion)` opens its own. Any non-tool status but `NeedsPermission` closes every
   open prompt (a denied one sends no tool event). Enter/`1`/`2` in that terminal → `Working` (R4,
-  `code=permission_answered_key`), except while an AskUserQuestion prompt is open (ST-2: Enter may
+  `code=permission_answered_key source=<desktop|phone> ts=<ISO>`), except while an AskUserQuestion prompt is open (ST-2: Enter may
   answer question 1 only; its PostToolUse is the way out; one with no `tool_use_id` keeps R4). `pendingToolName` and `pendingToolDetail` set only while waiting (R14); the detail is one line
   from `hooks/toolDetail.ts`, follows the name, and shows on the card and on the OS notification's second body line (escaped on Linux, where KDE reads the body as markup: `osNotificationBody`)
   (owner, 2026-10-19; never on the API or Past sessions). A `PermissionRequest` takes the detail of its own

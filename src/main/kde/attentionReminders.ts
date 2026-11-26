@@ -3,8 +3,8 @@
 // The first alert is the tracker's `attention.raised`, fired once on the needs-you ENTRY edge.
 // This module adds up to `reminderCount` more, with doubling gaps, for a session whose status
 // stays in REMINDER_STATUSES (a permission prompt or a question). It owns one timer per blocked
-// session, is fed every reducer delta from `handleDelta` in src/main/index.ts beside the notifier,
-// and has the same per-window lifetime (disposed in teardownWatchFeed).
+// session, is fed every reducer delta from `handleDelta` in src/main/hub/sessionEngine.ts beside the
+// notifier, and has the engine's lifetime (disposed by the SessionHub's `dispose`).
 //
 // Reminders stop ONLY when the status leaves the set or the session is removed (spec D-3). Looking
 // at the session or clicking the popup does not count: a blocked session is still blocked.

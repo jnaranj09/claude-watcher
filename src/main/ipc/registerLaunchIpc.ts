@@ -67,7 +67,7 @@ import type { HookChannel } from '../hooks/hookChannel'
 import type { ServerHealthState } from '../serverHealth'
 import type { ModSkipReason } from '../../shared/schemas/contextIpc'
 import type { ClaudeVersion } from '../../shared/launch/claudeVersion'
-import type { LaunchBoardSeam } from '../window/watchFeed'
+import { hubBoard, type SessionHub } from '../hub/sessionHub'
 import type { GoalLaunch, GoalSpawnExtras } from '../goals/goalLaunch'
 import type { MemorySpawnExtras } from '../memory/memoryLaunch'
 import { claudeSpawnCommand, type ClaudeSpawnDeps } from '../pty/claudeSpawnCommand'
@@ -140,7 +140,8 @@ export interface LaunchIpcDeps {
   shell: string
   serverHealth: ServerHealthState
   terminalOwners: Map<string, Electron.WebContents>
-  launchBoardSeams: Map<Electron.WebContents, LaunchBoardSeam>
+  /** The session hub; null in smoke mode (no session engine there). */
+  getHub: () => SessionHub | null
   launchedSet: LaunchedSet
   runningElsewhere: RunningElsewhereCheck
   hasTranscript: HasTranscript
@@ -223,7 +224,7 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
     shell: SHELL,
     serverHealth,
     terminalOwners,
-    launchBoardSeams,
+    getHub,
     launchedSet,
     runningElsewhere,
     hasTranscript,
@@ -493,28 +494,27 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
   // NOTHING is renamed. NEVER log either value on the throw path — the name is operator content
   // (zod-boundaries.md IPC-arg row); the throw IS the signal.
   //
-  // Routed by `event.sender` to the OWNING window's seam, exactly like the launch board seam
-  // above: session truth is per-window (one reducer per WebContents), so a rename must land in
-  // the reducer that owns that board — never broadcast to every window.
+  // Routed to the hub, which holds the one board (session truth outlives the window).
   //
   // An unknown id is NOT an error here: the reducer logs `rename_unknown_id` and emits nothing
   // (a rename racing a stop/exit that already removed the card). Returns void — the retitled card
   // arrives as a normal `session.updated` delta.
-  ipc.handle(CH.sessionRename, (event, raw: unknown) => {
+  ipc.handle(CH.sessionRename, (_event, raw: unknown) => {
     const { id, name } = SessionRenameSchema.parse(raw)
-    launchBoardSeams.get(event.sender)?.renameLaunched(id, name)
+    getHub()?.renameLaunched(id, name)
   })
 
   // Past sessions (D-3) — the two explicit exits. Same stop as `terminal:stop` (the manager's
   // token-less kill), then the bound card leaves with the REASON. Keyed by terminalId: the
-  // renderer holds it from the first frame. This routes the removal to the owning window's seam.
+  // renderer holds it from the first frame. A terminal with a live owning window routes the
+  // removal to the hub's board.
   function removeOwnedSession(
     terminalId: string,
     reason: RemovalReason
   ): (sessionId: string) => void {
     return (sessionId) => {
       const wc = terminalOwners.get(terminalId)
-      if (wc !== undefined) launchBoardSeams.get(wc)?.removeLaunched(sessionId, reason)
+      if (wc !== undefined) getHub()?.removeLaunched(sessionId, reason)
     }
   }
   // session:archive — UNTRUSTED cross-process input; parse-and-throw at THIS boundary (a blank
@@ -636,34 +636,35 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
   // does not exist would strand it where no view can show it, so that fails closed with a code
   // instead of being applied. An unknown SESSION id is not an error (the reducer logs
   // set_workspace_unknown_id and emits nothing — a move racing a stop that already removed it).
-  ipc.handle(CH.sessionSetWorkspace, (event, raw: unknown) => {
+  ipc.handle(CH.sessionSetWorkspace, (_event, raw: unknown) => {
     // Both gates live in persistence/workspacesIpc.ts (unit-testable in node, unlike this file);
-    // index.ts only binds the CH.* channel and routes to the sender's seam.
+    // this only binds the CH.* channel and routes to the hub.
     const { sessionId, workspaceId } = parseSessionWorkspaceMove(requireWorkspacesStore(), raw)
-    launchBoardSeams.get(event.sender)?.setWorkspaceLaunched(sessionId, workspaceId)
+    getHub()?.setWorkspaceLaunched(sessionId, workspaceId)
   })
 
   // session:set-tags — UNTRUSTED cross-process input; parse-and-throw at THIS boundary. Every id
   // must exist and be visible to the card's workspace (tagsIpc.ts parseSessionSetTags — unit-
-  // testable, unlike this file). Routed by event.sender to the owning window's seam (session truth
-  // is per-window). Returns void; the tagged card arrives as a normal `session.updated` delta.
-  ipc.handle(CH.sessionSetTags, (event, raw: unknown) => {
+  // testable, unlike this file). Routed to the hub's board. Returns void; the tagged card arrives as
+  // a normal `session.updated` delta.
+  ipc.handle(CH.sessionSetTags, (_event, raw: unknown) => {
+    const hub = getHub()
     const { sessionId, tagIds } = parseSessionSetTags(
       requireTagsStore(),
       raw,
-      boardWorkspaceOf(launchBoardSeams, event.sender)
+      boardWorkspaceOf(hubBoard(hub), 'hub')
     )
-    launchBoardSeams.get(event.sender)?.setTagsLaunched(sessionId, tagIds)
+    hub?.setTagsLaunched(sessionId, tagIds)
   })
 
-  // session:seen — UNTRUSTED cross-process input; parse-and-throw at THIS boundary. Routed by
-  // event.sender to the owning window's seam (session truth is per-window). The reducer's
+  // session:seen — UNTRUSTED cross-process input; parse-and-throw at THIS boundary. Routed to the
+  // hub's board. The reducer's
   // markSeen guard makes a stale seen harmless — only YourTurn demotes (a held ask is only
   // released, never demoted). Returns void; the
   // demoted card arrives as a normal `session.updated` delta.
-  ipc.handle(CH.sessionSeen, (event, raw: unknown) => {
+  ipc.handle(CH.sessionSeen, (_event, raw: unknown) => {
     const { id } = SessionSeenSchema.parse(raw)
-    launchBoardSeams.get(event.sender)?.seenLaunched(id)
+    getHub()?.seenLaunched(id)
   })
 
   return { launchService, shellCompanions }

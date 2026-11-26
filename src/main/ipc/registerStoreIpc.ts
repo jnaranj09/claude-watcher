@@ -25,8 +25,6 @@ import type { MemoryCommands } from '../memory/memoryCommands'
 import type { MemoryNames } from '../memory/memoryNames'
 import { createMemoryIpcHandlers } from '../memory/memoryIpc'
 import type { TelemetryStore } from '../persistence/telemetry'
-import type { RulesEngine } from '../rules/rulesEngine'
-import type { AttentionTracker } from '../c9watch/attention'
 import type { LaunchedSet } from '../pty/launchedSet'
 import type { ApiTokenStore } from '../api/apiToken'
 import type { ApiLifecycle } from '../api/apiLifecycle'
@@ -34,15 +32,15 @@ import type { ThemeScanner } from '../themes/themeScanner'
 import type { ThemeLifecycle } from '../themes/themeLifecycle'
 import { chosenWallpaper, themeNeedsReapply } from '../themes/themeApplyTrigger'
 import { openThemesFolder } from '../themes/openThemesFolder'
-import type { LaunchBoardSeam } from '../window/watchFeed'
 import type { ApiSeam } from '../api/apiSeam'
+import { hubBoard, type SessionHub } from '../hub/sessionHub'
 import { isExistingDirectory } from './registerLaunchIpc'
 import { boardWorkspaceOf } from './boardWorkspaceOf'
 import type { TrustedIpc } from './trustedIpc'
 
 /** What the store-backed registrars read from the app. Every store, the theme pieces, the API
  *  token store and lifecycle are built by index.ts after app-ready, so they are GETTERS (or the
- *  `require*` functions that throw when mis-ordered); the per-window maps are owned by index.ts. */
+ *  `require*` functions that throw when mis-ordered), and so is the session hub. */
 export interface StoreIpcDeps {
   ipc: TrustedIpc
   getSettingsStore: () => SettingsStore | null
@@ -58,11 +56,9 @@ export interface StoreIpcDeps {
   requireTagsStore: () => TagsStore
   requireRulesStore: () => RulesStore
   requireGoalsStore: () => GoalsStore
-  launchBoardSeams: Map<Electron.WebContents, LaunchBoardSeam>
-  /** Goals start their sessions through the calling window's API launch seam (hidden mount). */
-  apiSeams: Map<Electron.WebContents, ApiSeam>
-  ruleEngines: Map<Electron.WebContents, RulesEngine>
-  trackers: Map<Electron.WebContents, AttentionTracker>
+  /** The session hub; null in smoke mode (no session engine there). Goals start their sessions
+   *  through its API launch seam (hidden mount). */
+  getHub: () => SessionHub | null
   launchedSet: LaunchedSet
   /** The in-app claude version gate (re-probes a refusal). */
   claudeVersionAllowsLaunch: () => boolean
@@ -116,10 +112,7 @@ export function createStoreIpc(deps: StoreIpcDeps): StoreIpc {
     requireTagsStore,
     requireRulesStore,
     requireGoalsStore,
-    launchBoardSeams,
-    apiSeams,
-    ruleEngines,
-    trackers,
+    getHub,
     launchedSet,
     claudeVersionAllowsLaunch,
     proposals,
@@ -252,14 +245,14 @@ export function createStoreIpc(deps: StoreIpcDeps): StoreIpc {
   }
 
   // Tags — register ONCE (mirrors registerTemplatesIpc). Handler bodies live in
-  // persistence/tagsIpc.ts (unit-tested). After a catalog change, every window strips the tags its
+  // persistence/tagsIpc.ts (unit-tested). After a catalog change, the hub strips the tags its
   // cards can no longer see — a deleted tag leaves each card with a `session.updated` without it
   // (spec §1.4).
   function registerTagsIpc(): void {
     const store = requireTagsStore()
     const handlers = createTagsIpcHandlers(store)
     const pruneEverywhere = (): void => {
-      for (const seam of launchBoardSeams.values()) seam.pruneTags((id) => store.get(id))
+      getHub()?.pruneTags((id) => store.get(id))
     }
     ipc.handle(CH.tagsList, () => handlers.list())
     ipc.handle(CH.tagsSave, (_evt, raw: unknown) => {
@@ -275,19 +268,19 @@ export function createStoreIpc(deps: StoreIpcDeps): StoreIpc {
   }
 
   // Rules — register ONCE (mirrors registerTagsIpc). Handler bodies live in persistence/rulesIpc.ts
-  // (unit-tested). A change reaches every window's engine: a saved rule re-arms its timers from NOW
+  // (unit-tested). A change reaches the hub's engine: a saved rule re-arms its timers from NOW
   // (T-13 — nothing fires at save), a deleted one cancels them. A move changes no timer.
   function registerRulesIpc(): void {
     const handlers = createRulesIpcHandlers(requireRulesStore())
     ipc.handle(CH.rulesList, () => handlers.list())
     ipc.handle(CH.rulesSave, (_evt, raw: unknown) => {
       const result = handlers.save(raw)
-      for (const engine of ruleEngines.values()) engine.onRuleSaved(result.saved.id)
+      getHub()?.rules.onRuleSaved(result.saved.id)
       return result
     })
     ipc.handle(CH.rulesDelete, (_evt, raw: unknown) => {
       const view = handlers.remove(raw)
-      for (const engine of ruleEngines.values()) engine.onRulesRemoved()
+      getHub()?.rules.onRulesRemoved()
       return view
     })
     ipc.handle(CH.rulesMove, (_evt, raw: unknown) => handlers.move(raw))
@@ -342,21 +335,21 @@ export function createStoreIpc(deps: StoreIpcDeps): StoreIpc {
     ipc.handle(CH.goalsSaveTask, (_evt, raw: unknown) => handlers.saveTask(raw))
     ipc.handle(CH.goalsDeleteTask, (_evt, raw: unknown) => handlers.deleteTask(raw))
     ipc.handle(CH.goalsSetTaskStatus, (_evt, raw: unknown) => handlers.setTaskStatus(raw))
-    ipc.handle(CH.goalsLinkTask, (event, raw: unknown) =>
-      handlers.linkTask(raw, boardWorkspaceOf(launchBoardSeams, event.sender))
+    ipc.handle(CH.goalsLinkTask, (_event, raw: unknown) =>
+      handlers.linkTask(raw, boardWorkspaceOf(hubBoard(getHub()), 'hub'))
     )
     ipc.handle(CH.goalsUnlinkTask, (_evt, raw: unknown) => handlers.unlinkTask(raw))
-    /** The calling window's API launch seam: a launch from the sheet mounts hidden, the view
-     *  never moves. */
-    function launchSeamOf(sender: Electron.WebContents): ApiSeam['requestLaunch'] {
-      const seam = apiSeams.get(sender)
-      if (seam === undefined) throw new Error('launch_seam_not_initialized')
+    /** The hub's API launch seam (null with no window attached): a launch from the sheet mounts
+     *  hidden, the view never moves. */
+    function launchSeam(): ApiSeam['requestLaunch'] {
+      const seam = getHub()?.apiSeam() ?? null
+      if (seam === null) throw new Error('launch_seam_not_initialized')
       return (req) => seam.requestLaunch(req)
     }
-    ipc.handle(CH.goalsStart, (evt, raw: unknown) => handlers.start(raw, launchSeamOf(evt.sender)))
-    ipc.handle(CH.goalsPlan, (evt, raw: unknown) => handlers.plan(raw, launchSeamOf(evt.sender)))
-    ipc.handle(CH.goalsDecideProposal, (evt, raw: unknown) =>
-      handlers.decideProposal(raw, launchSeamOf(evt.sender))
+    ipc.handle(CH.goalsStart, (_evt, raw: unknown) => handlers.start(raw, launchSeam()))
+    ipc.handle(CH.goalsPlan, (_evt, raw: unknown) => handlers.plan(raw, launchSeam()))
+    ipc.handle(CH.goalsDecideProposal, (_evt, raw: unknown) =>
+      handlers.decideProposal(raw, launchSeam())
     )
   }
 
@@ -419,7 +412,7 @@ export function createStoreIpc(deps: StoreIpcDeps): StoreIpc {
   // value — log path+code only (Guardrail #6; the arg carries sessionId which is an opaque UUID
   // but the rule is uniform). The invoke returns void. [story 3.5 Task 3.3 / FROZEN-3]
   function registerTelemetryIpc(): void {
-    ipc.handle(CH.telemetryAcknowledge, (evt, raw: unknown) => {
+    ipc.handle(CH.telemetryAcknowledge, (_evt, raw: unknown) => {
       // PARSE-AND-THROW at the untrusted cross-process input boundary (zod-boundaries.md IPC-arg
       // row). A malformed arg rejects the invoke — the throw is the signal, nothing is logged here.
       const { sessionId, acknowledgedAt } = TelemetryAcknowledgeSchema.parse(raw)
@@ -432,14 +425,14 @@ export function createStoreIpc(deps: StoreIpcDeps): StoreIpc {
         return
       }
 
-      // Fetch the per-window tracker via the event sender (the tracker is per-window, keyed by wc).
-      const wc = evt.sender
-      const tracker = trackers.get(wc)
-      if (tracker === undefined) {
-        // Window has no tracker (e.g. smoke mode / destroyed window). Skip gracefully.
+      // The hub's tracker (one for the app).
+      const hub = getHub()
+      if (hub === null) {
+        // No hub (smoke mode). Skip gracefully.
         console.warn('[c9watch][telemetry] code=telemetry_no_tracker sessionId=' + sessionId)
         return
       }
+      const { tracker } = hub
 
       // Story 3.5 FROZEN-4: if the session is NOT in a waiting column at the moment the
       // acknowledge lands (it already left needs-you/idle, or is unknown to the tracker),

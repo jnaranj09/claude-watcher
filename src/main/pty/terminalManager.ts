@@ -49,6 +49,10 @@ export interface PortLike {
   close(): void
 }
 
+/** The screen a keystroke came from: the desktop window, or the paired phone (spec 2026-11-25 §1).
+ *  It labels the metric line `code=permission_answered_key`, nothing else. */
+export type InputSource = 'desktop' | 'phone'
+
 export interface TerminalManagerOptions {
   /** The PTY factory DI seam (AR-11). Defaults to the real node-pty-backed `createPty`;
    *  tests inject a fake so NO real node-pty spawns. */
@@ -69,9 +73,10 @@ export interface TerminalManagerOptions {
    * app is already forwarding is the only evidence the session went idle. Purely an
    * observer — it cannot alter or block the write, and a throw from it is swallowed so a
    * consumer fault can never break typing. NEVER log `data` (it is what the operator is
-   * typing). [pty/interruptKey.ts]
+   * typing). [pty/interruptKey.ts] `source` is the screen the key came from (a window sink:
+   * `desktop`); it only labels the metric line `code=permission_answered_key`.
    */
-  onInput?: (terminalId: string, data: string) => void
+  onInput?: (terminalId: string, data: string, source: InputSource) => void
   /** Log sink — a `code=` ONLY, NEVER a pty/session value (Guardrail #6). Defaults to
    *  console.warn. */
   log?: (message: string) => void
@@ -151,20 +156,22 @@ export function createTerminalManager(options: TerminalManagerOptions): Terminal
    * ordinary case). Extracting it makes that class of drift impossible.
    *
    * The observer runs BEFORE the write and can neither alter nor block it; a throw from it
-   * is swallowed so a consumer fault can never break typing. NEVER log `data`.
+   * is swallowed so a consumer fault can never break typing. NEVER log `data`. `source` is the
+   * screen the port belongs to (spec 2026-11-25 §1); both ports here are the window's.
    */
   function applyPortInput(
     terminalId: string,
     term: IPtyLike,
     flow: { onAck: () => void },
-    valid: { type: 'input'; data: string } | { type: 'ack' }
+    valid: { type: 'input'; data: string } | { type: 'ack' },
+    source: InputSource = 'desktop'
   ): void {
     if (valid.type !== 'input') {
       flow.onAck() // the renderer rendered one output chunk; drain the backlog
       return
     }
     try {
-      options.onInput?.(terminalId, valid.data)
+      options.onInput?.(terminalId, valid.data, source)
     } catch {
       /* an observer must never break typing */
     }
@@ -282,7 +289,7 @@ export function createTerminalManager(options: TerminalManagerOptions): Terminal
         )
         return
       }
-      applyPortInput(terminalId, term, flow, r.data)
+      applyPortInput(terminalId, term, flow, r.data, 'desktop')
     })
 
     // Update the live terminal record in-place: new port, new ptyDataDisposable, new openToken.
@@ -425,7 +432,7 @@ export function createTerminalManager(options: TerminalManagerOptions): Terminal
         )
         return
       }
-      applyPortInput(terminalId, term, flow, r.data)
+      applyPortInput(terminalId, term, flow, r.data, 'desktop')
     })
 
     terminals.set(terminalId, {

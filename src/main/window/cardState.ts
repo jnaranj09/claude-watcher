@@ -9,7 +9,7 @@
 // the setup, the hook channel token and its file, the tokens, the proposal, the files, the activity and the recall window go; the
 // task links and the memory items stay (spec 2026-10-19 goals: a link to a gone session is hidden,
 // not dropped; spec 2026-11-11 memory: an item outlives its session). A seam moved out of
-// watchFeed.ts so the pairing is tested.
+// sessionEngine.ts so the pairing is tested.
 import type { HookChannel } from '../hooks/hookChannel'
 import type { HookSettingsFiles } from '../hooks/hookSettingsFile'
 import type { PendingTitles } from '../hooks/pendingTitles'

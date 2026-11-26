@@ -15,8 +15,8 @@
 // acknowledge/launch timestamps.
 //
 // COLD-LOAD-COMPLETE via `CH.watchStatus` (Story 5.3 contract, kept by the Story-6.4
-// native engine): at engine start main pushes `{ reconnecting: false }` (twice —
-// belt-and-suspenders; see index.ts registerWatchFeed). `setReconnecting` consumes it
+// native engine): when the window is attached main pushes `{ reconnecting: false }` (twice —
+// belt-and-suspenders; see `emitEngineStarted` in src/main/hub/sessionEngine.ts). `setReconnecting` consumes it
 // and flips `coldLoaded` so the skeleton clears even when NO delta ever arrives (the
 // normal empty cold start). The historical reconnect BANNER died with the c9watch CLI
 // feed (Story 6.4 retirement — there is no watch child to lose, so `reconnecting:true`

@@ -1,5 +1,5 @@
 // The `watcher-memory` mod's side of the memory server (memory phase 3, ruling P3-C20): the recall
-// service over the live gate, and the four `/mod/memory/*` routes each window's hook listener
+// service over the live gate, and the four `/mod/memory/*` routes the hub's hook listener
 // serves from it. `createMemoryMcp` (memoryLaunch.ts) builds it with the memory server's OWN token
 // store, so a goals bearer never opens these routes, and no caller can hand it another store: the
 // watch feed reads `memoryMcp.modRoutes` and `memoryMcp.recall`. The gate reads Memory, the store
@@ -20,7 +20,7 @@ import { modMemoryRoutes } from './modMemoryRoutes'
 export interface ModMemory {
   /** What each session's conversation window was told; follows a card (window/cardState.ts). */
   recall: MemoryRecall
-  /** The `/mod/memory/*` routes each window's hook listener serves (`tokenRoutes`). */
+  /** The `/mod/memory/*` routes the hub's hook listener serves (`tokenRoutes`). */
   modRoutes: readonly TokenRoute[]
 }
 

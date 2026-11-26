@@ -4,7 +4,7 @@
 // The Board shows ONLY app-launched sessions (the launched-set Story 3.2 BORN + POPULATES).
 // A c9watch session that the Cockpit did NOT launch (external / Konsole / a prior run) must
 // NEVER become a board card — the gate drops its `session.updated`/`session.removed` at the
-// main-side SHIP chokepoint (`registerWatchFeed.onDelta`) so the renderer board store never
+// main-side SHIP chokepoint (`handleDelta` in hub/sessionEngine.ts) so the renderer board store never
 // learns of it (it is a pure projection of what main ships — state.md).
 //
 // PURE + total: it reads ONLY the event `id` + the injected membership predicate; no `now()`,

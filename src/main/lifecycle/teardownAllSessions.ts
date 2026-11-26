@@ -22,7 +22,7 @@
 //
 // (Story 6.4: the c9watch feed — and its `feed.stop()` step here — is RETIRED. The
 // native session engine spawns no long-lived child; the hook HTTP listener is closed
-// per-window in index.ts teardownWatchFeed, not on this quit path.)
+// by `hub.dispose()` on the window's `closed` (window/createWindow.ts), not on this quit path.)
 //
 // B-1/M-2 HARD CONSTRAINT (FROZEN #1 / the highest-priority rule):
 //   Teardown stops PTYs EXPLICITLY IN MAIN (terminalManager.destroyAll → port.close()

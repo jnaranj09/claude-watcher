@@ -55,9 +55,9 @@ export const sessionsGetCommand = defineCommand({
   `invalid_request` + issue PATH. Response validated against `output`; mismatch → 500, never a write.
 - **Errors are `{ error: { code, path? } }` only.** Codes enum-locked (`API_ERROR_CODES`) — we mint
   them. No message slot (nowhere to echo input).
-- **Read through `ApiSeam`** (one per window, beside `launchBoardSeams`), fed from inside
+- **Read through `ApiSeam`** (the SessionHub's, `hub.apiSeam()`), fed from inside
   `handleDelta`'s board-ship gate — a session the board doesn't show never reaches a client. No
-  window → 503 `no_window`.
+  window attached to the hub → 503 `no_window`.
 - **A create never takes the view:** main pushes `CH.launchRequested`; renderer calls
   `boardStore.registerLaunchedTerminal` (registry only, NOT `openLaunchedTerminal`). Terminal mounts
   hidden and spawns; `viewMode`, `focusedTerminalId`, active workspace untouched. Card lands in the

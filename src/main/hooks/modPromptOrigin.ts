@@ -1,4 +1,4 @@
-// Who sent a prompt, as the bridge mod reports it at `/mod/prompt`. Kept out of watchFeed.ts so a
+// Who sent a prompt, as the bridge mod reports it at `/mod/prompt`. Kept out of sessionEngine.ts so a
 // test can reach it (the renameLaunched.ts precedent). Never logs the id or the origin.
 import type { Reducer, SessionDelta } from '../c9watch/reducer'
 import type { ModPrompt } from '../../shared/schemas/modPrompt'
