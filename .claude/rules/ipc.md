@@ -68,3 +68,12 @@ rename a channel in one place and every call site moves with it.
 - `AttentionEvent` is a FROZEN discriminated union (`session.updated` /
   `session.removed` / `attention.raised`) — Epic-2's consumer relies on it; do not
   reshape it casually.
+- **Channels that exist only in one run mode.** `CH.driveFakePhoneView` (renderer → main, a fake
+  phone view of a terminal) is registered by `ipc/registerDriveIpc.ts` only in the drive and e2e profiles and
+  exposed as `window.drive` by the preload only there; a page in any other profile has no listener
+  and no bridge. Same shape as the smoke channels (`smoke/smokeIpc.ts`). Sensor:
+  `tests/main/driveIpc.guard.test.ts`, `src/main/ipc/registerDriveIpc.test.ts`.
+- **`CH.terminalSizeOwner`** (main → renderer, `{ terminalId, owner: 'desktop' | 'phone', cols,
+  rows }`): validated at source with `TerminalSizeOwnerSchema`; the preload's
+  `window.terminal.onSizeOwner` subscribes. Sensor: `src/shared/schemas/terminalSizeOwner.test.ts`,
+  `src/renderer/src/terminal/EmbeddedTerminal.sizeOwner.test.tsx`.

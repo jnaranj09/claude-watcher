@@ -169,6 +169,7 @@ import { PROFILE, e2eDataDir } from './profile'
 import { createRendererIpc, rendererSource } from './ipc/trustedIpc'
 import { registerPtyIpc } from './ipc/registerPtyIpc'
 import { registerTerminalIpc } from './ipc/registerTerminalIpc'
+import { registerDriveIpc } from './ipc/registerDriveIpc'
 import { createStoreIpc } from './ipc/registerStoreIpc'
 import { createAppIpc } from './ipc/registerAppIpc'
 import {
@@ -1260,6 +1261,10 @@ app
       getLaunchService: () => launchService,
       getShellCompanions: () => shellCompanions
     })
+
+    // The drive and e2e profiles' fake-phone hook (`CH.driveFakePhoneView`): registered by `registerDriveIpc`
+    // in those profiles only (guard `tests/main/driveIpc.guard.test.ts`).
+    registerDriveIpc(PROFILE.name, { ipc, getHub: () => hub })
 
     // Story 3.2 (FR-11) — register the launch IPC ONCE (after the terminal manager exists, since
     // the launch service spawns through it). Mirrors registerTerminalIpc single-registration.

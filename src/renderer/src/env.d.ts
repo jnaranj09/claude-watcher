@@ -16,6 +16,7 @@ import type {
   Settings,
   SettingsPatch,
   TerminalExitEvent,
+  TerminalSizeOwnerEvent,
   SessionPickDirectoryResult,
   SessionPickDirectoryRequest,
   SessionLaunchResult,
@@ -129,6 +130,7 @@ declare global {
       resize(terminalId: string, cols: number, rows: number): Promise<void>
       stop(terminalId: string, openToken?: string): Promise<void>
       onExit(cb: (info: TerminalExitEvent) => void): () => void
+      onSizeOwner(cb: (event: TerminalSizeOwnerEvent) => void): () => void
     }
     // Card shell pane — mirrors src/preload/index.ts `shellApi`. Main resolves the folder from its
     // own launch recipe; the renderer sends only the parent's terminal id.
@@ -335,6 +337,10 @@ declare global {
       diff(versionId: string): Promise<FileHistoryDiffResult>
       open(sessionId: string, fileIndex: number): Promise<void>
       restore(versionId: string): Promise<FileHistoryRestoreResult>
+    }
+    // Drive and e2e profiles only: mirrors src/preload/index.ts `driveApi`; undefined in every other profile.
+    drive?: {
+      fakePhoneView(terminalId: string | null, cols: number, rows: number): Promise<void>
     }
   }
 }

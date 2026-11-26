@@ -164,7 +164,7 @@ answered; only `index.ts` may import `ipcMain` (guard). Exception: electron-stor
 `electron-store-get-data` listener (unreachable: the preload exposes no `sendSync`). Packaged fuses:
 no RunAsNode / NODE_OPTIONS / `--inspect`, asar-only (`electron-builder.yml`). **Smoke channels
 exist only under `C9_SMOKE=1`** (`smoke/smokeIpc.ts`, SEC-8): `CH.ptyStart`/`ptyInput`/`ptyResize`/
-`smokeReport` go through `registerSmokeIpc`; `CH.smokeConfig` is always registered. **A session id is no credential** (on argv): hooks, `/mod/report`, `/mod/prompt` need its channel token in the path (`hooks/hookChannel.ts`; 401 without, 403 for another live session; T-D13).
+`smokeReport` go through `registerSmokeIpc`; `CH.smokeConfig` is always registered. **`CH.driveFakePhoneView` and `window.drive` exist only in the drive and e2e profiles** (`registerDriveIpc.ts`, guard `driveIpc.guard.test.ts`). **A session id is no credential** (on argv): hooks, `/mod/report`, `/mod/prompt` need its channel token in the path (`hooks/hookChannel.ts`; 401 without, 403 for another live session; T-D13).
 
 ## No application menu (`appMenu/appMenu.ts`)
 

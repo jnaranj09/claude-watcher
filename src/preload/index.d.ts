@@ -22,7 +22,8 @@ import type {
   LinksApi,
   ServerHealthApi,
   StorageHealthApi,
-  ContextApi
+  ContextApi,
+  DriveApi
 } from './index'
 
 declare global {
@@ -78,5 +79,8 @@ declare global {
     storageHealth: StorageHealthApi
     // Context — a session's loaded setup and its file history (CH.sessionSetup* / CH.fileHistory*).
     context: ContextApi
+    // Drive and e2e profiles only (`window.drive` is undefined in every other profile): a fake phone view of a
+    // terminal (CH.driveFakePhoneView).
+    drive?: DriveApi
   }
 }

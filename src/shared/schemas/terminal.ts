@@ -75,6 +75,28 @@ export const TerminalExitSchema = z.object({
   signal: z.number().int().min(1).optional()
 })
 
+/** `terminal:size-owner` push — validate-at-source before main → renderer send (spec 2026-11-25
+ *  §4). Who owns the pty's size now (`desktop` or `phone`) and the size the pty has: the phone's
+ *  cols×rows, or the desktop's own. State only; strict. */
+export const TerminalSizeOwnerSchema = z
+  .object({
+    terminalId: TerminalIdSchema,
+    owner: z.enum(['desktop', 'phone']),
+    cols: z.number().int().min(TERMINAL_MIN_DIM).max(TERMINAL_MAX_DIM),
+    rows: z.number().int().min(TERMINAL_MIN_DIM).max(TERMINAL_MAX_DIM)
+  })
+  .strict()
+
+/** `drive:fake-phone-view` arg (drive and e2e profiles only): the terminal the fake phone views and its
+ *  size, or `terminalId: null` to clear the fake view. */
+export const DriveFakePhoneViewSchema = z
+  .object({
+    terminalId: TerminalIdSchema.nullable(),
+    cols: z.number().int().min(TERMINAL_MIN_DIM).max(TERMINAL_MAX_DIM),
+    rows: z.number().int().min(TERMINAL_MIN_DIM).max(TERMINAL_MAX_DIM)
+  })
+  .strict()
+
 /**
  * The MessagePort RENDERER→MAIN byte-protocol message (the discriminated union the renderer
  * posts over the transferred port: a keystroke `input` or a flow-control `ack`). The port is a

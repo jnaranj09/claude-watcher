@@ -92,6 +92,7 @@ beforeEach(() => {
   stubAppBridges({
     terminal: {
       stop: terminalStopSpy,
+      onSizeOwner: vi.fn(() => () => {}),
       onExit: vi.fn((cb: (info: { terminalId: string; exitCode: number }) => void) => {
         onExitSubscribers.add(cb)
         return () => {

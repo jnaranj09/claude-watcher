@@ -28,10 +28,11 @@ import { createSessionEngine, type LaunchBoardSeam, type SessionEngineDeps } fro
 import type { WindowPort } from './windowView'
 
 /** Who looks at the sessions (spec §1 "Viewers"). The hub holds the window viewer while a window
- *  is attached; a remote viewer (the paired phone) is the remote server's to add. */
+ *  is attached; a remote viewer (the paired phone) is the remote server's to add
+ *  (`setRemoteViewer`), with the cols×rows of its `view`: they are the pty size it owns (spec §4). */
 export type Viewer =
   | { kind: 'window'; focused: boolean; terminalId: string | null }
-  | { kind: 'remote'; deviceId: string; terminalId: string | null }
+  | { kind: 'remote'; deviceId: string; terminalId: string | null; cols: number; rows: number }
 
 /** The engine's dependencies, without the three the hub supplies itself. */
 export type SessionHubDeps = Omit<SessionEngineDeps, 'window' | 'isViewing' | 'requestLaunch'>
@@ -58,6 +59,9 @@ export interface SessionHub extends LaunchBoardSeam {
    *  board. Ignored while no window is attached. */
   setFocusedTerminal(terminalId: string | null): void
   viewers(): readonly Viewer[]
+  /** The phone's view changed (its `view` frame, or its socket closing: null). The pty size owner
+   *  is derived from it (spec §4), so every terminal's owner is re-derived at once. */
+  setRemoteViewer(viewer: Extract<Viewer, { kind: 'remote' }> | null): void
   /** The desktop rule (UX-13): the window has the OS focus and its focused view shows this
    *  session's terminal. Gates desktop popups and sound. */
   isViewingSession(sessionId: string): boolean
@@ -115,10 +119,17 @@ export function createSessionHub(deps: SessionHubDeps): SessionHub {
   const sessionIdFor = (terminalId: string): string | null =>
     deps.getLaunchService()?.sessionIdFor(terminalId) ?? null
 
+  /** The phone's viewer, or null while none is connected. */
+  let remoteViewer: Extract<Viewer, { kind: 'remote' }> | null = null
+
   function viewers(): Viewer[] {
-    if (port === null) return []
-    const focused = !port.isDestroyed() && port.isFocused()
-    return [{ kind: 'window', focused, terminalId: focusedTerminalId }]
+    const list: Viewer[] = []
+    if (port !== null) {
+      const focused = !port.isDestroyed() && port.isFocused()
+      list.push({ kind: 'window', focused, terminalId: focusedTerminalId })
+    }
+    if (remoteViewer !== null) list.push(remoteViewer)
+    return list
   }
 
   /** The desktop rule's inputs, read from the window viewer. */
@@ -269,6 +280,10 @@ export function createSessionHub(deps: SessionHubDeps): SessionHub {
       if (port !== null) focusedTerminalId = terminalId
     },
     viewers,
+    setRemoteViewer: (viewer) => {
+      remoteViewer = viewer
+      deps.getTerminalManager()?.refreshSizeOwners()
+    },
     isViewingSession: viewing,
     isViewedAnywhere: (sessionId) =>
       isViewedAnywhere(sessionId, {
@@ -306,6 +321,7 @@ export function createSessionHub(deps: SessionHubDeps): SessionHub {
     },
     dispose: () => {
       disposed = true
+      remoteViewer = null
       port = null
       focusedTerminalId = null
       engine.dispose()

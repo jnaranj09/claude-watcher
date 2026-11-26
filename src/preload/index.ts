@@ -15,6 +15,8 @@ import type {
   Settings,
   SettingsPatch,
   TerminalExitEvent,
+  TerminalSizeOwnerEvent,
+  DriveFakePhoneViewRequest,
   SessionPickDirectoryResult,
   SessionPickDirectoryRequest,
   SessionLaunchRequest,
@@ -375,6 +377,13 @@ const terminalApi = {
     const listener = (_evt: unknown, info: TerminalExitEvent): void => cb(info)
     ipcRenderer.on(CH.terminalExit, listener)
     return () => ipcRenderer.removeListener(CH.terminalExit, listener)
+  },
+  /** Subscribe to the size-owner push (spec 2026-11-25 §4): who owns a terminal's pty size, and the
+   *  size it has. Returns an unsubscribe fn. `CH.terminalSizeOwner` is a const. */
+  onSizeOwner(cb: (event: TerminalSizeOwnerEvent) => void): () => void {
+    const listener = (_evt: unknown, event: TerminalSizeOwnerEvent): void => cb(event)
+    ipcRenderer.on(CH.terminalSizeOwner, listener)
+    return () => ipcRenderer.removeListener(CH.terminalSizeOwner, listener)
   }
 }
 
@@ -976,6 +985,21 @@ const contextApi = {
 
 export type ContextApi = typeof contextApi
 
+// Drive and e2e profiles ONLY (`.claude/rules/run-app.md`): a fake phone view of a terminal, so a drive run
+// can see the size handoff (spec 2026-11-25 §4). Exposed below only when the process runs the
+// drive or e2e profile (`CLAUDE_WATCHER_PROFILE`, the exact match `resolveProfile` uses); main
+// registers the channel in those profiles only (`registerDriveIpc.ts`). Guard:
+// `tests/main/driveIpc.guard.test.ts`.
+const driveApi = {
+  /** The fake phone views `terminalId` at `cols`×`rows`; a null `terminalId` clears it. */
+  fakePhoneView(terminalId: string | null, cols: number, rows: number): Promise<void> {
+    const req: DriveFakePhoneViewRequest = { terminalId, cols, rows }
+    return ipcRenderer.invoke(CH.driveFakePhoneView, req)
+  }
+}
+
+export type DriveApi = typeof driveApi
+
 if (process.contextIsolated) {
   try {
     contextBridge.exposeInMainWorld('pty', ptyApi)
@@ -1022,6 +1046,13 @@ if (process.contextIsolated) {
     contextBridge.exposeInMainWorld('storageHealth', storageHealthApi)
     // Context — a session's loaded setup and its file history (session-setup:* / file-history:*).
     contextBridge.exposeInMainWorld('context', contextApi)
+    // Drive and e2e profiles only: no other profile has the bridge, as none has the channel.
+    if (
+      process.env['CLAUDE_WATCHER_PROFILE'] === 'drive' ||
+      process.env['CLAUDE_WATCHER_PROFILE'] === 'e2e'
+    ) {
+      contextBridge.exposeInMainWorld('drive', driveApi)
+    }
   } catch (error) {
     console.error(error)
   }

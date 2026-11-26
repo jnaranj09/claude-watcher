@@ -15,7 +15,8 @@ import {
   TerminalOpenSchema,
   TerminalResizeSchema,
   TerminalStopSchema,
-  TerminalExitSchema
+  TerminalExitSchema,
+  TerminalSizeOwnerSchema
 } from '../../shared/schemas/terminal'
 // Story 1.4 fix — validate-at-source for the watch:status connection-state push.
 // Story 2.2 — validate-at-source for the FR-9 attention:activate push.
@@ -124,6 +125,20 @@ export function registerTerminalIpc(deps: TerminalIpcDeps): TerminalManager {
     send?.(CH.terminalExit, r.data)
   }
 
+  // Size owner push (spec 2026-11-25 §4), validated at source: a malformed event never crosses the
+  // seam (code + path only). `send` is the target: the attached window, or the opening webContents.
+  function pushSizeOwner(
+    send: ((channel: typeof CH.terminalSizeOwner, payload: unknown) => void) | undefined,
+    event: unknown
+  ): void {
+    const r = TerminalSizeOwnerSchema.safeParse(event)
+    if (!r.success) {
+      console.error(`[claude-watcher][term] dropped terminal:size-owner ${issueTag(r.error)}`)
+      return
+    }
+    send?.(CH.terminalSizeOwner, r.data)
+  }
+
   // Story 6.3 — FAST REMOVAL (the double-ctrl+c case): a launched claude that exits for real
   // removes its board card IMMEDIATELY — no SessionEnd hook / feed event needed. Resolve the exact
   // spawn-time binding, clear it (a later Reopen mints a fresh id + binding anyway), and route the
@@ -194,6 +209,15 @@ export function registerTerminalIpc(deps: TerminalIpcDeps): TerminalManager {
       // where its companion stops.
       const manager = getTerminalManager()
       if (manager !== null) stopCompanionOfEndedParent(terminalId, manager, getShellCompanions())
+    },
+    // The phone's view is the hub's remote viewer; the size owner is derived from it (spec §4).
+    remoteView: () => {
+      for (const v of getHub()?.viewers() ?? []) if (v.kind === 'remote') return v
+      return null
+    },
+    onSizeOwner: (event) => {
+      const win = getHub()?.window() ?? undefined
+      pushSizeOwner(win && ((ch, p) => win.send(ch, p)), event)
     },
     // never-log-the-value: a code= ONLY, never a pty/session value (Guardrail #6).
     log: (message) => console.warn(message)
@@ -276,6 +300,11 @@ export function registerTerminalIpc(deps: TerminalIpcDeps): TerminalManager {
     // Story 5.6 — the sink is named by the openToken, so a mount's own cleanup-stop finds its sink,
     // and a stale cleanup-stop (carrying an older token) self-identifies as a no-op.
     terminalManager.attach(terminalId, { id: openToken, port: adaptMessagePort(port1) })
+    // A window mounting while the phone owns the size (a reload) missed the push: say it again.
+    const owner = terminalManager.sizeOwnerOf(terminalId)
+    if (owner !== null && owner.owner === 'phone') {
+      pushSizeOwner((ch, p) => !wc.isDestroyed() && wc.send(ch, p), owner)
+    }
     // Transfer port2 to the renderer, ECHOING the renderer's per-open `openToken` (Story 5.4)
     // alongside the terminalId so the renderer can pair THIS port to THIS open. The token
     // disambiguates a re-open of the SAME terminalId (a StrictMode dev double-mount, a reload, or

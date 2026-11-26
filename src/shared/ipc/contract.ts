@@ -264,6 +264,12 @@ export const CH = {
   terminalResize: 'terminal:resize',
   terminalStop: 'terminal:stop',
   terminalExit: 'terminal:exit',
+  // Spec 2026-11-25 §4 — main → renderer: who owns this terminal's pty size (`desktop` or `phone`)
+  // and the size it has. The phone's cols×rows while it owns; the pane shows them centered.
+  terminalSizeOwner: 'terminal:size-owner',
+  // Drive and e2e profiles ONLY (`registerDriveIpc.ts`): renderer → main, sets or clears a fake phone view of
+  // a terminal so a drive or e2e run can see the size handoff. Not registered in any other profile.
+  driveFakePhoneView: 'drive:fake-phone-view',
 
   // Story 3.5 (SM-2) — the telemetry acknowledge signal: renderer → main (ADDITIVE —
   // does NOT reshape the FROZEN `AttentionEvent` union). The renderer signals the
@@ -1026,6 +1032,18 @@ export type TerminalStopRequest = {
   /** Optional per-open token (Story 5.6). When provided, a stale (superseded) stop is a no-op. */
   openToken?: string
 }
+
+/** `terminal:size-owner` push (main → renderer), parsed with `TerminalSizeOwnerSchema` at source. */
+export type TerminalSizeOwnerEvent = {
+  terminalId: string
+  owner: 'desktop' | 'phone'
+  cols: number
+  rows: number
+}
+
+/** `drive:fake-phone-view` request (drive and e2e profiles only): the terminal the fake phone views, null to
+ *  clear. Parsed with `DriveFakePhoneViewSchema`. */
+export type DriveFakePhoneViewRequest = { terminalId: string | null; cols: number; rows: number }
 
 /**
  * `terminal:exit` event — main → renderer push when a terminal's PTY exits/dies. Drives

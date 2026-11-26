@@ -89,6 +89,20 @@ useEffect(() => {
   `src/main/pty/terminalSinks.test.ts`, `src/main/pty/terminalMirror.test.ts`,
   `src/renderer/src/terminal/EmbeddedTerminal.snapshot.test.tsx`,
   `tests/e2e/reloadKeepsTerminals.e2e.ts`.
+- **Size ownership: the phone owns a pty's size while it views that terminal.** The owner is derived
+  in main from the hub's remote viewer (`hub.setRemoteViewer`, spec 2026-11-25 §4): the phone while
+  the viewer's terminal is this one (its cols×rows), the desktop otherwise. `CH.terminalResize`
+  always records the desktop's size (`terminalManager.resize`, and the hub's `lastDesktopSize`) and
+  resizes the pty and mirror only while the desktop owns it; an owner change (`refreshSizeOwners`)
+  resizes both and pushes `CH.terminalSizeOwner` (validated at source; a window that mounts while the
+  phone owns is told again on attach). While the phone owns, `EmbeddedTerminal` takes the phone's
+  cols×rows (the ONE local `term.resize(`, in the phone branch of the `onSizeOwner` callback, after
+  main resized the pty; `terminalRules.test.ts` pins it there and nowhere else), shows `Sized for phone` above it, centers it and scrolls inside the pane; its
+  ResizeObserver keeps reporting the size the pane could fit (`proposeDimensions`), never `fit()`.
+  Typing never moves ownership. Sensor: `src/main/pty/sizeOwner.test.ts`,
+  `src/renderer/src/terminal/EmbeddedTerminal.sizeOwner.test.tsx`; the CSS (centered, scrolls) is
+  checked by a drive (`.claude/rules/run-app.md`), `tests/acceptance/sizeHandoff.scenario.ts` for the
+  handoff.
 - **Every key reaches the terminal.** No app menu; a new `before-input-event` `preventDefault`
   steals the key from claude (only one allowed: dev F12).
 - **App takes no key typed into the terminal** (R1): App keydown returns on

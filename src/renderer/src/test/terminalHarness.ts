@@ -9,7 +9,11 @@
 // This module never imports `@xterm/*` or EmbeddedTerminal statically: it is loaded before them.
 import { vi } from 'vitest'
 import type { Terminal as XtermTerminal } from '@xterm/xterm'
-import { TERMINAL_PORT_TAG, type TerminalExitEvent } from '../../../shared/ipc/contract'
+import {
+  TERMINAL_PORT_TAG,
+  type TerminalExitEvent,
+  type TerminalSizeOwnerEvent
+} from '../../../shared/ipc/contract'
 
 /** Every Terminal constructed, in creation order. Cleared by `stubTerminalBridge`. */
 export const capturedTerminals: XtermTerminal[] = []
@@ -18,7 +22,10 @@ export const capturedKeyHandlers: Array<((e: KeyboardEvent) => boolean) | null> 
 /** One entry per constructed fake WebglAddon: fire its context-loss listener, see its dispose. */
 export const webglAddons: { fireContextLoss: () => void; dispose: ReturnType<typeof vi.fn> }[] = []
 /** One entry per constructed fake FitAddon. */
-export const fitAddons: { fit: ReturnType<typeof vi.fn> }[] = []
+export const fitAddons: {
+  fit: ReturnType<typeof vi.fn>
+  proposeDimensions: ReturnType<typeof vi.fn>
+}[] = []
 
 /** The REAL @xterm/xterm, with Terminal wrapped only to capture each instance and its custom key
  *  handler — `options`, `input()`, `refresh()` stay xterm's own. */
@@ -49,16 +56,14 @@ export async function xtermMock(): Promise<Record<string, unknown>> {
 export function fitAddonMock(): Record<string, unknown> {
   class FakeFitAddon {
     public fit = vi.fn()
+    public proposeDimensions = vi.fn((): { cols: number; rows: number } | undefined => undefined)
     public dispose = vi.fn()
     constructor() {
-      fitAddons.push({ fit: this.fit })
+      fitAddons.push({ fit: this.fit, proposeDimensions: this.proposeDimensions })
     }
     // xterm calls activate() from term.loadAddon() — a no-op is enough here.
     activate(): void {
       /* no-op: the real addon would measure a cell jsdom cannot lay out */
-    }
-    proposeDimensions(): undefined {
-      return undefined
     }
   }
   return { FitAddon: FakeFitAddon }
@@ -121,6 +126,11 @@ export interface TerminalFakes {
   onExit: ReturnType<typeof vi.fn>
   /** CH.terminalExit, to every live listener (a card's terminal AND its nested shell subscribe). */
   emitExit: (info: TerminalExitEvent) => void
+  onSizeOwner: ReturnType<typeof vi.fn>
+  /** CH.terminalSizeOwner, to every live listener. */
+  emitSizeOwner: (event: TerminalSizeOwnerEvent) => void
+  /** How many size-owner listeners are subscribed now. */
+  sizeOwnerListeners: () => number
 }
 
 let fakes: TerminalFakes | undefined
@@ -133,6 +143,7 @@ export function stubTerminalBridge(): TerminalFakes {
   fitAddons.length = 0
   stubXtermBrowserApis()
   const exitCbs = new Set<(info: TerminalExitEvent) => void>()
+  const sizeOwnerCbs = new Set<(event: TerminalSizeOwnerEvent) => void>()
   const installed: TerminalFakes = {
     open: vi.fn(() => () => {}),
     resize: vi.fn(() => Promise.resolve()),
@@ -145,13 +156,24 @@ export function stubTerminalBridge(): TerminalFakes {
     }),
     emitExit: (info) => {
       for (const cb of [...exitCbs]) cb(info)
-    }
+    },
+    onSizeOwner: vi.fn((cb: (event: TerminalSizeOwnerEvent) => void) => {
+      sizeOwnerCbs.add(cb)
+      return () => {
+        sizeOwnerCbs.delete(cb)
+      }
+    }),
+    emitSizeOwner: (event) => {
+      for (const cb of [...sizeOwnerCbs]) cb(event)
+    },
+    sizeOwnerListeners: () => sizeOwnerCbs.size
   }
   ;(window as unknown as { terminal: unknown }).terminal = {
     open: installed.open,
     resize: installed.resize,
     stop: installed.stop,
-    onExit: installed.onExit
+    onExit: installed.onExit,
+    onSizeOwner: installed.onSizeOwner
   }
   fakes = installed
   return installed

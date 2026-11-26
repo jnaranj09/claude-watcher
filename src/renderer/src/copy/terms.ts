@@ -156,3 +156,6 @@ export const HISTORY_TERMS = {
   confirmRestore: 'Confirm restore',
   versionGone: 'That version is no longer in the history.'
 } as const
+
+// The phone remote's words live in `src/shared/copy/remoteTerms.ts`, so the phone app shares them.
+export { REMOTE_TERMS } from '../../../shared/copy/remoteTerms'

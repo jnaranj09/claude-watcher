@@ -67,6 +67,21 @@ export interface PortLike {
  *  It labels the metric line `code=permission_answered_key`, nothing else. */
 export type InputSource = 'desktop' | 'phone'
 
+/** Who owns a pty's size (spec 2026-11-25 §4): the phone while the remote viewer views this
+ *  terminal, the desktop otherwise. */
+export type SizeOwner = 'desktop' | 'phone'
+
+/** An owner change (or the phone's size changing under it), with the size the pty now has. */
+export interface SizeOwnerEvent {
+  terminalId: string
+  owner: SizeOwner
+  cols: number
+  rows: number
+}
+
+/** What the remote viewer looks at, and the size of that view. Null: no phone connected. */
+export type RemoteView = { terminalId: string | null; cols: number; rows: number } | null
+
 /** What a spawn overrides of `spawnDefaults` (file / args / cwd / env), never the size. */
 export type SpawnSpec = Partial<Omit<CreatePtyOptions, 'cols' | 'rows'>>
 
@@ -100,6 +115,11 @@ export interface TerminalManagerOptions {
    * `desktop`); it only labels the metric line `code=permission_answered_key`.
    */
   onInput?: (terminalId: string, data: string, source: InputSource) => void
+  /** The phone's current view (the hub's remote viewer), read at call time. The size owner is
+   *  derived from it (spec §4). Absent: the desktop always owns. */
+  remoteView?: () => RemoteView
+  /** An owner change was applied to the pty: push it to the window (validated at the caller). */
+  onSizeOwner?: (event: SizeOwnerEvent) => void
   /** Log sink — a `code=` ONLY, NEVER a pty/session value (Guardrail #6). Defaults to
    *  console.warn. */
   log?: (message: string) => void
@@ -110,6 +130,12 @@ interface LiveTerminal {
   pty: IPtyLike
   /** The screen of the pty (spec §3): every chunk is written here before any sink sees it. */
   mirror: TerminalMirror
+  /** The size the desktop last reported (`resize`), or the spawn size: the pty returns to it when
+   *  the phone lets go. */
+  desktopSize: { cols: number; rows: number }
+  /** Who owns the pty's size now, and the size the pty (and the mirror) has. */
+  owner: SizeOwner
+  ptySize: { cols: number; rows: number }
   /** Whether the pty has printed anything. A terminal that has not has no screen to snapshot. */
   printed: boolean
   /** Every reader of the pty, by sink id. Empty is fine: the pty lives on with nobody looking. */
@@ -164,9 +190,16 @@ export interface TerminalManager {
     spawnOverride?: SpawnSpec,
     openToken?: string
   ): void
-  /** Resize the terminal's pty (main resizes FIRST — terminal.md). No-op for an unknown
-   *  or destroyed terminal. */
+  /** The DESKTOP's size for the terminal (`CH.terminalResize`): always remembered, and the pty and
+   *  mirror are resized (main resizes FIRST — terminal.md) only while the desktop owns the size.
+   *  No-op for an unknown or destroyed terminal. */
   resize(terminalId: string, cols: number, rows: number): void
+  /** Re-derive every terminal's size owner from `remoteView` (call it when the phone's view
+   *  changes). An owner change, or the phone's size changing, resizes the pty and the mirror and
+   *  fires `onSizeOwner`; nothing changed fires nothing. */
+  refreshSizeOwners(): void
+  /** The terminal's current owner and pty size, or null for an unknown terminal. */
+  sizeOwnerOf(terminalId: string): SizeOwnerEvent | null
   /** Destroy the terminal: every sink's port.close() THEN pty.kill() (architecture.md:554).
    *  Idempotent; never throws.
    *
@@ -335,6 +368,9 @@ export function createTerminalManager(options: TerminalManagerOptions): Terminal
     terminals.set(terminalId, {
       pty: term,
       mirror,
+      desktopSize: { cols, rows },
+      owner: 'desktop',
+      ptySize: { cols, rows },
       printed: false,
       sinks: new Map(),
       pending: new Map(),
@@ -344,6 +380,9 @@ export function createTerminalManager(options: TerminalManagerOptions): Terminal
       openToken: undefined,
       destroyed: false
     })
+    // The phone may already view this terminal (spec §4): it owns the size from the first byte.
+    const born = terminals.get(terminalId)
+    if (born !== undefined && settleSizeOwner(terminalId, born)) pushSizeOwner(terminalId, born)
     return true
   }
 
@@ -525,19 +564,68 @@ export function createTerminalManager(options: TerminalManagerOptions): Terminal
     attach(terminalId, { id: openToken ?? `sink-${++sinkSeq}`, port })
   }
 
+  /** Resize the pty and the mirror to the same size, so a snapshot after it is the screen the pty
+   *  draws. Never throws out. */
+  function applySize(live: LiveTerminal, cols: number, rows: number): void {
+    try {
+      live.pty.resize(cols, rows)
+    } catch {
+      log('[c9watch][term] code=pty_resize_failed')
+    }
+    live.mirror.resize(cols, rows)
+    live.ptySize = { cols, rows }
+  }
+
   function resize(terminalId: string, cols: number, rows: number): void {
     const live = terminals.get(terminalId)
     if (!live || live.destroyed) return
-    // Main resizes the pty FIRST (the renderer already computed cols/rows via fit() and the
-    // terminal reflows after — terminal.md resize-ordering). Guard already enforced by the
-    // Zod boundary; belt-and-suspenders here too. Never throws out.
-    if (cols > 0 && rows > 0) {
-      try {
-        live.pty.resize(cols, rows)
-      } catch {
-        log('[c9watch][term] code=pty_resize_failed')
-      }
-      live.mirror.resize(cols, rows) // the same size, so a snapshot after it is the screen the pty draws
+    // Guard already enforced by the Zod boundary; belt-and-suspenders here too.
+    if (!(cols > 0 && rows > 0)) return
+    live.desktopSize = { cols, rows }
+    // The phone holds the size: the desktop's is only remembered, for when it comes back (spec §4).
+    // Main resizes the pty FIRST (terminal.md resize-ordering).
+    if (live.owner === 'desktop') applySize(live, cols, rows)
+  }
+
+  function sizeOwnerOf(terminalId: string): SizeOwnerEvent | null {
+    const live = terminals.get(terminalId)
+    if (!live || live.destroyed) return null
+    return { terminalId, owner: live.owner, ...live.ptySize }
+  }
+
+  /** The phone's view size when it views `terminalId`, else null. */
+  function phoneSize(terminalId: string): { cols: number; rows: number } | null {
+    const view = options.remoteView?.() ?? null
+    return view !== null && view.terminalId === terminalId && view.cols > 0 && view.rows > 0
+      ? { cols: view.cols, rows: view.rows }
+      : null
+  }
+
+  /** Move one terminal to the owner and size the phone's view calls for. False when nothing
+   *  changed. */
+  function settleSizeOwner(terminalId: string, live: LiveTerminal): boolean {
+    const phone = phoneSize(terminalId)
+    const owner: SizeOwner = phone === null ? 'desktop' : 'phone'
+    const size = phone ?? live.desktopSize
+    const same = live.ptySize.cols === size.cols && live.ptySize.rows === size.rows
+    if (live.owner === owner && same) return false
+    live.owner = owner
+    applySize(live, size.cols, size.rows)
+    return true
+  }
+
+  /** Tell the window the terminal's owner and size; a throwing sink never breaks the caller. */
+  function pushSizeOwner(terminalId: string, live: LiveTerminal): void {
+    try {
+      options.onSizeOwner?.({ terminalId, owner: live.owner, ...live.ptySize })
+    } catch {
+      log('[claude-watcher][term] code=size_owner_push_failed')
+    }
+  }
+
+  function refreshSizeOwners(): void {
+    for (const [terminalId, live] of [...terminals.entries()]) {
+      if (!live.destroyed && settleSizeOwner(terminalId, live)) pushSizeOwner(terminalId, live)
     }
   }
 
@@ -592,6 +680,8 @@ export function createTerminalManager(options: TerminalManagerOptions): Terminal
     detach,
     open,
     resize,
+    refreshSizeOwners,
+    sizeOwnerOf,
     stop,
     has,
     sinkCount,

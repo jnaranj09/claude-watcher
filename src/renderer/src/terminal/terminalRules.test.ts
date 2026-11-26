@@ -10,12 +10,15 @@
 //   - the component consumes the Story-1.3 `xtermTheme` token object — NOT a hand-authored
 //     ANSI palette and NOT SmokeCockpit's hardcoded `{background,foreground}` (UX-DR2 / F3);
 //   - the resize path sends dims to MAIN (window.terminal.resize) and never calls a local
-//     term.resize() ahead of main (terminal.md resize-ordering).
+//     term.resize() ahead of main (terminal.md resize-ordering). The ONE exception is the phone's
+//     size (spec 2026-11-25 §4): a single `term.resize(` inside the phone branch of the
+//     `onSizeOwner(` callback, which runs after main resized the pty.
 // [Source: story 3.1 Task 4; .claude/rules/terminal.md; F2/F3; styles/emphasis.test.tsx pattern]
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
+import ts from 'typescript'
 
 const here = dirname(fileURLToPath(import.meta.url))
 // Strip comments so the source-invariant assertions test the actual RULES/CODE, not prose in
@@ -29,6 +32,25 @@ const tsxRaw = readFileSync(resolve(here, 'EmbeddedTerminal.tsx'), 'utf8')
 const tsx = tsxRaw
   .replace(/\/\*[\s\S]*?\*\//g, '') // block comments
   .replace(/^\s*\/\/.*$/gm, '') // line comments
+
+const sf = ts.createSourceFile(
+  'EmbeddedTerminal.tsx',
+  tsxRaw,
+  ts.ScriptTarget.Latest,
+  true,
+  ts.ScriptKind.TSX
+)
+
+/** Every `term.resize(...)` call in the component, by its syntax (a comment never counts). */
+function termResizeCalls(): ts.CallExpression[] {
+  const out: ts.CallExpression[] = []
+  const visit = (n: ts.Node): void => {
+    if (ts.isCallExpression(n) && n.expression.getText(sf) === 'term.resize') out.push(n)
+    ts.forEachChild(n, visit)
+  }
+  visit(sf)
+  return out
+}
 
 describe('terminal.md source invariants — kept-alive hidden (AC-3)', () => {
   it('the .hidden class uses visibility:hidden', () => {
@@ -120,9 +142,35 @@ describe('terminal.md source invariants — component (AC-1/2/5; F3)', () => {
   it('resize sends dims to MAIN and never calls a local term.resize() ahead of main', () => {
     // The call is chained across lines (`window.terminal\n  .resize(...)`) — tolerate whitespace.
     expect(tsx).toMatch(/window\.terminal\s*\.\s*resize\(/)
-    // No local term.resize( anywhere — main resizes the PTY first, the terminal reflows. Use a
-    // boundary so `window.terminal.resize` / `fitRef` etc. don't false-positive.
-    expect(tsx).not.toMatch(/\bterm\s*\.\s*resize\(/)
+    // No local term.resize( except the phone-size one below — main resizes the PTY first, the
+    // terminal reflows. Use a boundary so `window.terminal.resize` / `fitRef` etc. don't
+    // false-positive.
+    const calls = termResizeCalls()
+    expect(calls).toHaveLength(1)
+  })
+
+  it('the one local term.resize( sits in the phone branch of the onSizeOwner( callback', () => {
+    const call = termResizeCalls()[0]
+    let phoneBranch = false
+    let inCallback = false
+    for (let n: ts.Node | undefined = call; n?.parent !== undefined; n = n.parent) {
+      const parent = n.parent
+      if (
+        ts.isIfStatement(parent) &&
+        parent.thenStatement === n &&
+        parent.expression.getText(sf) === "event.owner === 'phone'"
+      ) {
+        phoneBranch = true
+      }
+      if (
+        ts.isCallExpression(parent) &&
+        parent.expression.getText(sf) === 'window.terminal.onSizeOwner' &&
+        parent.arguments.includes(n as ts.Expression)
+      ) {
+        inCallback = true
+      }
+    }
+    expect({ phoneBranch, inCallback }).toEqual({ phoneBranch: true, inCallback: true })
   })
 
   // Custom themes (spec 2026-09-20) added a SECOND store subscription (`useTheme`) to this

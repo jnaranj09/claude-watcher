@@ -38,6 +38,7 @@ beforeEach(() => {
     open: vi.fn(() => () => {}),
     resize: vi.fn(() => Promise.resolve()),
     stop: vi.fn(() => Promise.resolve()),
+    onSizeOwner: vi.fn(() => () => {}),
     onExit: vi.fn(() => () => {})
   }
   ;(window as unknown as { settings: unknown }).settings = {
@@ -167,6 +168,7 @@ describe('FocusedSession — Story 3.4 rail + kept-alive terminals (AC-1, AC-3, 
       open: vi.fn(() => () => {}),
       resize: vi.fn(() => Promise.resolve()),
       stop: vi.fn(() => Promise.resolve()),
+      onSizeOwner: vi.fn(() => () => {}),
       onExit: vi.fn((cb: (info: { terminalId: string; exitCode: number }) => void) => {
         exitCbs.push(cb)
         return () => {}
@@ -202,6 +204,7 @@ describe('FocusedSession — Story 3.4 rail + kept-alive terminals (AC-1, AC-3, 
       open: vi.fn(() => () => {}),
       resize: vi.fn(() => Promise.resolve()),
       stop: vi.fn(() => Promise.resolve()),
+      onSizeOwner: vi.fn(() => () => {}),
       onExit: vi.fn((cb: (info: { terminalId: string; exitCode: number }) => void) => {
         exitCbs.push(cb)
         return () => {}

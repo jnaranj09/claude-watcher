@@ -318,3 +318,32 @@ describe('SessionHub', () => {
     expect(warn.mock.calls.flat()).toContain('[claude-watcher][hub] code=attach_after_dispose')
   })
 })
+
+describe('SessionHub — the remote viewer (spec §4)', () => {
+  const phone = { kind: 'remote', deviceId: 'd1', terminalId: 't1', cols: 40, rows: 20 } as const
+
+  it('lists the phone as a viewer, re-derives every size owner on each change, and clears it', async () => {
+    const refreshSizeOwners = vi.fn()
+    const { hub } = await start({ getTerminalManager: () => ({ refreshSizeOwners }) })
+    hub.setRemoteViewer(phone)
+    expect(hub.viewers()).toEqual([phone])
+    expect(refreshSizeOwners).toHaveBeenCalledTimes(1)
+    const win = fakeWindow()
+    hub.attachWindow(win.port)
+    expect(hub.viewers()).toEqual([{ kind: 'window', focused: false, terminalId: null }, phone])
+    hub.setRemoteViewer(null)
+    expect(hub.viewers()).toEqual([{ kind: 'window', focused: false, terminalId: null }])
+    expect(refreshSizeOwners).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the phone when the window goes, and drops it on dispose', async () => {
+    const { hub } = await start()
+    hub.attachWindow(fakeWindow().port)
+    hub.setRemoteViewer(phone)
+    hub.detachWindow()
+    expect(hub.viewers()).toEqual([phone])
+    hub.dispose()
+    live = null
+    expect(hub.viewers()).toEqual([])
+  })
+})

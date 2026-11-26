@@ -72,7 +72,8 @@ function coreBridges(): Record<CoreBridgeName, Bridge> {
       open: vi.fn(() => () => {}),
       resize: vi.fn(() => Promise.resolve()),
       stop: vi.fn(() => Promise.resolve()),
-      onExit: vi.fn(() => () => {})
+      onExit: vi.fn(() => () => {}),
+      onSizeOwner: vi.fn(() => () => {})
     },
     launch: {
       pickDirectory: vi.fn(() => Promise.resolve(null)),
