@@ -89,6 +89,7 @@ export const size = {
   indicator: 3,
   idleBar: 8,
   statusIcon: 40,
+  emptyIcon: 48,
   hero: 80,
   dot: 8,
   cardAccent: 4,

@@ -110,7 +110,7 @@ export function LaunchSheet({ visible, onClose, onLaunched }: LaunchSheetProps):
       {loadFailed ? <Banner tone="error" lines={[WORDS.loadFailed]} /> : null}
       {launch.failed ? <Banner tone="error" lines={[WORDS.launchFailed]} /> : null}
       {noTemplates ? (
-        <EmptyState glyph="+" text={WORDS.noTemplates} />
+        <EmptyState icon="idle" text={WORDS.noTemplates} />
       ) : (
         <>
           <Text variant="titleSmall" tone="onVar">

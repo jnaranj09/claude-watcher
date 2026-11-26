@@ -19,6 +19,8 @@ export default defineConfig({
       { find: /^react-native-webview$/, replacement: here('./src/ui/testing/webViewStub.tsx') },
       { find: /^expo-asset$/, replacement: here('./src/ui/testing/expoAssetStub.ts') },
       // The generated page is a Metro asset: its module id is all the code imports.
+      // PNG art is a Metro asset too: its module id is all the code needs.
+      { find: /^.*\.png$/, replacement: here('./src/ui/testing/htmlAssetStub.ts') },
       { find: /^.*\.html$/, replacement: here('./src/ui/testing/htmlAssetStub.ts') },
       {
         find: /^react-native-safe-area-context$/,

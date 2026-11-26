@@ -16,6 +16,7 @@ export const ScrollView = host('ScrollView')
 export const TextInput = host('TextInput')
 export const KeyboardAvoidingView = host('KeyboardAvoidingView')
 export const ActivityIndicator = host('ActivityIndicator')
+export const Image = host('Image')
 
 /** A `Pressable` resolves its function `style` and `children` as if not pressed. */
 export function Pressable(props: Props): ReactElement {

@@ -9,7 +9,12 @@
     "android": {
       "package": "com.claudewatcher.remote",
       "versionCode": 1,
-      "predictiveBackGestureEnabled": true
+      "predictiveBackGestureEnabled": true,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icons/launcher-foreground.png",
+        "backgroundImage": "./assets/icons/launcher-background.png",
+        "monochromeImage": "./assets/icons/launcher-monochrome.png"
+      }
     },
     "plugins": [
       "expo-secure-store",
@@ -30,6 +35,7 @@
         }
       ],
       "expo-asset"
-    ]
+    ],
+    "icon": "./assets/icons/icon.png"
   }
 }

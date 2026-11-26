@@ -134,10 +134,10 @@ export function SessionListScreen(): React.JSX.Element {
       />
       <ConnectionBanner />
       {!connected ? (
-        <EmptyState glyph="…" text={WORDS.sessionsShowHere} />
+        <EmptyState icon="noAnswer" text={WORDS.sessionsShowHere} />
       ) : (
         <ScrollView contentContainerStyle={{ paddingBottom: space.xxl, gap: space.sm }}>
-          {empty ? <EmptyState glyph="○" text={WORDS.emptyColumn} /> : null}
+          {empty ? <EmptyState icon="idle" text={WORDS.emptyColumn} /> : null}
           {COLUMN_ORDER.filter((key) => columns[key].length > 0).map((key) => (
             <View key={key} style={{ gap: space.sm }}>
               <SectionHeader
