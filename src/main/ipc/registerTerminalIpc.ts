@@ -1,6 +1,7 @@
 import { MessageChannelMain } from 'electron'
 import type { MessagePortMain } from 'electron'
 import * as os from 'os'
+import type { ZodError } from 'zod'
 import { CH } from '../../shared/ipc/contract'
 import type {
   TerminalPortMainMessage,
@@ -19,45 +20,35 @@ import {
 // Story 1.4 fix — validate-at-source for the watch:status connection-state push.
 // Story 2.2 — validate-at-source for the FR-9 attention:activate push.
 import { ViewFocusedTerminalSchema } from '../../shared/schemas/watchDelta'
-import type { WorkspacesStore } from '../persistence/workspaces'
-import { launchTags } from '../rules/launchTags'
-import type { RulesSnapshot } from '../rules/evaluateRules'
 import type { LaunchService } from '../pty/launchSession'
-import { removeBoundSession, stopTerminalAndRemoveBound } from '../pty/launchRemoval'
-// Story 6.2 — the extracted "should this open MINT?" decision (unit-tested in
-// launchMint.test.ts, mirroring the launchRemoval extraction): mint ONLY when an ACTUAL
-// pty spawn is about to happen — a re-attach to a LIVE terminal must never mint a second
-// uuid / ghost card / binding overwrite.
-import {
-  spawnForOpen,
-  isOrphanCompanionId,
-  stopCompanionAfterParentStop,
-  type ShellCompanionRegistry
-} from '../pty/shellCompanion'
-// Session-naming — the extracted, unit-tested launch-card synthesis (see launchSynthesis.ts).
-import { buildLaunchedSession } from '../pty/launchSynthesis'
+import { removeBoundSession } from '../pty/launchRemoval'
+// The orphan-companion refusal, and the companion stop after a parent's exit (unit-tested in
+// shellCompanion.test.ts). The four-case open decision is terminalOpenCases.ts.
+import { isOrphanCompanionId, type ShellCompanionRegistry } from '../pty/shellCompanion'
 import { buildPtyEnv } from '../pty/ptyEnv'
 import { interruptKeyName, isInterruptKey } from '../pty/interruptKey'
 import type { OrphanRegistry } from '../hooks/sessionRebind'
 import type { SessionHub } from '../hub/sessionHub'
 import type { TrustedIpc } from './trustedIpc'
-import { sendLaunchCorrelated } from './sendLaunchCorrelated'
+import {
+  openTerminalCase,
+  type TerminalOpenDeps,
+  stopCompanionOfEndedParent,
+  stopTerminalCase
+} from './terminalOpenCases'
 
-/** What the terminal-lifecycle IPC reads from the app. The owner map is owned by index.ts; values
- *  it assigns after app-ready (the hub among them) are GETTERS, read at call time. */
+/** What the terminal-lifecycle IPC reads from the app. Values index.ts assigns after app-ready
+ *  (the hub among them) are GETTERS, read at call time. */
 export interface TerminalIpcDeps {
   ipc: TrustedIpc
   /** The default spawn shell (`$SHELL`). */
   shell: string
-  terminalOwners: Map<string, Electron.WebContents>
   /** The session hub; null in smoke mode (no session engine there). */
   getHub: () => SessionHub | null
   orphanRegistry: OrphanRegistry
   getTerminalManager: () => TerminalManager | null
   getLaunchService: () => LaunchService | null
   getShellCompanions: () => ShellCompanionRegistry | null
-  requireWorkspacesStore: () => WorkspacesStore
-  rulesSnapshot: () => RulesSnapshot
 }
 
 // Story 3.1 (FR-10) — adapt an Electron `MessagePortMain` (the MAIN end, port1) to the
@@ -75,8 +66,27 @@ function adaptMessagePort(port: MessagePortMain): PortLike {
       port.on('message', (event) => cb(event.data as TerminalPortRendererMessage))
     },
     start: (): void => port.start(),
-    close: (): void => port.close()
+    close: (): void => port.close(),
+    // The renderer end went away (its page reloaded or unmounted without a stop): the manager drops
+    // the sink. Electron emits 'close' when the remote end disconnects.
+    onClose: (cb: () => void): void => {
+      port.on('close', cb)
+    }
   }
+}
+
+/** The hub's two seams `openTerminalCase` reads; both null without a hub (SMOKE). */
+function hubOpenSeams(hub: SessionHub | null): Pick<TerminalOpenDeps, 'spawnMinted' | 'firstOpen'> {
+  return {
+    spawnMinted: hub === null ? null : (id, minted) => hub.spawnMinted(id, minted),
+    firstOpen: hub === null ? null : (id) => hub.consumeFirstOpen(id)
+  }
+}
+
+/** `path=… code=…` of a ZodError's first issue — what a dropped message logs, never the value. */
+function issueTag(error: ZodError): string {
+  const issue = error.issues[0]
+  return `path=${issue?.path.join('.') ?? ''} code=${issue?.code ?? ''}`
 }
 
 // Story 3.1 (FR-10) — register the terminal-lifecycle IPC ONCE (mirrors registerPtyIpc /
@@ -89,18 +99,50 @@ export function registerTerminalIpc(deps: TerminalIpcDeps): TerminalManager {
   const {
     ipc,
     shell: SHELL,
-    terminalOwners,
     getHub,
     orphanRegistry,
     getTerminalManager,
     getLaunchService,
-    getShellCompanions,
-    requireWorkspacesStore,
-    rulesSnapshot
+    getShellCompanions
   } = deps
+  // Dead-pane push (validate at source): a malformed exit never crosses the seam. `send` is the
+  // target: the attached window, or the opening webContents. UX-10 — the signal (when one ended it)
+  // so the dead pane can name it. State only.
+  function pushDeadPane(
+    send: ((channel: typeof CH.terminalExit, payload: unknown) => void) | undefined,
+    terminalId: string,
+    exitCode: number,
+    signal?: number
+  ): void {
+    const r = TerminalExitSchema.safeParse(
+      signal === undefined ? { terminalId, exitCode } : { terminalId, exitCode, signal }
+    )
+    if (!r.success) {
+      console.error(`[c9watch][term] dropped terminal:exit ${issueTag(r.error)}`)
+      return
+    }
+    send?.(CH.terminalExit, r.data)
+  }
+
+  // Story 6.3 — FAST REMOVAL (the double-ctrl+c case): a launched claude that exits for real
+  // removes its board card IMMEDIATELY — no SessionEnd hook / feed event needed. Resolve the exact
+  // spawn-time binding, clear it (a later Reopen mints a fresh id + binding anyway), and route the
+  // removal through the hub's board → reducer.applyHookStatus(removed) → the SAME handleDelta
+  // chokepoint. Runs whether or not a window is attached: the hub owns the board. Idempotent: no
+  // binding (plain shell / spawn-fail dust / already removed) → no-op; a late SessionEnd for the
+  // removed id emits []. Ctrl+C twice / `/exit` / a crash — all ARCHIVE (D-3): the pty is really
+  // gone, and the card's history is worth keeping unless the operator explicitly deletes it.
+  function removeBoundCard(terminalId: string): void {
+    const launchService = getLaunchService()
+    if (launchService === null) return
+    removeBoundSession(terminalId, launchService, (sessionId) => {
+      getHub()?.removeLaunched(sessionId, 'archive')
+    })
+  }
+
   // Build the ONE app-global terminal manager. The pty factory + log are the DI seams (the
   // real node-pty-backed createPty is the default). onExit is the dead-terminal push: validate
-  // AT SOURCE (main→renderer delta; zod-boundaries.md) then send CH.terminalExit to the OWNING
+  // AT SOURCE (main→renderer delta; zod-boundaries.md) then send CH.terminalExit to the attached
   // window. A failure here never throws out (never-crash). The spawned shell + sanitized env
   // mirror the Story-0.1 spike (buildPtyEnv strips the smoke vars).
   const manager = createTerminalManager({
@@ -120,14 +162,13 @@ export function registerTerminalIpc(deps: TerminalIpcDeps): TerminalManager {
       // Only single-key chunks matter (Escape, Ctrl+C, or an answer to a permission prompt); a paste
       // or typed text is never looked up.
       if (data.length !== 1) return
-      // Only an app-LAUNCHED terminal has a bound session; a plain shell has none, and an
-      // Escape there is just an Escape.
-      const sessionId = getLaunchService()?.sessionIdFor(terminalId) ?? null
-      if (sessionId === null) return
-      const wc = terminalOwners.get(terminalId)
-      if (wc === undefined) return
+      // The hub knows the session: only an app-LAUNCHED terminal has one; a plain shell has none,
+      // and an Escape there is just an Escape.
+      const hub = getHub()
+      const sessionId = hub?.sessionIdForTerminal(terminalId) ?? null
+      if (hub === null || sessionId === null) return
       if (!isInterruptKey(data)) {
-        getHub()?.keyLaunched(sessionId, data, source)
+        hub.keyLaunched(sessionId, data, source)
         return
       }
       // The key was SEEN on the pty. What the board then does about it is logged by
@@ -135,47 +176,23 @@ export function registerTerminalIpc(deps: TerminalIpcDeps): TerminalManager {
       console.log(
         `[c9watch][pty] code=interrupt_key_seen session=${sessionId} key=${interruptKeyName(data)}`
       )
-      getHub()?.interruptLaunched(sessionId, data)
+      hub.interruptLaunched(sessionId, data)
     },
     onExit: (terminalId, exitCode, signal) => {
-      const launchService = getLaunchService()
-      const wc = terminalOwners.get(terminalId)
-      terminalOwners.delete(terminalId)
       // Session-rebind — a dead pty can never be adopted, so drop any orphan record for it.
       // `claim` already gates on liveness, so this is hygiene (bounded memory), not correctness.
       orphanRegistry.clear(terminalId)
-      // Dead-pane push FIRST (validate at source), THEN the Story-6.3 card removal below —
-      // the renderer receives CH.terminalExit (the pane flips dead) before `session.removed`
-      // (the card vanishes). A malformed exit never crosses the seam.
-      if (wc && !wc.isDestroyed()) {
-        // UX-10 — the signal (when one ended it) so the dead pane can name it. State only.
-        const r = TerminalExitSchema.safeParse(
-          signal === undefined ? { terminalId, exitCode } : { terminalId, exitCode, signal }
-        )
-        if (!r.success) {
-          const issue = r.error.issues[0]
-          console.error(
-            `[c9watch][term] dropped terminal:exit path=${issue?.path.join('.') ?? ''} code=${issue?.code ?? ''}`
-          )
-        } else {
-          wc.send(CH.terminalExit, r.data)
-        }
-      }
-      // Story 6.3 — FAST REMOVAL (the double-ctrl+c case): a launched claude that exits for
-      // real removes its board card IMMEDIATELY — no SessionEnd hook / feed event needed.
-      // Resolve the exact spawn-time binding, clear it (a later Reopen mints a fresh id +
-      // binding anyway), and route the removal through the hub's board →
-      // reducer.applyHookStatus(removed) → the SAME handleDelta chokepoint. Runs even when
-      // the owning window is gone (the unbind keeps the binding lifecycle coherent; the board
-      // removal is then skipped). Idempotent: no binding (plain shell / spawn-fail
-      // dust / already removed) → no-op; a late SessionEnd for the removed id emits [].
-      if (launchService !== null) {
-        // Ctrl+C twice / `/exit` / a crash — all ARCHIVE (D-3): the pty is really gone, and the
-        // card's history is worth keeping unless the operator explicitly deletes it.
-        removeBoundSession(terminalId, launchService, (sessionId) => {
-          if (wc !== undefined) getHub()?.removeLaunched(sessionId, 'archive')
-        })
-      }
+      // Dead-pane push FIRST, THEN the Story-6.3 card removal — the renderer receives
+      // CH.terminalExit (the pane flips dead) before `session.removed` (the card vanishes).
+      // With no window attached there is no pane to flip.
+      const win = getHub()?.window() ?? undefined
+      pushDeadPane(win && ((ch, p) => win.send(ch, p)), terminalId, exitCode, signal)
+      removeBoundCard(terminalId)
+      // Card shell pane — the shell dies with its parent. A session pty no longer ends on a
+      // `terminal:stop` (its pane unmounting only detaches a reader), so the parent's own exit is
+      // where its companion stops.
+      const manager = getTerminalManager()
+      if (manager !== null) stopCompanionOfEndedParent(terminalId, manager, getShellCompanions())
     },
     // never-log-the-value: a code= ONLY, never a pty/session value (Guardrail #6).
     log: (message) => console.warn(message)
@@ -197,12 +214,13 @@ export function registerTerminalIpc(deps: TerminalIpcDeps): TerminalManager {
     getHub()?.setFocusedTerminal(parsed.data.terminalId)
   })
 
-  // terminal:open — create a MessageChannel, wire its MAIN end (port1) to a fresh pty via the
-  // manager, and TRANSFER the renderer end (port2) back on this invoke's reply. The renderer
-  // receives the port and rides bytes over it. The arg is parse-and-throw-typed (a malformed
-  // open rejects). Returns nothing structural — the port IS the return, transferred via
-  // `event.ports` on the reply. We use `ipcMain.on` + `event.senderFrame`/`port` transfer
-  // semantics: Electron transfers ports posted back to the sender via webContents.postMessage.
+  // terminal:open — a window mount wants to READ a terminal. Main spawns nothing for a live one: the
+  // four cases (a)-(d) are `openTerminalCase` (terminalOpenCases.ts, spec 2026-11-25 §2). For a
+  // terminal that is live afterwards, create a MessageChannel, wire its MAIN end (port1) to the pty
+  // as a window sink via the manager, and TRANSFER the renderer end (port2) back. The renderer
+  // receives the port and rides bytes over it. The arg is parse-and-throw-typed (a malformed open
+  // rejects). We use `ipcMain.on` + `event.senderFrame`/`port` transfer semantics: Electron
+  // transfers ports posted back to the sender via webContents.postMessage.
   ipc.on(CH.terminalOpen, (event, raw: unknown) => {
     // We use `ipcMain.on` (not `handle`) because the open must TRANSFER a MessagePort back, which
     // rides `wc.postMessage(channel, msg, [port])` — an `invoke` handler cannot RETURN a port.
@@ -211,119 +229,59 @@ export function registerTerminalIpc(deps: TerminalIpcDeps): TerminalManager {
     // HANGING on a port that never arrives (code-review M-2). Parse FIRST so we hold the id even
     // when the manager isn't ready yet.
     const terminalManager = getTerminalManager()
-    const launchService = getLaunchService()
-    const shellCompanions = getShellCompanions()
     const wc = event.sender
     const parsed = TerminalOpenSchema.safeParse(raw)
     if (!parsed.success) {
-      const issue = parsed.error.issues[0]
       // never-log-the-value: PATH + CODE only. A malformed open carries no usable id, so we can
       // only drop+log it (this is a programmer error — the renderer always sends `{terminalId}`).
-      console.error(
-        `[c9watch][term] dropped terminal:open path=${issue?.path.join('.') ?? ''} code=${issue?.code ?? ''}`
-      )
+      console.error(`[c9watch][term] dropped terminal:open ${issueTag(parsed.error)}`)
       return
     }
     const { terminalId, openToken } = parsed.data
+    const pushDead = (): void =>
+      pushDeadPane((ch, p) => !wc.isDestroyed() && wc.send(ch, p), terminalId, 1)
     if (terminalManager === null) {
       // The manager isn't ready (a race against app-ready construction). Surface it as a dead
       // terminal so the renderer's open() callback path resolves to the dead pane, not a hang.
-      const r = TerminalExitSchema.safeParse({ terminalId, exitCode: 1 })
-      if (r.success && !wc.isDestroyed()) wc.send(CH.terminalExit, r.data)
+      pushDead()
       return
     }
     // Card shell pane — a shell whose parent was archived / deleted while shell:open was in flight
     // has no registry entry: spawn NOTHING (never a stray `$SHELL` in the home folder); the pane
     // goes dead, hidden with its archived frame. Decision + tests: shellCompanion.ts.
-    if (isOrphanCompanionId(terminalId, shellCompanions)) {
+    if (isOrphanCompanionId(terminalId, getShellCompanions())) {
       console.warn('[claude-watcher][shell] code=companion_not_registered')
-      const r = TerminalExitSchema.safeParse({ terminalId, exitCode: 1 })
-      if (r.success && !wc.isDestroyed()) wc.send(CH.terminalExit, r.data)
+      pushDead()
       return
     }
+    // Story 6.2 — a re-open of a LIVE terminal attaches and must NOT mint/rebind; a dead session
+    // terminal is a real spawn and gets a FRESH id (a consumed --session-id is never re-used),
+    // minted and carded by the hub (`spawnMinted`). Nothing here spawns a first session pty: that is
+    // `hub.launchAndSpawn`, at launch.
+    const hub = getHub()
+    const outcome = openTerminalCase(terminalId, {
+      manager: terminalManager,
+      launch: getLaunchService(),
+      companions: getShellCompanions(),
+      ...hubOpenSeams(hub)
+    })
+    if (outcome === 'refused') {
+      pushDead()
+      return
+    }
+    // A failed spawn already pushed its dead-terminal signal through the manager's onExit.
+    if (outcome === 'spawn_failed') return
     const { port1, port2 } = new MessageChannelMain()
-    // Record the owning window so a dead-terminal push (onExit) routes back here.
-    terminalOwners.set(terminalId, wc)
-    // Story 3.2 (FR-11) / Story 6.2 — if this terminalId is an app LAUNCH (the renderer opened
-    // the EmbeddedTerminal against a launch-minted id) AND an ACTUAL pty spawn is about to
-    // happen, MINT the session identity at consume time via the extracted `mintForOpen`
-    // decision (launchMint.ts — unit-tested; fault-injection-proof): `mintSpawn` mints a
-    // fresh `--session-id` uuid, composes the claude spawn for the picked cwd, records the
-    // exact terminalId → sessionId binding, and adds the id to the launched-set. A re-open
-    // of a LIVE terminal re-attaches (Story 5.6 — no spawn) and must NOT mint/rebind; a
-    // Reopen of a DEAD terminal is a real spawn and gets a FRESH id (a consumed --session-id
-    // is never re-used). A non-launch terminalId (the Story-3.1 host path) mints null → the
-    // unchanged shell spawn.
-    //
-    // Card shell pane — a COMPANION id spawns `$SHELL` (spawnDefaults) in the parent's folder and
-    // mints NOTHING (no session id, no card, no --settings); every other id is the unchanged
-    // Story-6.2 decision (mintForOpen inside spawnForOpen). Unit-tested in shellCompanion.test.ts.
-    const { minted, spawnOverride } = spawnForOpen(
-      terminalId,
-      terminalManager,
-      launchService,
-      shellCompanions
-    )
-    // Open the terminal (manager wires port1 ↔ pty + flow control). Initial dims are the
-    // renderer's first fit() over CH.terminalResize; spawn at a sane default until then. A spawn
-    // failure degrades to the manager's onExit → CH.terminalExit (dead pane), never a hang.
-    // Story 5.6 — pass openToken so the manager can (a) update the stored token on re-attach, and
-    // (b) let a stale cleanup-stop (carrying the old token) self-identify as a no-op.
-    terminalManager.open(terminalId, adaptMessagePort(port1), 80, 24, spawnOverride, openToken)
+    // Story 5.6 — the sink is named by the openToken, so a mount's own cleanup-stop finds its sink,
+    // and a stale cleanup-stop (carrying an older token) self-identifies as a no-op.
+    terminalManager.attach(terminalId, { id: openToken, port: adaptMessagePort(port1) })
     // Transfer port2 to the renderer, ECHOING the renderer's per-open `openToken` (Story 5.4)
     // alongside the terminalId so the renderer can pair THIS port to THIS open. The token
-    // disambiguates a re-open of the SAME terminalId (a StrictMode dev double-mount, or Reopen):
-    // without it the renderer's one-shot listener could pair the STALE (already-closed) port from
-    // the prior open and ignore the live one → a blank terminal. The renderer listens on
+    // disambiguates a re-open of the SAME terminalId (a StrictMode dev double-mount, a reload, or
+    // Reopen): without it the renderer's one-shot listener could pair the STALE (already-closed)
+    // port from the prior open and ignore the live one → a blank terminal. The renderer listens on
     // CH.terminalOpen for the `{ terminalId, openToken }` payload + `ports[0]`.
     if (!wc.isDestroyed()) wc.postMessage(CH.terminalOpen, { terminalId, openToken }, [port2])
-    // Story 6.2 — the INSTANT CARD + EXACT BINDING, synchronously at spawn (same tick):
-    if (minted !== null) {
-      // pidOf is null iff the spawn FAILED (the manager already degraded to the dead-terminal
-      // push and the terminal never entered its map) — synthesize no card for a spawn that
-      // never lived (the launched-set/binding dust from the mint is harmless: no delta ever
-      // carries that id, and a removal of a never-present id emits nothing).
-      const ptyPid = terminalManager.pidOf(terminalId)
-      if (ptyPid !== null) {
-        // (b) Synthesize the launched Session into the hub's reducer via upsertLaunched →
-        // the SAME handleDelta chokepoint as every c9watch/hook delta. The Session is
-        // CONSTRUCTED from main-owned values (the minted uuid, the picked cwd, the pty pid) —
-        // internal data, NOT external input, so it is NOT re-run through SessionSchema
-        // (parse-once boundary). `Connecting` classifies into the `working` column; hooks own
-        // every later transition (UserPromptSubmit → Working, Stop → WaitingForInput, …).
-        // Session-naming: the synthesis itself lives in the extracted, unit-tested
-        // `buildLaunchedSession` (launchSynthesis.ts) — index.ts is not importable by any test,
-        // so inlining it left the operator's name reaching the board through an uncovered
-        // expression. Keep this a one-line call; put any synthesis logic in that module.
-        // Workspaces — stamp main's OWN active-workspace pointer at synthesis time (never
-        // derived in the extracted module, which must stay importable without Electron).
-        // Programmatic API — a launch that names its workspace (a template's own scope) lands
-        // there; every other launch keeps landing in main's active workspace.
-        const workspaceId = minted.workspaceId ?? requireWorkspacesStore().activeId()
-        getHub()?.upsertLaunched(
-          buildLaunchedSession(
-            minted,
-            ptyPid,
-            workspaceId,
-            // Rules (spec §2.1, T-21) — the launch rules run HERE, at spawn, so the card is
-            // born tagged: one delta, no flash. Never on "first seen" — /clear re-upserts
-            // under a new id and must not run them again.
-            // Past sessions — a resume is born with the record's surviving tags; the launch
-            // rules run for NEW launches only (a resume is not one).
-            minted.resume !== null
-              ? minted.resume.tagIds
-              : launchTags(rulesSnapshot(), minted, workspaceId)
-          )
-        )
-        // (d) Push the exact terminalId ↔ sessionId binding to the owning window IMMEDIATELY —
-        // the Starting-banner join is instant (no ancestry walk, no c9watch discovery wait).
-        // Validate AT SOURCE before send (main→renderer delta; zod-boundaries.md), exactly as
-        // the ancestry-correlation push does; PATH + CODE only on a miss (Guardrail #6). The
-        // renderer's boardStore.addCorrelation is idempotent, and mintSpawn marked the launch
-        // already-joined so the ancestry walk can never fire a second push for this pair.
-        sendLaunchCorrelated(wc, terminalId, minted.sessionId)
-      }
-    }
   })
 
   // terminal:resize — main resizes the pty FIRST (the renderer already computed cols/rows via
@@ -333,51 +291,36 @@ export function registerTerminalIpc(deps: TerminalIpcDeps): TerminalManager {
     const terminalManager = getTerminalManager()
     if (terminalManager === null) throw new Error('terminal manager not initialized')
     const { terminalId, cols, rows } = TerminalResizeSchema.parse(raw)
+    // The hub keeps the latest size any terminal reported: the next spawn starts there.
+    getHub()?.noteDesktopSize(cols, rows)
     terminalManager.resize(terminalId, cols, rows)
   })
 
-  // terminal:stop — destroy the terminal (port.close() THEN pty.kill(), in the manager).
+  // terminal:stop — a window mount is done READING a terminal (its pane unmounted, a reload).
   // UNTRUSTED arg → parse-and-throw-typed.
+  //
+  // A SESSION terminal (it has a launch recipe) only loses that mount's reader (`detach`): its pty
+  // outlives its viewers and ends only on Archive, Delete, claude exiting or quit (spec §2). So an
+  // unmount can no longer archive a card, and the shell companion no longer stops here: it stops
+  // with its parent's Archive, Delete or exit. A plain shell (a companion, a `#terminals` host) has
+  // nobody to outlive for: closing its pane ends its shell, as it always did (`stop`).
+  //
+  // Story 5.6 — the optional openToken names the mount's sink. A STALE token (a superseded
+  // StrictMode cleanup-stop) detaches its own dead sink and the manager no-ops the kill, so the
+  // surviving mount's pty stays alive. Omitted (a tokenless stop) → a session terminal keeps every
+  // reader (nothing names one), a plain shell is killed unconditionally.
   ipc.handle(CH.terminalStop, (_event, raw: unknown) => {
     const terminalManager = getTerminalManager()
-    const launchService = getLaunchService()
-    const shellCompanions = getShellCompanions()
     if (terminalManager === null) throw new Error('terminal manager not initialized')
     const { terminalId, openToken } = TerminalStopSchema.parse(raw)
-    const parentWasLive = terminalManager.has(terminalId)
-    // Story 5.6 — forward the optional openToken to the manager. The manager no-ops if the token
-    // is stale (a superseded StrictMode cleanup-stop). Omitted (user-initiated / quit teardown) →
-    // unconditional kill (unchanged behavior). See terminalManager.stop() for the full semantics.
-    //
-    // Story 6.3 — FAST REMOVAL: when THIS stop actually tears the pty down (NOT a stale-token
-    // StrictMode no-op, NOT an already-dead terminal — the helper's live-before/after gate),
-    // the bound launched session is removed from the owning window's reducer on the same tick:
-    // binding resolved + cleared, then applyHookStatus(removed) → handleDelta →
-    // `session.removed` → the card vanishes NOW, with no dependency on any external event.
-    // An explicit stop fires NO manager onExit, so this handler is the removal's ONLY trigger.
-    stopTerminalAndRemoveBound(
-      terminalId,
-      openToken,
-      terminalManager,
-      launchService,
-      (sessionId) => {
-        // An unmount-stop that really kills the pty is ARCHIVE too (D-3) — CH.terminalStop is
-        // not the operator's Delete; that is the explicit CH.sessionDelete exit below.
-        const wc = terminalOwners.get(terminalId)
-        if (wc !== undefined) getHub()?.removeLaunched(sessionId, 'archive')
-      }
-    )
-    // Card shell pane — the shell dies with its parent's frame, unless THIS stop was a stale-token
-    // no-op (the parent is still live). A dead parent's unmount is not stale. Decision + tests:
-    // shellCompanion.ts `stopCompanionAfterParentStop`.
-    if (shellCompanions !== null) {
-      stopCompanionAfterParentStop(terminalId, parentWasLive, terminalManager, shellCompanions)
-    }
+    stopTerminalCase(terminalId, openToken, {
+      manager: terminalManager,
+      isSession: getLaunchService()?.peekSpawnOverride(terminalId) != null
+    })
     // Story 5.4 — do NOT drop the launch's spawn-override here. This handler fires on EVERY
     // EmbeddedTerminal unmount, INCLUDING the transient unmount React StrictMode performs in dev
-    // (mount → cleanup → mount). Dropping the recipe on that transient stop made the surviving
-    // mount re-spawn the default `$SHELL` instead of `claude` — the dev blank/wrong-terminal bug.
-    // The spawn-override (the Reopen recipe) is kept for the life of the process.
+    // (mount → cleanup → mount). The spawn-override (the Reopen recipe) is kept for the life of
+    // the process.
   })
 
   return manager

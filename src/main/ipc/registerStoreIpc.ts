@@ -339,12 +339,12 @@ export function createStoreIpc(deps: StoreIpcDeps): StoreIpc {
       handlers.linkTask(raw, boardWorkspaceOf(hubBoard(getHub()), 'hub'))
     )
     ipc.handle(CH.goalsUnlinkTask, (_evt, raw: unknown) => handlers.unlinkTask(raw))
-    /** The hub's API launch seam (null with no window attached): a launch from the sheet mounts
-     *  hidden, the view never moves. */
+    /** The hub's launch: a launch from the sheet spawns in main and registers its terminal hidden,
+     *  the view never moves. */
     function launchSeam(): ApiSeam['requestLaunch'] {
-      const seam = getHub()?.apiSeam() ?? null
-      if (seam === null) throw new Error('launch_seam_not_initialized')
-      return (req) => seam.requestLaunch(req)
+      const hub = getHub()
+      if (hub === null) throw new Error('launch_seam_not_initialized')
+      return (req) => hub.launchAndSpawn(req)
     }
     ipc.handle(CH.goalsStart, (_evt, raw: unknown) => handlers.start(raw, launchSeam()))
     ipc.handle(CH.goalsPlan, (_evt, raw: unknown) => handlers.plan(raw, launchSeam()))

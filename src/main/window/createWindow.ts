@@ -29,7 +29,8 @@ export interface CreateWindowDeps {
   getThemeLifecycle: () => ThemeLifecycle | null
   /** The session hub, built at app-ready before this window; null in smoke mode. */
   getHub: () => SessionHub | null
-  teardownWindowTerminals: (wc: Electron.WebContents) => void
+  /** Quit: archive the live sessions, then stop every terminal (index.ts). */
+  teardownWindowTerminals: () => void
   /** The window's renderer loaded (`did-finish-load`): memory's held save results go to it. */
   rendererLoaded: (wc: Electron.WebContents) => void
 }
@@ -115,16 +116,11 @@ export function makeCreateWindow(deps: CreateWindowDeps): () => void {
 
     // Programmatic API — the FIRST apply of the persisted setting: here, not on app-ready.
     //
-    // `POST /v1/sessions` needs the RENDERER. Main registers the launch recipe and pushes
-    // `launch:requested`; the renderer opening that terminal is what spawns the pty and mints the
-    // session id the caller is waiting on. The renderer subscribes to that push from an effect that
-    // runs after its startup smoke check resolves, so a listener bound at app-ready would open a
-    // window in which a create answers 504 `spawn_timeout` while the app is perfectly healthy.
-    // `did-finish-load` is the cheapest signal that the renderer's own code is running.
-    //
-    // It does NOT close the window entirely: the hub hands the API its seam only once this window
-    // is attached on `ready-to-show`, which may land after this. A create in that gap answers
-    // `no_window` (503, retryable) — an honest, actionable answer, unlike a silent 504.
+    // `POST /v1/sessions` no longer needs the RENDERER: main spawns the pty and mints the session id
+    // itself (`hub.launchAndSpawn`, spec 2026-11-25 §2), so the timing below is not load-bearing for
+    // a create. It is left as it was: the listener starts once the renderer's own code runs, and
+    // `sessions.list`, `.get` and `.events` still answer `no_window` (503, retryable) until the hub
+    // has this window attached on `ready-to-show`, which may land after this.
     //
     // `apply` is idempotent, so the `activate` path re-creating a window re-applies to no effect,
     // and a null settings store (it is built before createWindow runs) simply skips the start.
@@ -185,25 +181,24 @@ export function makeCreateWindow(deps: CreateWindowDeps): () => void {
 
     // CAPTURED BEFORE destruction: by the time `'closed'` fires the BrowserWindow is destroyed
     // and even the `webContents` GETTER throws `Object has been destroyed` (Electron surfaces it
-    // as the main-process error popup on every real quit — the tray-Quit bug). The `ptys` and
-    // terminal-owner maps key by the WebContents OBJECT reference, which stays valid as a Map key
-    // after destruction, so capturing at registration time is both safe and sufficient.
+    // as the main-process error popup on every real quit — the tray-Quit bug). The `ptys` map keys
+    // by the WebContents OBJECT reference, which stays valid as a Map key after destruction, so
+    // capturing at registration time is both safe and sufficient.
     const closedWc = mainWindow.webContents
     mainWindow.on('closed', () => {
       const wc = closedWc
       ptys.get(wc)?.kill()
       ptys.delete(wc)
-      // Story 3.1 / Story 4.1 — tear down every embedded terminal this window owned via the
-      // shared teardownWindowTerminals helper (explicit MAIN stop: port.close() THEN pty.kill(),
-      // inside terminalManager.stop). B-1/M-2 hard constraint: NEVER rely on an incidental
-      // renderer unmount to kill PTYs (App.tsx ~199-203 M-2 latch WARNING). On a normal
-      // app-quit, teardownAllSessions (before-quit) already ran and cleared terminalOwners →
-      // this loop is a safe idempotent no-op. On a direct window close (4-2 will flip this to
-      // minimize instead), it tears down this window's terminals cleanly.
+      // Story 3.1 / Story 4.1 — stop every embedded terminal via the shared
+      // teardownWindowTerminals helper (explicit MAIN stop: every port.close() THEN pty.kill(),
+      // inside terminalManager.destroyAll). B-1/M-2 hard constraint: NEVER rely on an incidental
+      // renderer unmount to kill PTYs (App.tsx ~199-203 M-2 latch WARNING). `closed` happens only
+      // on quit (a title-bar close minimizes), and teardownAllSessions (before-quit) already ran:
+      // this is then a safe idempotent no-op.
       //
-      // BEFORE the hub lets go (Past sessions, D-3): it first ARCHIVES this window's live sessions
-      // through the hub's board. The stops themselves fire no onExit.
-      teardownWindowTerminals(wc)
+      // BEFORE the hub lets go (Past sessions, D-3): it first ARCHIVES the live sessions through the
+      // hub's board. The stops themselves fire no onExit.
+      teardownWindowTerminals()
       // Spec 2026-11-25 §1 quit order: the hub stops pushing to this window, then stops the
       // engine and closes the hook listener. `closed` happens only on quit (a title-bar close
       // minimizes, above).

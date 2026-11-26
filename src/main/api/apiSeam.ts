@@ -3,10 +3,11 @@
 //
 // The API never reaches into the reducer or the tracker itself: main already owns that truth and
 // already enriches + gates every delta before it ships to the renderer (`.claude/rules/state.md`).
-// This interface is that same stage, exposed sideways. The SessionHub hands it out only while a
-// window is attached (`hub.apiSeam()`), which is why the whole thing is nullable at the call site
-// (`ApiContext.seam()`): a launch needs the renderer, so with no window the API answers
-// `no_window` rather than inventing a board.
+// This interface is that same stage, exposed sideways. The SessionHub hands the board half out only
+// while a window is attached (`hub.apiSeam()`), which is why it is nullable at the call site
+// (`ApiContext.seam()`): with no window the reads answer `no_window` rather than inventing a board.
+// The launch half needs no window (main spawns the pty itself) and comes from `hub.launchSeam()`
+// (`ApiContext.launcher()`).
 import type { SessionRemovedEvent, SessionUpdatedEvent } from '../../shared/ipc/contract'
 import type { ApiSession } from '../../shared/schemas/api'
 import type { LaunchRequest } from '../pty/launchSession'
@@ -40,9 +41,9 @@ export interface ApiSeam {
    *  session the board never shows (an external, non-app-launched one) never reaches a client
    *  either. Returns the unsubscribe. */
   onEvent(cb: (event: ApiSessionEvent) => void): () => void
-  /** Register the recipe + push `launch:requested`; the renderer's open spawns the pty. The Goals
-   *  sheet's `goals:start-sessions`, `goals:plan` and `goals:decide-proposal` launch through it
-   *  too, for the same hidden mount. */
+  /** The hub's `launchAndSpawn`: register the recipe, spawn the pty in main and synthesize the card,
+   *  then push `launch:requested` so the window registers the terminal hidden. The Goals sheet's
+   *  `goals:start-sessions`, `goals:plan` and `goals:decide-proposal` launch through it too. */
   requestLaunch(req: LaunchRequest): { terminalId: string; workspaceId: string }
   awaitSessionId(terminalId: string, timeoutMs: number): Promise<string>
 }

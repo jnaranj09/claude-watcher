@@ -80,19 +80,13 @@
   {
     "file": "src/main/ipc/registerTerminalIpc.ts",
     "name": "registerTerminalIpc",
-    "crap": 506,
+    "crap": 156,
     "reason": "pinned at T16 start (2026-11-24)"
   },
   {
     "file": "src/main/ipc/registerTerminalIpc.ts",
     "name": "registerTerminalIpc.onInput",
     "crap": 42,
-    "reason": "pinned at T16 start (2026-11-24)"
-  },
-  {
-    "file": "src/main/ipc/registerTerminalIpc.ts",
-    "name": "registerTerminalIpc.onExit",
-    "crap": 90,
     "reason": "pinned at T16 start (2026-11-24)"
   },
   {

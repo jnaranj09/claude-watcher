@@ -13,7 +13,8 @@
 // The decision ORDER matters and is the thing the tests pin: every gate that can refuse the
 // request runs BEFORE `requestLaunch`, so a refused create never leaves a half-made card on the
 // operator's board. `awaitSessionId` is the only await after the launch, and its timeout is a 504
-// — the card exists, the caller just did not get its id in time.
+// — the card exists, the caller just did not get its id in time. (Main spawns the pty inside
+// `requestLaunch`, so the binding is already there and the await resolves at once.)
 //
 // NEVER-LOG-THE-VALUE: the body carries an operator-typed `name` and the arg values, and the
 // expansion carries the template's prose. The only line this file logs is a bare `code=`.
@@ -114,19 +115,20 @@ export const sessionsCreateCommand = defineCommand({
     // throwing: the child fails its chdir and exits, and the caller used to get a 201 for a card
     // that flashed and died. 409, not 400: the request is well-formed, the WORLD disagrees, and
     // retrying cannot fix it — the operator re-creates the folder or edits the template. It comes
-    // BEFORE the 503s so a caller learns it whether or not a window is open. The launch service
+    // BEFORE the 503s. The launch service
     // refuses the same folder again (the backstop for the moment between here and the launch).
     if (!ctx.isDirectory(template.cwd)) return err(409, 'folder_missing')
-    // 503s are RETRYABLE and come last among the refusals: a caller whose request is malformed
-    // should learn that whether or not a window happens to be open right now.
+    // 503s are RETRYABLE and come last among the refusals.
     if (!ctx.claudeVersionAllowsLaunch()) return err(503, 'claude_version')
     // SEC-6 — the hook port is held by another program (or the server failed), so main would
     // spawn claude WITHOUT `--settings` and the card could never move. A 201 for a card nobody can
     // watch is the silent failure the server-health banner exists to prevent; an HTTP caller never
     // sees that banner, so it gets this code. Retryable: freeing the port and restarting fixes it.
     if (!ctx.hooksListening()) return err(503, 'hooks_unavailable')
-    const seam = ctx.seam()
-    if (seam === null) return err(503, 'no_window')
+    // No window needed: main spawns the pty itself (spec 2026-11-25 §2). `no_window` only without a
+    // hub (SMOKE). `sessions.list`, `.get` and `.events` keep theirs.
+    const launcher = ctx.launcher()
+    if (launcher === null) return err(503, 'no_window')
     // A template scoped to a workspace lands there; a GLOBAL one (null) lands in whatever the
     // operator is looking at. A scope that no longer exists is refused rather than silently
     // redirected to the active workspace — a card appearing somewhere the template does not
@@ -142,7 +144,7 @@ export const sessionsCreateCommand = defineCommand({
     }
     let launched: { terminalId: string }
     try {
-      launched = seam.requestLaunch({
+      launched = launcher.requestLaunch({
         cwd: template.cwd,
         name: body.name,
         templateId: template.id,
@@ -162,7 +164,7 @@ export const sessionsCreateCommand = defineCommand({
     }
     const { terminalId } = launched
     try {
-      const sessionId = await seam.awaitSessionId(terminalId, ctx.spawnTimeoutMs)
+      const sessionId = await launcher.awaitSessionId(terminalId, ctx.spawnTimeoutMs)
       return { ok: true, status: 201, body: { sessionId, terminalId, workspaceId } }
     } catch {
       // The thrown value is DROPPED: it is the seam's own Error and can quote the launch. The

@@ -57,21 +57,24 @@ export const sessionsGetCommand = defineCommand({
   them. No message slot (nowhere to echo input).
 - **Read through `ApiSeam`** (the SessionHub's, `hub.apiSeam()`), fed from inside
   `handleDelta`'s board-ship gate — a session the board doesn't show never reaches a client. No
-  window attached to the hub → 503 `no_window`.
-- **A create never takes the view:** main pushes `CH.launchRequested`; renderer calls
-  `boardStore.registerLaunchedTerminal` (registry only, NOT `openLaunchedTerminal`). Terminal mounts
-  hidden and spawns; `viewMode`, `focusedTerminalId`, active workspace untouched. Card lands in the
+  window attached to the hub → 503 `no_window` for `sessions.list`, `.get` and `.events`. A create
+  reads no board: it goes through `ctx.launcher()` (`hub.launchSeam()`), which needs no window.
+- **A create spawns in main and never takes the view:** `hub.launchAndSpawn` registers the recipe,
+  spawns the pty, synthesizes the card and pushes the binding, then pushes `CH.launchRequested`;
+  renderer calls `boardStore.registerLaunchedTerminal` (registry only, NOT `openLaunchedTerminal`).
+  The terminal mounts hidden and only attaches a reader (`CH.terminalOpen` case a);
+  `viewMode`, `focusedTerminalId`, active workspace untouched. Card lands in the
   TEMPLATE's workspace (global template → active workspace). The Goals sheet's `Start session`
   (`goals:start-sessions`), `Plan with Claude` (`goals:plan`) and a proposal's `Accept`
-  (`goals:decide-proposal`) launch through the same `requestLaunch`, so they never take the view
-  either.
+  (`goals:decide-proposal`) launch through the same `hub.launchAndSpawn`, so they never take the
+  view either.
 - **Prompt is never the caller's:** template `initialPrompt` with `$1..$n` from `args`
   (`shared/prompt/expand.ts`); each value checked against `maxLength` and anchored regex
   (`compileParamPattern`); miss → 400 `arg_invalid` path `args.<i>`. Passed as positional
   `[prompt]`, last in `composeClaudeCommand`. In-app launches don't use it in v1.
 - **Create refusal order:** 400s → 409 `folder_missing` (UX-11) → 503 `claude_version` (no desktop
   box; refusal reused 30 s, `createClaudeVersionGate`, R25) → 503 `hooks_unavailable`
-  (`ctx.hooksListening()`, SEC-6) → 503 `no_window`.
+  (`ctx.hooksListening()`, SEC-6). A create needs no window (main owns the pty); `no_window` only without a hub (SMOKE).
 - **Wire session is STATE ONLY** (`apiSession.ts` → `.strict()` `ApiSessionSchema`): `id`,
   `sessionName`, `status`, `column`, `enteredColumnAt`, `workspaceId`, `tagIds`, `projectPath`,
   `pendingToolName`. A new `Session` field DROPS the frame (`code=session_projection_failed`)

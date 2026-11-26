@@ -30,7 +30,11 @@ export interface SseSink {
 /** Everything a command may reach. Narrow on purpose: a command gets `get`/`list` on the template
  *  store, not `save` — the API is not a second write path into the operator's own config. */
 export interface ApiContext {
+  /** The session board: null while no window is attached (`sessions.list`, `.get`, `.events`). */
   seam(): ApiSeam | null
+  /** The launch half of the seam. Main spawns the pty itself (spec 2026-11-25 §2), so a create
+   *  needs no window; null only without a hub (SMOKE), where a create answers `no_window`. */
+  launcher(): Pick<ApiSeam, 'requestLaunch' | 'awaitSessionId'> | null
   templates: Pick<TemplatesStore, 'get' | 'list'>
   workspaces: Pick<WorkspacesStore, 'activeId' | 'get' | 'list'>
   claudeVersionAllowsLaunch(): boolean

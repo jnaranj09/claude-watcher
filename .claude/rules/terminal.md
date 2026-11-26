@@ -53,6 +53,15 @@ useEffect(() => {
 - `convertEol: false` — the PTY owns newlines.
 - **The pty cwd is normalized** (`path.resolve`) at the one spawn call in `terminalManager.ts`:
   node-pty copies cwd into `env.PWD`, and a stored trailing `/` made bash's `\W` print nothing.
+- **Main owns the pty; a window only reads it.** A pty spawns in main (`hub.launchAndSpawn`, or
+  `CH.terminalOpen` for a dead session terminal and for plain shells), with no reader needed, and
+  ends only on Archive, Delete, claude exiting or quit. `terminalManager` fans output to its sinks:
+  `attach` and `detach` add and remove a window's reader and never spawn or kill. So
+  `CH.terminalStop` from a session terminal's unmount only detaches that mount's sink (named by its
+  `openToken`); a plain shell (companion, `#terminals` host) still dies with its pane. A reader
+  that never acks pauses the pty, so a sink whose port closes is dropped. Never kill a session pty
+  or archive a card from an unmount. Sensor: `src/main/pty/terminalManager.attach.test.ts`,
+  `src/main/ipc/terminalOpenCases.test.ts`.
 - **Every key reaches the terminal.** No app menu; a new `before-input-event` `preventDefault`
   steals the key from claude (only one allowed: dev F12).
 - **App takes no key typed into the terminal** (R1): App keydown returns on
@@ -75,5 +84,5 @@ useEffect(() => {
   `refresh(0, rows-1)` (fallback paints only dirty cells, so without it the terminal looks dead).
   Guarded by `EmbeddedTerminal.webgl.test.tsx`.
 
-Not applicable: tmux, WebSocket transport, multi-window sharing. This app = one node-pty per xterm,
-one window, Electron IPC.
+Not applicable: tmux, WebSocket transport, multi-window sharing. This app = one node-pty per
+terminal with one or more readers (sinks), one window, Electron IPC. Prose only.

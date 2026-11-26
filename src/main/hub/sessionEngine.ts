@@ -2,7 +2,6 @@ import { CH } from '../../shared/ipc/contract'
 import type { Channel, ReducerWatchEventsPayload } from '../../shared/ipc/contract'
 // Story 1.4 fix — validate-at-source for the watch:status connection-state push.
 import { WatchStatusSchema } from '../../shared/schemas/watchDelta'
-import { LaunchRequestedSchema } from '../../shared/schemas/launch'
 import { DEFAULT_SETTINGS } from '../../shared/schemas/settings'
 // Story 6.2 — the reducer-storage Session type (parse-once contract): the spawn-time
 // launch synthesis CONSTRUCTS a valid Session from main-owned values (minted uuid, picked
@@ -163,6 +162,8 @@ export interface LaunchBoardSeam {
 /** What the session engine reads from the app. Values index.ts assigns after app-ready are
  *  GETTERS, read at call time. */
 export interface SessionEngineDeps {
+  /** The launch the API seam hands out: the hub's `launchAndSpawn` (hub/sessionHub.ts). */
+  requestLaunch: ApiSeam['requestLaunch']
   /** The attached window, or null: every push to the renderer goes through it (hub/windowView.ts). */
   window: () => WindowPort | null
   /** UX-13 — the operator is looking at this session (the hub's `isViewingSession`). */
@@ -260,7 +261,6 @@ export function createSessionEngine(deps: SessionEngineDeps): SessionEngine {
     getSettingsStore,
     getTagsStore,
     getPastSessionsStore,
-    requireWorkspacesStore,
     rulesSnapshot,
     apiLog,
     getGoalsStore,
@@ -697,35 +697,13 @@ export function createSessionEngine(deps: SessionEngineDeps): SessionEngine {
       return projectApiSession(session, tracker, apiLog)
     },
     onEvent: (cb) => apiHub.onEvent(cb),
-    // Main REGISTERS the launch recipe and asks the renderer to open the terminal; the renderer's
-    // open is what actually spawns the pty and mints the session id. Nothing about the request is
-    // the renderer's own: the label and the workspace are main's. A start from goal tasks
-    // (`goals:start-sessions`), a planner (`goals:plan`) and an accepted proposal
-    // (`goals:decide-proposal`, all registerStoreIpc.ts) launch here too: same hidden mount.
-    requestLaunch: (req) => {
-      const launchService = getLaunchService()
-      if (launchService === null) throw new Error('launch service not initialized')
-      const { terminalId } = launchService.launch(req)
-      // The template's own scope when it has one (resolved by the command), else main's active
-      // workspace — the same value `terminal:open` stamps on the synthesized card.
-      const workspaceId = req.workspaceId ?? requireWorkspacesStore().activeId()
-      // Validate AT SOURCE before the push (main→renderer delta; zod-boundaries.md). `label` is
-      // caller-supplied content, so a miss logs PATH + CODE only — never the value. The launch is
-      // already registered at this point: dropping the push loses the terminal, not the recipe,
-      // and the create then answers 504 rather than opening a terminal nobody asked for.
-      const r = LaunchRequestedSchema.safeParse({ terminalId, label: req.name, workspaceId })
-      if (!r.success) {
-        const issue = r.error.issues[0]
-        console.error(
-          `[claude-watcher][api] dropped launch:requested path=${issue?.path.join('.') ?? ''} code=${issue?.code ?? ''}`
-        )
-      } else {
-        windowSink.send(CH.launchRequested, r.data)
-      }
-      return { terminalId, workspaceId }
-    },
-    // The bind lands when the renderer opens the terminal and `mintSpawn` runs. A missing launch
-    // service rejects with the SAME error the timeout uses, so the command answers 504 either way
+    // A launch is the hub's `launchAndSpawn` (hub/sessionHub.ts): main registers the recipe, spawns
+    // the pty and synthesizes the card itself, then asks the renderer to register the terminal
+    // hidden. A start from goal tasks (`goals:start-sessions`), a planner (`goals:plan`) and an
+    // accepted proposal (`goals:decide-proposal`, all registerStoreIpc.ts) launch there too.
+    requestLaunch: deps.requestLaunch,
+    // The bind lands when `launchAndSpawn` mints, before it returns, so this resolves at once. A
+    // missing launch service rejects with the SAME error the timeout uses, so the command answers 504 either way
     // rather than leaking a second failure mode a caller cannot act on.
     awaitSessionId: (terminalId, timeoutMs) => {
       const launchService = getLaunchService()

@@ -106,11 +106,6 @@
       "count": 1
     }
   },
-  "src/main/ipc/registerTerminalIpc.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/main/kde/reminderSink.ts": {
     "complexity": {
       "count": 1

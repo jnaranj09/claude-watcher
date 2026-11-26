@@ -12,13 +12,14 @@
 // so it does NOT alter the default board view or the Story-0.1 smoke path. [Source: story 3.1
 // Task 5; epics.md Story 3.2/3.3/3.4; .claude/rules/terminal.md]
 import { useMemo } from 'react'
+import { HOST_TERMINAL_ID_PREFIX } from '../../../shared/schemas/terminal'
 import { EmbeddedTerminal } from './EmbeddedTerminal'
 
 export function TerminalHost({ count }: { count: number }): React.JSX.Element {
   // Stable opaque terminalIds for this host instance (NOT session ids, NOT pids — F6). Memoized
   // so a re-render does not change the ids (which would tear down + recreate the terminals).
   const ids = useMemo(
-    () => Array.from({ length: count }, (_unused, i) => `host-term-${i}`),
+    () => Array.from({ length: count }, (_unused, i) => `${HOST_TERMINAL_ID_PREFIX}${i}`),
     [count]
   )
 

@@ -10,11 +10,18 @@
 //
 // Smoke mode builds no hub (index.ts): its hook listener would bind the port the packaged app holds.
 // Every caller that once looked a per-window map up by `event.sender` asks the hub instead.
+import { CH, type Channel } from '../../shared/ipc/contract'
+import { LaunchRequestedSchema } from '../../shared/schemas/launch'
 import type { Session } from '../../shared/schemas/session'
 import type { ApiSeam } from '../api/apiSeam'
 import type { AttentionTracker } from '../c9watch/attention'
 import type { Reducer } from '../c9watch/reducer'
+import { sendLaunchCorrelated } from '../ipc/sendLaunchCorrelated'
 import { isViewedAnywhere, isViewingSession } from '../kde/viewedSession'
+import type { LaunchRequest, MintedLaunchSpawn } from '../pty/launchSession'
+import { SHELL_COMPANION_SUFFIX } from '../pty/shellCompanion'
+import { buildLaunchedSession } from '../pty/launchSynthesis'
+import { launchTags } from '../rules/launchTags'
 import type { RulesEngine } from '../rules/rulesEngine'
 import { createSessionEngine, type LaunchBoardSeam, type SessionEngineDeps } from './sessionEngine'
 import type { WindowPort } from './windowView'
@@ -25,8 +32,11 @@ export type Viewer =
   | { kind: 'window'; focused: boolean; terminalId: string | null }
   | { kind: 'remote'; deviceId: string; terminalId: string | null }
 
-/** The engine's dependencies, without the two the hub supplies itself. */
-export type SessionHubDeps = Omit<SessionEngineDeps, 'window' | 'isViewing'>
+/** The engine's dependencies, without the three the hub supplies itself. */
+export type SessionHubDeps = Omit<SessionEngineDeps, 'window' | 'isViewing' | 'requestLaunch'>
+
+/** The pty size a spawn gets before any `CH.terminalResize` has reported one (spec §2). */
+export const DEFAULT_PTY_SIZE = { cols: 120, rows: 40 } as const
 
 export interface SessionHub extends LaunchBoardSeam {
   /** The window's `ready-to-show`: its pushes start, and it gets the cold-load signal. After
@@ -52,9 +62,38 @@ export interface SessionHub extends LaunchBoardSeam {
   readonly tracker: Pick<AttentionTracker, 'columnOf' | 'enteredColumnAt'>
   /** A rule saved or removed re-arms or cancels the engine's timers. */
   readonly rules: Pick<RulesEngine, 'onRuleSaved' | 'onRulesRemoved'>
-  /** The API's seam, or null while no window is attached: a launch needs the renderer, so the API
-   *  answers 503 `no_window` then, as it did before the hub. */
+  /** The API's seam, or null while no window is attached: the board reads (`sessions.list`, `.get`,
+   *  `.events`) answer 503 `no_window` then, as they did before the hub. A launch does not need
+   *  the window: see `launchSeam`. */
   apiSeam(): ApiSeam | null
+  /** The launch half of the API seam, always available: main spawns the pty itself, so an API
+   *  create and a goals launch need no window (spec §2). */
+  launchSeam(): Pick<ApiSeam, 'requestLaunch' | 'awaitSessionId'>
+  /** THE one way a session spawns (spec §2): register the recipe (`launchService.launch`), mint,
+   *  spawn the pty at the desktop's last size, synthesize the card, then push the exact
+   *  terminal-to-session binding (`CH.launchCorrelated`) and ask the window to register the
+   *  terminal hidden (`CH.launchRequested`). Used by the in-app launches, the API create, the goals
+   *  launches and the Past sessions Open, Import and Resume. A refused folder throws
+   *  `folder_missing`. The terminal is typeable at once; the window's mount only attaches a reader.
+   *  `workspaceId` is the one the card was stamped with. */
+  launchAndSpawn(req: LaunchRequest): { terminalId: string; workspaceId: string }
+  /** The spawn half, for a terminal whose recipe is already registered and just minted: spawn at
+   *  the desktop's last size, synthesize the card, push the binding. `CH.terminalOpen` calls it for a
+   *  dead session terminal (case b); `launchAndSpawn` calls it after `launch()`. False when the pty
+   *  did not spawn (the manager already pushed the dead-terminal signal) or the manager is absent. */
+  spawnMinted(terminalId: string, minted: MintedLaunchSpawn): boolean
+  /** True ONCE for a terminal `launchAndSpawn` spawned that no window has opened yet. A dead one
+   *  then answers its first open with a dead pane, never a respawn (which would re-run the
+   *  template's initial prompt); only a terminal that had a reader may respawn (case b). */
+  consumeFirstOpen(terminalId: string): boolean
+  /** The most recent size any `CH.terminalResize` reported, for any terminal. */
+  noteDesktopSize(cols: number, rows: number): void
+  /** The session a launched terminal is bound to, or null (a plain shell, a never-minted launch). */
+  sessionIdForTerminal(terminalId: string): string | null
+  /** Quit: forget what the hub holds per terminal (the desktop size, and every shell companion
+   *  entry: `terminalManager.destroyAll` already killed their ptys). The quit path's
+   *  `clearTerminalOwners` dependency. */
+  clearTerminals(): void
   /** Quit: stop the engine (timers, tray, hook listener, transcript tails); every board write is a
    *  no-op after it. Idempotent. */
   dispose(): void
@@ -83,7 +122,98 @@ export function createSessionHub(deps: SessionHubDeps): SessionHub {
 
   const viewing = (sessionId: string): boolean => isViewingSession(sessionId, desktop)
 
-  const engine = createSessionEngine({ ...deps, window: () => port, isViewing: viewing })
+  /** The attached window as a push target: a send with no window, or a destroyed one, is dropped. */
+  const windowSink = {
+    send: (channel: Channel, payload: unknown): void => {
+      if (port !== null && !port.isDestroyed()) port.send(channel, payload)
+    },
+    isDestroyed: (): boolean => port === null || port.isDestroyed()
+  }
+
+  /** Terminals `launchAndSpawn` spawned that no window has opened yet. */
+  const awaitingFirstOpen = new Set<string>()
+
+  /** The most recent `CH.terminalResize`, for any terminal; null until the first one. */
+  let lastDesktopSize: { cols: number; rows: number } | null = null
+
+  // `board` is read at call time: the engine is built below and takes `launchAndSpawn` as its
+  // API seam's launch, and no launch runs before the hub is returned.
+  function spawnMinted(terminalId: string, minted: MintedLaunchSpawn): boolean {
+    const manager = deps.getTerminalManager()
+    if (manager === null) return false
+    const { cols, rows } = lastDesktopSize ?? DEFAULT_PTY_SIZE
+    if (!manager.spawn(terminalId, minted.spawn, cols, rows)) return false
+    // pidOf is null only if the pty died before this line (its exit already removed the terminal):
+    // no card for a spawn that never lived. The launched-set and binding dust from the mint is
+    // harmless: no delta ever carries that id, and a removal of a never-present id emits nothing.
+    const ptyPid = manager.pidOf(terminalId)
+    if (ptyPid === null) return false
+    // The Session is CONSTRUCTED from main-owned values (the minted uuid, the picked cwd, the pty
+    // pid), so it is NOT re-run through SessionSchema (parse-once boundary). `Connecting`
+    // classifies into the `working` column; hooks own every later transition. The synthesis lives
+    // in `buildLaunchedSession` (launchSynthesis.ts): keep this a one-line call.
+    // Workspaces — stamp main's OWN active-workspace pointer at synthesis time; a launch that
+    // names its workspace (a template's own scope, a past session's) lands there.
+    const workspaceId = minted.workspaceId ?? deps.requireWorkspacesStore().activeId()
+    engine.board.upsertLaunched(
+      buildLaunchedSession(
+        minted,
+        ptyPid,
+        workspaceId,
+        // Rules (spec §2.1, T-21) — the launch rules run HERE, at spawn, so the card is born
+        // tagged: one delta, no flash. Never on "first seen": /clear re-upserts under a new id and
+        // must not run them again. A resume is born with the record's surviving tags; the launch
+        // rules run for NEW launches only.
+        minted.resume !== null
+          ? minted.resume.tagIds
+          : launchTags(deps.rulesSnapshot(), minted, workspaceId)
+      )
+    )
+    // The exact terminalId ↔ sessionId binding, so the Starting-banner join is instant (no
+    // ancestry walk). `mintSpawn` marked the launch already-joined, so the walk never fires a
+    // second push for this pair.
+    sendLaunchCorrelated(windowSink, terminalId, minted.sessionId)
+    return true
+  }
+
+  function launchAndSpawn(req: LaunchRequest): { terminalId: string; workspaceId: string } {
+    const launchService = deps.getLaunchService()
+    if (launchService === null) throw new Error('launch service not initialized')
+    const { terminalId } = launchService.launch(req)
+    // No manager (a race against app-ready) spawns nothing now: the recipe is registered, so the
+    // window's `terminal:open` finds a dead session terminal with a recipe and spawns it (case b).
+    if (deps.getTerminalManager() !== null) {
+      const minted = launchService.mintSpawn(terminalId)
+      if (minted !== null) {
+        spawnMinted(terminalId, minted)
+        awaitingFirstOpen.add(terminalId)
+      }
+    }
+    // The template's own scope when it has one, else main's active workspace: the value the card
+    // was stamped with.
+    const workspaceId = req.workspaceId ?? deps.requireWorkspacesStore().activeId()
+    // Validate AT SOURCE before the push (main→renderer delta; zod-boundaries.md). `label` is
+    // caller-supplied content, so a miss logs PATH + CODE only — never the value. The pty and the
+    // card exist at this point: dropping the push loses the window's registration of the
+    // terminal, not the session.
+    const r = LaunchRequestedSchema.safeParse({ terminalId, label: req.name, workspaceId })
+    if (!r.success) {
+      const issue = r.error.issues[0]
+      console.error(
+        `[claude-watcher][hub] dropped launch:requested path=${issue?.path.join('.') ?? ''} code=${issue?.code ?? ''}`
+      )
+    } else {
+      windowSink.send(CH.launchRequested, r.data)
+    }
+    return { terminalId, workspaceId }
+  }
+
+  const engine = createSessionEngine({
+    ...deps,
+    window: () => port,
+    isViewing: viewing,
+    requestLaunch: launchAndSpawn
+  })
   const { board, reducer } = engine
 
   return {
@@ -122,6 +252,25 @@ export function createSessionHub(deps: SessionHubDeps): SessionHub {
     tracker: engine.tracker,
     rules: engine.rulesEngine,
     apiSeam: () => (port === null ? null : engine.api),
+    launchSeam: () => ({
+      requestLaunch: launchAndSpawn,
+      awaitSessionId: engine.api.awaitSessionId
+    }),
+    launchAndSpawn,
+    spawnMinted,
+    consumeFirstOpen: (terminalId) => awaitingFirstOpen.delete(terminalId),
+    noteDesktopSize: (cols, rows) => {
+      lastDesktopSize = { cols, rows }
+    },
+    sessionIdForTerminal: sessionIdFor,
+    clearTerminals: () => {
+      lastDesktopSize = null
+      awaitingFirstOpen.clear()
+      const companions = deps.getShellCompanions()
+      for (const id of companions?.terminalIds() ?? []) {
+        companions?.stopFor(id.slice(0, -SHELL_COMPANION_SUFFIX.length))
+      }
+    },
     dispose: () => {
       disposed = true
       port = null

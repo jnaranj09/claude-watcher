@@ -303,7 +303,7 @@ describe('POST /v1/sessions', () => {
     expect(sessionsCreateCommand.errorStatuses).toContain(409)
   })
 
-  it('503 claude_version and 503 no_window', async () => {
+  it('503 claude_version; and a create WITHOUT a window spawns (main owns the pty, spec 2026-11-25 §2)', async () => {
     const a = makeFakeContext({ templates: [T], claudeOk: false })
     expect(
       await run(a.ctx, { templateId: 'tpl', name: 'n', args: ['HT-1', 'acme'] })
@@ -311,7 +311,8 @@ describe('POST /v1/sessions', () => {
     const b = makeFakeContext({ templates: [T], seam: null })
     expect(
       await run(b.ctx, { templateId: 'tpl', name: 'n', args: ['HT-1', 'acme'] })
-    ).toMatchObject({ status: 503, code: 'no_window' })
+    ).toMatchObject({ status: 201, body: { sessionId: 'sess-1', terminalId: 'term-1' } })
+    expect(b.launcher.launches).toHaveLength(1)
   })
 
   it('504 spawn_timeout when the binding never lands', async () => {

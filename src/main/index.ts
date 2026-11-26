@@ -318,10 +318,6 @@ const ptys = new Map<Electron.WebContents, IPty>()
 // (after app-ready).
 let terminalManager: TerminalManager | null = null
 
-// Story 3.1 — which window opened each terminalId, so a dead-terminal push (onExit) routes to
-// the right renderer. Populated on terminal:open, consulted + pruned on exit/stop. A window
-// close prunes its terminals (teardownWindowTerminals). Keyed by the opaque terminalId (F6).
-const terminalOwners = new Map<string, Electron.WebContents>()
 // Card shell pane — the plain-shell companions of launched terminals (shellCompanion.ts). Built in
 // registerLaunchIpc (it needs the launch service); read at call time by the terminal:open/stop
 // handlers registered earlier, so it is nullable there.
@@ -396,45 +392,36 @@ function apiLog(message: string): void {
 // pendingGuard is true while the operator is viewing the Quit-guard modal.
 const quitGuardState: QuitGuardState = { isQuitting: false, pendingGuard: false }
 
-// Story 4.1 (FR-13) — stop every terminal this window owned (explicit-MAIN teardown).
-// Called from the `on('closed')` per-window path AND shared with teardownAllSessions
-// (via the clearTerminalOwners dep) so there is ONE teardown contract: always explicit
-// in MAIN, never incidental via a renderer unmount (B-1/M-2 hard constraint).
-// Idempotent: after teardownAllSessions runs (on `before-quit`) the terminalOwners map
-// is already clear, so this loop is a safe no-op on a normal app-quit close.
+// Story 4.1 (FR-13) — stop every terminal on the window's `closed` (explicit-MAIN teardown). A
+// terminal belongs to the app, not to a window (spec 2026-11-25 §2), and `closed` happens only on
+// quit (a title-bar close minimizes), so this stops them all, the same way `teardownAllSessions`
+// does on `before-quit` (which normally ran first: this is then a safe no-op). One teardown
+// contract: always explicit in MAIN, never incidental via a renderer unmount (B-1/M-2 hard
+// constraint).
 //
-// Past sessions (D-3) — the window's live sessions are ARCHIVED first: `stop()` fires no onExit,
-// so nothing else would. That needs the hub's board, which `hub.dispose()` stops — so the
-// `closed` handler runs THIS before the hub lets go.
-function teardownWindowTerminals(wc: Electron.WebContents): void {
-  archiveLiveSessions(wc)
-  for (const [terminalId, owner] of [...terminalOwners.entries()]) {
-    if (owner === wc) {
-      terminalOwners.delete(terminalId)
-      // B-1/M-2: explicit stop in MAIN — port.close() THEN pty.kill() (FROZEN #1/#2;
-      // architecture.md:554). NEVER rely on a renderer FocusedSession/EmbeddedTerminal
-      // unmount to kill the PTY (that is the exact B-1 path; App.tsx ~199-203 WARNING).
-      terminalManager?.stop(terminalId)
-      // Card shell pane — drop the companion entry (its own pty is stopped by this loop too).
-      shellCompanions?.stopFor(terminalId)
-    }
-  }
+// Past sessions (D-3) — the live sessions are ARCHIVED first: `stop()` fires no onExit, so nothing
+// else would. That needs the hub's board, which `hub.dispose()` stops — so the `closed` handler
+// runs THIS before the hub lets go.
+function teardownWindowTerminals(): void {
+  archiveLiveSessions()
+  // B-1/M-2: explicit stop in MAIN — every port.close() THEN pty.kill() (FROZEN #1/#2;
+  // architecture.md:554). NEVER rely on a renderer FocusedSession/EmbeddedTerminal unmount to kill
+  // the PTY (that is the exact B-1 path; App.tsx ~199-203 WARNING).
+  terminalManager?.destroyAll()
+  // Card shell pane — drop the companion entries (their own ptys went with destroyAll).
+  hub?.clearTerminals()
 }
 
-/** Past sessions (D-3) — archive every live launched session, or only the ones `only` owns, for
- *  the paths that end sessions WITHOUT an onExit (quit: `teardownAllSessions`; window close:
- *  `teardownWindowTerminals`). Each one leaves through the hub's `removeLaunched(…, 'archive')`,
- *  the SAME chokepoint as a pty exit. The decision is `archiveBoundSessions` (launchRemoval.ts,
- *  unit-tested): idempotent, and it never throws (a failure logs a code; the quit goes on). */
-function archiveLiveSessions(only?: Electron.WebContents): void {
+/** Past sessions (D-3) — archive every live launched session, for the paths that end sessions
+ *  WITHOUT an onExit (quit: `teardownAllSessions`; window close: `teardownWindowTerminals`). Each
+ *  one leaves through the hub's `removeLaunched(…, 'archive')`, the SAME chokepoint as a pty exit.
+ *  The decision is `archiveBoundSessions` (launchRemoval.ts, unit-tested): idempotent, and it never
+ *  throws (a failure logs a code; the quit goes on). */
+function archiveLiveSessions(): void {
   archiveBoundSessions(
     launchService,
-    (terminalId, sessionId) => {
-      const wc = terminalOwners.get(terminalId)
-      if (wc !== undefined) hub?.removeLaunched(sessionId, 'archive')
-    },
-    (message) => console.warn(message),
-    only === undefined ? undefined : (terminalId) => terminalOwners.get(terminalId) === only
+    (_terminalId, sessionId) => hub?.removeLaunched(sessionId, 'archive'),
+    (message) => console.warn(message)
   )
 }
 
@@ -869,7 +856,6 @@ const { registerServerHealthIpc, registerLinksIpc, registerClipboardIpc, registe
     archiveLiveSessions,
     quitExtractor,
     getTerminalManager: () => terminalManager,
-    terminalOwners,
     getHub: () => hub,
     launchedSet
   })
@@ -1268,14 +1254,11 @@ app
     terminalManager = registerTerminalIpc({
       ipc,
       shell: SHELL,
-      terminalOwners,
       getHub: () => hub,
       orphanRegistry,
       getTerminalManager: () => terminalManager,
       getLaunchService: () => launchService,
-      getShellCompanions: () => shellCompanions,
-      requireWorkspacesStore,
-      rulesSnapshot
+      getShellCompanions: () => shellCompanions
     })
 
     // Story 3.2 (FR-11) — register the launch IPC ONCE (after the terminal manager exists, since
@@ -1284,7 +1267,6 @@ app
       ipc,
       shell: SHELL,
       serverHealth,
-      terminalOwners,
       getHub: () => hub,
       launchedSet,
       runningElsewhere,
@@ -1432,10 +1414,13 @@ app
         const server: ApiServer = createApiServer({
           commands: apiCommands,
           context: {
-            // Session truth is the hub's; a launch needs the renderer, so with no window attached
-            // (gone, or not ready yet) the hub gives no seam and the API answers `no_window` (503,
-            // retryable) instead of inventing a board of its own.
+            // Session truth is the hub's; with no window attached (gone, or not ready yet) the hub
+            // gives no board seam and the reads answer `no_window` (503, retryable) instead of
+            // inventing a board of its own.
             seam: () => hub?.apiSeam() ?? null,
+            // A create spawns in main (`hub.launchAndSpawn`), so it needs no window. No hub (SMOKE)
+            // launches nothing: the create answers `no_window` as it always did there.
+            launcher: () => hub?.launchSeam() ?? null,
             // NARROW on purpose (`Pick<…, 'get'>` / `'activeId' | 'get'`): the API reads the
             // operator's own config, it is never a second write path into it.
             templates: requireTemplatesStore(),
@@ -1552,7 +1537,8 @@ app.on('before-quit', (e) => {
       // count did not see still gets its record). Runs only when this quit goes ahead.
       archiveLiveSessions: () => archiveLiveSessions(),
       terminalManager,
-      clearTerminalOwners: () => terminalOwners.clear()
+      // The hub owns what is known per terminal now (spec 2026-11-25 §2).
+      clearTerminalOwners: () => hub?.clearTerminals()
     },
     computeLiveLaunchedSessions,
     computeDeps: {

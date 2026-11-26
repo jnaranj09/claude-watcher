@@ -18,7 +18,8 @@
 //   1. `terminalManager.destroyAll()` — tears down EVERY owned terminal via the
 //      EXISTING `terminalManager.teardown` ordering (port.close() THEN pty.kill(),
 //      idempotent + never-throws; architecture.md:554). REUSE, do NOT reimplement.
-//   2. Clears the `terminalOwners` map (no stale window↔terminalId entries after quit).
+//   2. `clearTerminalOwners()` — the hub forgets its per-terminal state (`hub.clearTerminals`: the
+//      desktop size and the shell-companion entries). The dependency keeps its old name.
 //
 // (Story 6.4: the c9watch feed — and its `feed.stop()` step here — is RETIRED. The
 // native session engine spawns no long-lived child; the hook HTTP listener is closed
@@ -62,9 +63,9 @@ export interface TeardownDeps {
   /** The ONE app-global terminal manager (null if never constructed — quit early). */
   terminalManager: TerminalManager | null
   /**
-   * Clear the terminalOwners map. In production this is `terminalOwners.clear()`;
-   * in tests it is a spy. Called AFTER the manager tears down all terminals so the
-   * map entry for an already-destroyed terminal is not left dangling.
+   * The hub forgets what it holds per terminal. In production this is `hub.clearTerminals()`;
+   * in tests it is a spy. Called AFTER the manager tears down all terminals so no entry for an
+   * already-destroyed terminal is left dangling.
    */
   clearTerminalOwners: () => void
 }
@@ -106,8 +107,7 @@ export function teardownAllSessions(deps: TeardownDeps): void {
   //    B-1/M-2: this is the explicit-main-stop; it runs BEFORE any renderer unmount.
   deps.terminalManager?.destroyAll()
 
-  // 2. Clear the terminalOwners map now that all terminals are destroyed. Any
-  //    pending window.on('closed') terminal-stop loop on this window will see an
-  //    empty map and become a no-op (idempotent convergence).
+  // 2. The hub forgets its per-terminal state now that all terminals are destroyed. The later
+  //    window.on('closed') teardown then finds nothing to stop (idempotent convergence).
   deps.clearTerminalOwners()
 }

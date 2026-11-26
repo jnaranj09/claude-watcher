@@ -66,7 +66,8 @@ export function makeFakeSeam(sessions: ApiSession[] = []): FakeSeam {
 }
 
 export interface FakeContextSeed {
-  /** `null` ⇒ no window: `ctx.seam()` returns null and every command answers 503 `no_window`. */
+  /** `null` ⇒ no window: `ctx.seam()` returns null and the board reads answer 503 `no_window`.
+   *  A create does not: `ctx.launcher()` still launches (main spawns the pty itself). */
   seam: FakeSeam | null
   templates: Template[]
   workspaces: Workspace[]
@@ -81,16 +82,20 @@ export interface FakeContextSeed {
 export function makeFakeContext(over: Partial<FakeContextSeed> = {}): {
   ctx: ApiContext
   seam: FakeSeam | null
+  /** What `ctx.launcher()` hands out: the seam when there is one, else a fake of its own. */
+  launcher: FakeSeam
   log: string[]
 } {
   // `?? makeFakeSeam()` would be wrong here: an EXPLICIT `seam: null` is the no-window case a
   // test is asking for, not an omission to be defaulted away.
   const seam = over.seam === undefined ? makeFakeSeam() : over.seam
+  const launcher = seam ?? makeFakeSeam()
   const templates = over.templates ?? []
   const workspaces = over.workspaces ?? []
   const log: string[] = []
   const ctx: ApiContext = {
     seam: () => seam,
+    launcher: () => launcher,
     templates: {
       get: (id) => templates.find((t) => t.id === id) ?? null,
       list: () => [...templates]
@@ -107,7 +112,7 @@ export function makeFakeContext(over: Partial<FakeContextSeed> = {}): {
     spawnTimeoutMs: 50,
     log: (m) => log.push(m)
   }
-  return { ctx, seam, log }
+  return { ctx, seam, launcher, log }
 }
 
 /** The bearer every test sends. 64 hex-ish chars, the shape `apiToken.ts` mints. */

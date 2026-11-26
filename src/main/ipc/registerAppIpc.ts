@@ -29,7 +29,6 @@ export interface AppIpcDeps {
    *  `teardownAllSessions` runs it first, only once the quit goes ahead. */
   quitExtractor: () => void
   getTerminalManager: () => TerminalManager | null
-  terminalOwners: Map<string, Electron.WebContents>
   /** The session hub; null in smoke mode (nothing live to guard there). */
   getHub: () => SessionHub | null
   launchedSet: LaunchedSet
@@ -53,7 +52,6 @@ export function createAppIpc(deps: AppIpcDeps): AppIpc {
     archiveLiveSessions,
     quitExtractor,
     getTerminalManager,
-    terminalOwners,
     getHub,
     launchedSet
   } = deps
@@ -123,7 +121,8 @@ export function createAppIpc(deps: AppIpcDeps): AppIpc {
           // Past sessions (D-3) — "Quit anyway" archives every live session before the kill.
           archiveLiveSessions: () => archiveLiveSessions(),
           terminalManager: getTerminalManager(),
-          clearTerminalOwners: () => terminalOwners.clear()
+          // The hub owns what is known per terminal now (spec 2026-11-25 §2).
+          clearTerminalOwners: () => getHub()?.clearTerminals()
         },
         computeLiveLaunchedSessions,
         computeDeps: {

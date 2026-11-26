@@ -24,6 +24,11 @@ import { z } from 'zod'
 export const TERMINAL_MIN_DIM = 1
 export const TERMINAL_MAX_DIM = 1000
 
+/** The id prefix of the plain-shell terminals the `#terminals` host opens (`host-term-0`, …): the
+ *  one kind of terminal that has neither a launch recipe nor a shell-companion entry, and that
+ *  `terminal:open` still spawns (spec 2026-11-25 §2 case c). */
+export const HOST_TERMINAL_ID_PREFIX = 'host-term-'
+
 /** The opaque per-terminal id — a non-empty string (blank fails closed, mirroring
  *  SessionSchema's `id`). NEVER the session id and NEVER a pid (F6). */
 const TerminalIdSchema = z.string().min(1)

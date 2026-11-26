@@ -483,14 +483,17 @@ watcher-bridge` right after `--settings` (new and `--resume`), and the env gets
 - **Missing folder refused before anything registers** (UX-11): `launchService.launch` takes a
   required `isDirectory`, throws `folder_missing` (in-app: a toast over the name prompt "That folder
   no longer exists."; API: 409 before the 503s). Dead-pane Reopen not checked. Hook server unbound → API 503
-  `hooks_unavailable` (after `claude_version`, before `no_window`).
+  `hooks_unavailable` (after `claude_version`; a create has no `no_window`).
 - **Every claude spawn goes through `loginShellRun`** (`pty/claudeBin.ts`: the session, the
   `--version` probe, the headless save call). The command is POSIX-quoted (`shellQuote`), so a
   POSIX login shell (sh, bash, zsh, dash, ksh) reads it as before; any other (fish) reads only
   `exec /bin/sh -c "$CLAUDE_WATCHER_LAUNCH_CMD"`, and `/bin/sh` unsets the var before it execs
   claude. Sensor: `src/main/pty/loginShellRun.test.ts` (real bash and fish).
 - **Identity minted at launch:** `claude --session-id <uuid>`; card synthesized immediately via
-  `reducer.upsertLaunched` (status `Connecting`). Identity = stable `id`, never `pid`.
+  `reducer.upsertLaunched` (status `Connecting`). Identity = stable `id`, never `pid`. Main does
+  both at launch, in `hub.launchAndSpawn` (every in-app launch, the API create, goals launches, Past
+  sessions Open / Import / Resume), before any window mounts the terminal; a dead pane's open
+  re-mints through `CH.terminalOpen` case (b) (`ipc/terminalOpenCases.ts`).
 - **Hooks own every status transition** (POST to `127.0.0.1:9279/h/<token>/`). **Zero footprint:**
   `hookSettingsFile.ts` writes each session's hook block into its own file in userData
   (`<userData>/hooks/<random>.json`, folder 0700, file 0600, `sessionFiles.ts`, shared with the

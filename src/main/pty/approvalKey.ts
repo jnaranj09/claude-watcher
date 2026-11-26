@@ -27,6 +27,9 @@
 
 import type { HookStatusChange } from '../c9watch/reducer'
 
+// The phone's Allow and Deny keys (src/shared/remote/keys.ts), re-exported so main reads one name.
+export { ALLOW_KEY, DENY_KEY } from '../../shared/remote/keys'
+
 const APPROVAL_KEYS: ReadonlySet<string> = new Set(['\r', '1', '2'])
 
 /** The status change an input chunk causes on a card in `status`, or null for none. */

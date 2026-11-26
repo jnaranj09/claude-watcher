@@ -1,15 +1,15 @@
-// Story 6.3 — FAST REMOVAL: stopping (CH.terminalStop) or exiting (terminalManager onExit)
-// a launched terminal removes its board card IMMEDIATELY — no dependency on any external
-// event (no SessionEnd hook, no c9watch `stopped` line, no staleness sweep).
+// Story 6.3 — FAST REMOVAL: archiving (CH.sessionArchive) or exiting (terminalManager onExit) a
+// launched terminal removes its board card IMMEDIATELY — no dependency on any external event (no
+// SessionEnd hook, no c9watch `stopped` line, no staleness sweep). `CH.terminalStop` is NOT one of
+// the triggers: a session pty outlives its viewers (spec 2026-11-25 §2).
 //
 // This module is the extracted, injectable REMOVAL DECISION so it is unit-testable without
-// Electron (index.ts wiring itself is untestable in main-unit). index.ts wires it twice:
-//   - the CH.terminalStop handler → `stopTerminalAndRemoveBound` (stop + gated removal),
+// Electron (index.ts wiring itself is untestable in main-unit). The wiring:
+//   - the CH.sessionArchive handler → `stopTerminalAndRemoveBound` (stop + gated removal),
 //   - the terminalManager onExit callback → `removeBoundSession` (the pty already died —
 //     the double-ctrl+c case; no gate needed).
-// The `removeSession` callback is the routing seam: the caller checks the terminal still has an
-// owning window and hands the removal to the SessionHub, which dispatches
-// `reducer.applyHookStatus(id, { kind: 'removed' })` deltas through the
+// The `removeSession` callback is the routing seam: the caller hands the removal to the SessionHub,
+// which dispatches `reducer.applyHookStatus(id, { kind: 'removed' })` deltas through the
 // SAME handleDelta chokepoint every c9watch/hook delta rides (REUSE — no new reducer API).
 //
 // IDEMPOTENT BY CONSTRUCTION: the binding is cleared (unbind) BEFORE the removal is
@@ -44,7 +44,7 @@ export interface StoppableTerminalManager {
  * Remove the launched session bound to `terminalId` (the pty is ALREADY gone — natural exit,
  * or a stop that verifiably landed). Resolves the exact spawn-time binding, clears it FIRST
  * (so a re-entrant/second trigger no-ops), then hands the sessionId to `removeSession`
- * (index.ts routes it through the owning window's reducer → handleDelta → `session.removed`).
+ * (the caller routes it through the hub's reducer → handleDelta → `session.removed`).
  *
  * Returns the removed sessionId, or null when there was nothing bound (a plain-shell
  * terminal, a never-minted launch, or an already-consumed binding). Never throws for a
@@ -63,7 +63,7 @@ export function removeBoundSession(
 }
 
 /**
- * The CH.terminalStop path: stop the terminal, then remove the bound launched session IFF
+ * The CH.sessionArchive path: stop the terminal, then remove the bound launched session IFF
  * THIS stop actually tore the pty down. The gate is decisive against the two no-removal
  * stops:
  *   - a STALE-TOKEN stop (a superseded StrictMode dev cleanup-stop — Story 5.6): the manager
@@ -98,7 +98,7 @@ export interface LastSessionSource extends LaunchBindingSource {
 
 /**
  * Past sessions (D-3/D-4) — the `CH.sessionDelete` path. Stop the terminal and remove its bound
- * card with the `delete` reason (`removeSession` → the owning window's
+ * card with the `delete` reason (`removeSession` → the hub's
  * `removeLaunched(…, 'delete')`, which drops any record for that id), exactly like an Archive but
  * for the reason. THEN drop the history record of the id this terminal last ran, via
  * `removeRecord`.
@@ -135,13 +135,13 @@ export interface BoundSessionsSource extends LaunchBindingSource {
 /**
  * Past sessions (D-3) — ARCHIVE every bound launched session, for the paths that end sessions
  * WITHOUT an onExit: the app quit (`teardownAllSessions` → `terminalManager.destroyAll()`) and a
- * window close (`teardownWindowTerminals` → `terminalManager.stop()`). Both tear the pty down
- * with its exit listener already disposed, so the pty-exit archive never runs; this step runs
- * FIRST, while the reducer still holds each card and `terminalOwners` still routes to its seam.
+ * window close (`teardownWindowTerminals` → `terminalManager.destroyAll()`). Both tear the pty
+ * down with its exit listener already disposed, so the pty-exit archive never runs; this step runs
+ * FIRST, while the reducer still holds each card.
  *
  * Each binding goes through `removeBoundSession` (unbind FIRST, then `archiveSession`), so it is
  * idempotent: a second run finds nothing bound and archives nothing, and the store upserts by id
- * anyway. `include` narrows it to one window's terminals (the window-close path).
+ * anyway. `include` narrows it to some terminals (every one by default).
  *
  * NEVER THROWS — it sits on the quit path, which must always go ahead. A failure on one session is
  * logged by CODE only (never the session id, a name or a path) and the others still archive.
