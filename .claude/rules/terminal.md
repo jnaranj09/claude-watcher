@@ -72,20 +72,21 @@ useEffect(() => {
   `boardStore.applyWatchSnapshot` replaces the board and registers each missing terminal, and
   never moves focus. Plain shells and shell companions are not in the snapshot: after a reload they
   live on with no reader and re-attach when re-opened, or end with their parent. A re-attached
-  terminal gets its screen back as a snapshot (the next bullet). Sensor: `src/main/hub/windowView.reload.test.ts`,
-  `src/preload/watchSnapshotHold.test.ts`, `src/main/window/createWindow.hub.test.ts`,
+  terminal gets its screen back as a snapshot (the next bullet). Sensor:
+  `src/main/hub/windowView.reload.test.ts`, `src/preload/watchSnapshotHold.test.ts`,
+  `src/main/window/createWindow.hub.test.ts`,
   `src/renderer/src/stores/boardStore.snapshot.test.ts`,
   `tests/e2e/reloadKeepsTerminals.e2e.ts`.
 - **One pty, many sinks, a snapshot on attach.** `terminalManager` writes every pty chunk to a
   headless xterm (the mirror, `pty/terminalMirror.ts`, 500 lines of scrollback), then posts it to
   each live sink (`pty/terminalSinks.ts`). A sink attached to a terminal that has printed is
-  registered buffering, the mirror is flushed, and it gets `{type:'snapshot'}` (`@xterm/addon-serialize`),
-  then every later chunk once; `EmbeddedTerminal` resets, writes and acks the snapshot, which counts
-  as one chunk of flow control. Only a window sink may pause the pty; a remote sink never does: past
-  1 MiB of socket backlog it stops posting and, below 64 KiB, gets a fresh snapshot
-  (`code=remote_sink_resync`, `pollSinks`). The mirror is resized with the pty and the resize is
-  queued behind earlier writes. Never replay raw bytes instead (a replay can start inside an escape
-  sequence). Sensor: `src/main/pty/terminalManager.fanout.test.ts`,
+  registered buffering, the mirror is flushed, and it gets `{type:'snapshot'}`
+  (`@xterm/addon-serialize`), then every later chunk once; `EmbeddedTerminal` resets, writes and
+  acks the snapshot, which counts as one chunk of flow control. Only a window sink may pause the
+  pty; a remote sink never does: past 1 MiB of socket backlog it stops posting and, below 64 KiB,
+  gets a fresh snapshot (`code=remote_sink_resync`, `pollSinks`). The mirror is resized with the
+  pty and the resize is queued behind earlier writes. Never replay raw bytes instead (a replay can
+  start inside an escape sequence). Sensor: `src/main/pty/terminalManager.fanout.test.ts`,
   `src/main/pty/terminalSinks.test.ts`, `src/main/pty/terminalMirror.test.ts`,
   `src/renderer/src/terminal/EmbeddedTerminal.snapshot.test.tsx`,
   `tests/e2e/reloadKeepsTerminals.e2e.ts`.
@@ -94,15 +95,17 @@ useEffect(() => {
   the viewer's terminal is this one (its cols×rows), the desktop otherwise. `CH.terminalResize`
   always records the desktop's size (`terminalManager.resize`, and the hub's `lastDesktopSize`) and
   resizes the pty and mirror only while the desktop owns it; an owner change (`refreshSizeOwners`)
-  resizes both and pushes `CH.terminalSizeOwner` (validated at source; a window that mounts while the
-  phone owns is told again on attach). While the phone owns, `EmbeddedTerminal` takes the phone's
-  cols×rows (the ONE local `term.resize(`, in the phone branch of the `onSizeOwner` callback, after
-  main resized the pty; `terminalRules.test.ts` pins it there and nowhere else), shows `Sized for phone` above it, centers it and scrolls inside the pane; its
-  ResizeObserver keeps reporting the size the pane could fit (`proposeDimensions`), never `fit()`.
-  Typing never moves ownership. Sensor: `src/main/pty/sizeOwner.test.ts`,
+  resizes both and pushes `CH.terminalSizeOwner` (validated at source; a window that mounts while
+  the phone owns is told again on attach: `sizeOwnerReplay`, `terminalEvents.test.ts` cover the
+  decision; its call site in the open handler has no test yet). While the phone owns,
+  `EmbeddedTerminal` takes the phone's cols×rows (the ONE local `term.resize(`, in the
+  phone branch of the `onSizeOwner` callback, after main resized the pty; `terminalRules.test.ts`
+  pins it there and nowhere else), shows `Sized for phone` above it, centers it and scrolls inside
+  the pane; its ResizeObserver keeps reporting the size the pane could fit (`proposeDimensions`),
+  never `fit()`. Typing never moves ownership. Sensor: `src/main/pty/sizeOwner.test.ts`,
   `src/renderer/src/terminal/EmbeddedTerminal.sizeOwner.test.tsx`; the CSS (centered, scrolls) is
-  checked by a drive (`.claude/rules/run-app.md`), `tests/acceptance/sizeHandoff.scenario.ts` for the
-  handoff.
+  checked by a drive (`.claude/rules/run-app.md`), `tests/acceptance/sizeHandoff.scenario.ts` for
+  the handoff.
 - **Every key reaches the terminal.** No app menu; a new `before-input-event` `preventDefault`
   steals the key from claude (only one allowed: dev F12).
 - **App takes no key typed into the terminal** (R1): App keydown returns on

@@ -6,6 +6,7 @@
 // rebind keeps the wait open), and after dispose the board takes no writes and no window.
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { request as httpRequest } from 'node:http'
+import { connect } from 'node:net'
 import { CH, type Channel } from '../../shared/ipc/contract'
 import { launchedSession } from '../../__fixtures__/fakeSessions'
 import { createHookChannel } from '../hooks/hookChannel'
@@ -304,6 +305,33 @@ describe('SessionHub', () => {
     expect(hub.getSession(ID)?.sessionName).toBe('proj')
     expect(hub.hasSession(NEW_ID)).toBe(false)
     expect(hub.list().map((x) => x.id)).toEqual([ID])
+  })
+
+  it('handles no delta of a hook request that finishes after dispose', async () => {
+    const lines: string[] = []
+    vi.spyOn(console, 'log').mockImplementation((line: unknown) => {
+      if (typeof line === 'string') lines.push(line)
+    })
+    const { hub, port, token } = await start()
+    const body = hook('PermissionRequest', { tool_name: 'Bash' })
+    // Headers and half the body go in BEFORE the dispose; the rest after it: an in-flight request.
+    const socket = connect(port, '127.0.0.1')
+    await new Promise<void>((r) => socket.once('connect', () => r()))
+    socket.write(
+      `POST /h/${token}/ HTTP/1.1\r\nHost: x\r\ncontent-type: application/json\r\n` +
+        `content-length: ${Buffer.byteLength(body)}\r\nconnection: close\r\n\r\n${body.slice(0, 10)}`
+    )
+    await new Promise((r) => setTimeout(r, 50))
+    hub.dispose()
+    live = null
+    const closed = new Promise<void>((r) => socket.once('close', () => r()))
+    socket.write(body.slice(10))
+    socket.resume()
+    await closed
+    // The reducer took the hook (it answers reads), but the delta pipeline (tray, reminders, the
+    // permission metric, the pushes) did not run for it.
+    expect(hub.getSession(ID)?.status).toBe('NeedsPermission')
+    expect(lines.filter((l) => l.includes('code=permission_requested'))).toEqual([])
   })
 
   it('attaches no window after dispose, and logs a code', async () => {

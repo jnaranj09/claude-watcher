@@ -164,6 +164,37 @@ describe('deltas between the snapshot and the subscribe', () => {
     offSnap()
   })
 
+  it('holds a delta until the held snapshot was handed over, even once subscribed', async () => {
+    push({}, snap('s'))
+    pushEvent({}, removed)
+    const log: string[] = []
+    const offEvents = watch.onEvents(() => log.push('delta'))
+    await flushed()
+    expect(log).toEqual([]) // the snapshot is still held: no delta before it
+    const offSnap = watch.onWatchSnapshot(() => log.push('snapshot'))
+    await flushed()
+    expect(log).toEqual(['snapshot', 'delta'])
+    offEvents()
+    offSnap()
+  })
+
+  it('drops the oldest queued delta past the cap and logs the code', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    push({}, snap('s'))
+    for (let epoch = 1; epoch <= 5001; epoch++) pushEvent({}, { epoch, event: removed.event })
+    const epochs: number[] = []
+    const offEvents = watch.onEvents((p) => epochs.push(p.epoch))
+    const offSnap = watch.onWatchSnapshot(vi.fn())
+    await flushed()
+    expect(epochs).toHaveLength(5000)
+    expect(epochs[0]).toBe(2) // epoch 1, the oldest, was dropped
+    expect(epochs[4999]).toBe(5001)
+    expect(warn).toHaveBeenCalledWith('[claude-watcher][preload] code=held_push_dropped')
+    offEvents()
+    offSnap()
+    warn.mockRestore()
+  })
+
   it('holds launch:requested and launch:correlated the same way', async () => {
     push({}, snap('s'))
     pushLaunch({}, { terminalId: 't9', label: 'x', workspaceId: 'w' })

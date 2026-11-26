@@ -235,7 +235,7 @@ export interface SessionEngine {
 }
 
 // Story 6.4 — the NATIVE SESSION ENGINE, built ONCE by the SessionHub at app-ready and kept until
-// quit (spec 2026-11-25 §1; it was the per-window `watchFeed.ts` before the hub). The
+// quit (spec 2026-11-25 §1; it was built per window before the hub). The
 // engine is: the reducer + tracker + tray + notifier + reminders + rules below, the hook server
 // (status transitions), the Story-6.2 spawn-time launch synthesis (instant card), and the
 // Story-6.3 stop/exit removal. Smoke mode builds no hub, so no engine (index.ts).

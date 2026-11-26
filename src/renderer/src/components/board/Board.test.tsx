@@ -134,7 +134,7 @@ describe('Board — cold-load skeleton (AC-5)', () => {
 describe('Board — cold-load-complete via watch:status (Story 5.3/6.4 — the engine-started push clears the skeleton)', () => {
   it('pushing a status(false) on a fresh zero-session board clears the skeleton and shows the empty board', () => {
     // The renderer-side proof of the engine-started signal: the Story-6.4 native engine's
-    // startup `CH.watchStatus { reconnecting: false }` (`registerWatchFeed`) reaches
+    // startup `CH.watchStatus { reconnecting: false }` (the hub's window view) reaches
     // the Board's onStatus subscription, calls setReconnecting, and flips coldLoaded:true —
     // even when ZERO deltas ever ship (the normal empty cold start). This is the ONLY
     // skeleton-clear path on a fresh, no-launch start; break the signal and this turns red.

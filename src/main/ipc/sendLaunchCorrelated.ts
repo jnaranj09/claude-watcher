@@ -5,8 +5,8 @@ import { LaunchCorrelatedSchema } from '../../shared/schemas/launch'
 // AT SOURCE before send (main→renderer delta; zod-boundaries.md), PATH + CODE only on a miss
 // (Guardrail #6). The renderer's boardStore.addCorrelation is idempotent, so a repeat push for an
 // unchanged pair is free. Two call sites: the spawn-time mint (Story 6.2) and the session-rebind
-// adoption (a live terminal re-pointed at claude's new session id). `wc` is the window's
-// webContents at the spawn, the hub's window sink at the adoption.
+// adoption (a live terminal re-pointed at claude's new session id). `wc` is the hub's window
+// sink at both.
 export function sendLaunchCorrelated(
   wc: { send(channel: Channel, payload: unknown): void; isDestroyed(): boolean },
   terminalId: string,

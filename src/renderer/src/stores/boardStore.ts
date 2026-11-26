@@ -477,10 +477,11 @@ export interface BoardState {
    * workspace are all left EXACTLY as they were, and the operator opens the new card when they
    * choose to.
    *
-   * The terminal still MOUNTS and still spawns its pty: every registry key is folded into
-   * `selectKeptAliveTerminalIds`, and `App.tsx` mounts the focused layer (hidden, via
-   * `hasFocusableTerminal`) whenever that list is non-empty — which runs `EmbeddedTerminal`'s
-   * mount effect, and that is what opens the pty.
+   * The terminal still MOUNTS, but spawns nothing: main spawned its pty at launch
+   * (`hub.launchAndSpawn`).
+   * Every registry key is folded into `selectKeptAliveTerminalIds`, and `App.tsx` mounts the focused
+   * layer (hidden, via `hasFocusableTerminal`) whenever that list is non-empty — which runs
+   * `EmbeddedTerminal`'s mount effect, and that is what attaches a reader to the pty.
    *
    * Registers ONCE, keyed on terminalId, and NEVER restamps `launchedAt` (same rule as
    * `openLaunchedTerminal`, which is now this action plus the view flip, so the two cannot drift).
@@ -876,7 +877,8 @@ export function createBoardStore(options: BoardStoreOptions = {}): BoardStore {
       // Registry ONLY: this action touches NEITHER `viewMode` NOR `focusedTerminalId` NOR the
       // active workspace, which is what lets an API launch mount its terminal (via
       // selectKeptAliveTerminalIds → App's hidden focused layer → EmbeddedTerminal's mount effect,
-      // which spawns the pty) without stealing the view the operator is working in.
+      // which attaches a reader to the pty main already spawned) without stealing the view the
+      // operator is working in.
       const state = get()
       if (state.launchedTerminals[terminalId] !== undefined) return
       const entry: LaunchedTerminal = { terminalId, launchedAt: now(), label, workspaceId }

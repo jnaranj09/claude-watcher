@@ -77,6 +77,9 @@ export interface FakeContextSeed {
   folderExists: boolean
   /** What `ctx.hooksListening` answers (SEC-6). Default true. */
   hooksListening: boolean
+  /** `null` ⇒ `ctx.launcher()` answers null (SMOKE builds no hub): a create answers 503
+   *  `no_window`. Omitted: the seam, or a fake of its own. */
+  launcher: null
 }
 
 export function makeFakeContext(over: Partial<FakeContextSeed> = {}): {
@@ -95,7 +98,7 @@ export function makeFakeContext(over: Partial<FakeContextSeed> = {}): {
   const log: string[] = []
   const ctx: ApiContext = {
     seam: () => seam,
-    launcher: () => launcher,
+    launcher: () => (over.launcher === null ? null : launcher),
     templates: {
       get: (id) => templates.find((t) => t.id === id) ?? null,
       list: () => [...templates]

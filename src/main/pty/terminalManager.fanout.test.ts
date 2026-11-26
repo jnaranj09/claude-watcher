@@ -272,7 +272,7 @@ describe('terminalManager — remote sinks (spec §3)', () => {
     mgr.pollSinks('t1')
     pty.emit('c\r\n') // arrives while the new snapshot is being made
     await settle()
-    expect(logs).toContain('[c9watch][term] code=remote_sink_resync')
+    expect(logs).toContain('[claude-watcher][term] code=remote_sink_resync')
     expect(sent.map((m) => m.type)).toEqual(['snapshot', 'output', 'snapshot', 'output'])
     const rows = (await screenOf(text(sent[2]))).join('\n')
     expect(rows).toContain('a')

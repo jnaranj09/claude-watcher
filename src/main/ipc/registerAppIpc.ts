@@ -16,7 +16,7 @@ import { hubReducers, type SessionHub } from '../hub/sessionHub'
 import type { TrustedIpc } from './trustedIpc'
 
 /** What the app-level registrars (health, links, clipboard, quit) read from the app. The quit
- *  state, the owner map and the link gate are owned by index.ts; the terminal manager and the
+ *  state and the link gate are owned by index.ts; the terminal manager and the
  *  session hub are GETTERS. */
 export interface AppIpcDeps {
   ipc: TrustedIpc

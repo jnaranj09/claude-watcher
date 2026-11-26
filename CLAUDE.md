@@ -44,15 +44,16 @@ need `build:dir` + `smoke` (proves node-pty survives packaging — load-bearing)
 
 ## Architecture
 
-- `src/main/` — main process. **node-pty runs HERE only.** `c9watch/` (reducer → enrich → ship; historical name),
-  `hooks/`, `pty/`, `kde/`, `lifecycle/`, `persistence/`, `api/`, `themes/`, `mods/` (mod installs + host, Context),
-  `ipc/` (trusted wrapper + every `register*Ipc`), `window/` (`createWindow`, the session engine). `index.ts` = lifecycle + wiring only.
-- `src/main/hub/` — `SessionHub`: main's session truth for the app's life, built once at app-ready before the window (none under SMOKE); the window attaches a `WindowPort`.
+- `src/main/` — main process. **node-pty runs HERE only.** `c9watch/` (reducer → enrich → ship;
+  historical name), `hooks/`, `pty/`, `kde/`, `lifecycle/`, `persistence/`, `api/`, `themes/`,
+  `mods/` (mod installs + host, Context), `ipc/` (trusted wrapper + every `register*Ipc`), `window/`
+  (`createWindow`). `index.ts` = lifecycle + wiring only.
+- `src/main/hub/` — `SessionHub` + the session engine: main's session truth for the app's life,
+  built once at app-ready before the window (none under SMOKE); the window attaches a `WindowPort`.
 - `src/preload/` — typed `contextBridge` seam; renderer never gets `ipcRenderer`/Node.
 - `src/renderer/` — React UI (sandboxed), view-state in Zustand (`stores/boardStore.ts`).
 - `src/mod/` — mods claude loads via `--plugin-dir`: `watcher-bridge` (reports), `watcher-memory`.
-- `src/shared/` — `ipc/contract.ts` (`CH` registry + payload types), `schemas/hookEvent.ts`
-  (hook-POST adapter), `schemas/session.ts`.
+- `src/shared/` — `ipc/contract.ts` (`CH` registry), `schemas/hookEvent.ts` (hook POST), `schemas/session.ts`.
 - `src/__fixtures__/` — fake hook feed, launched-session fixtures (never shipped).
 
 Flow (one-way): launch spawn (minted `--session-id` + a channel token) → `reducer.upsertLaunched`;
@@ -66,10 +67,13 @@ selectors → components. Renderer never invents/mutates session truth.
 2. **Never-crash past the boundary** — one bad session must not take down the board.
 3. **Typed IPC** (`rules/ipc.md`): every channel is `CH.*`, never a literal (ESLint
    `local-ipc/no-literal-channels`). New channel = contract → schema → main handler → preload + test.
-4. **xterm imperative** (`rules/terminal.md`): refs only, never `useState`/store; one node-pty per
-   xterm; hide kept-alive frames with `visibility:hidden` on the whole frame.
+4. **xterm imperative** (`rules/terminal.md`): refs only, never `useState`/store; hide kept-alive
+   frames with `visibility:hidden` on the whole frame.
+   - One pty, many sinks: one node-pty per terminal, main owns spawn and stop; a window mount only
+     attaches a reader, and the phone's `view` owns the pty size while it shows that terminal.
 5. **State ownership** (`rules/state.md`): session truth = main; view-state = Zustand; derived =
    selectors. Inject `now()`.
+   - The hub holds session truth: one `SessionHub` for the app's life, never one per window.
 6. **UI shape** (`rules/design.md`): one `ManageDialog` shell for every config surface; banned:
    native `<select>`, bare text `<input>`, `<button className>`, hand-made popovers, bare
    error/success lines (→ `Callout`), raw spacing (→ `--gap-*`/`--inset-*` roles) (each has a
@@ -91,13 +95,10 @@ every exit is archived or deleted with a reason; min claude version is checked a
   Existing `c9watch` dirs/`CH.watch*`/`[c9watch]` logs/`c9watch-settings.json` are a PENDING rename
   (needs a migration) — don't rename in passing. `rg -w c9watch src/` must never show a CLI spawn.
 
-## Goals (`src/main/goals/`; rules: `.claude/rules/session-engine.md`)
+## Goals (`src/main/goals/`) and Memory (`src/main/memory/`); rules: `.claude/rules/session-engine.md`
 
-`claude-watcher-goals.json`; MCP on the HOOK listener `/mcp/goals` (SEC-6); tokens memory-only.
-
-## Memory (`src/main/memory/`; rules: `.claude/rules/session-engine.md`)
-
-`claude-watcher-memory.db` (`node:sqlite`, only via `memory/memoryDb.ts`); items global or per
+Goals: `claude-watcher-goals.json`; MCP on the HOOK listener `/mcp/goals` (SEC-6); tokens memory-only.
+Memory: `claude-watcher-memory.db` (`node:sqlite`, only via `memory/memoryDb.ts`); items global or per
 workspace; MCP `/mcp/memory` (own tokens); the agent never deletes or pins. Recall in a running
 session: `watcher-memory` → `/mod/memory/*`. Saves (`memory/extract/`): headless `claude -p` from
 main (never a hook or node-pty); a value needs its quote in the transcript; never closes a task.
@@ -164,18 +165,17 @@ answered; only `index.ts` may import `ipcMain` (guard). Exception: electron-stor
 `electron-store-get-data` listener (unreachable: the preload exposes no `sendSync`). Packaged fuses:
 no RunAsNode / NODE_OPTIONS / `--inspect`, asar-only (`electron-builder.yml`). **Smoke channels
 exist only under `C9_SMOKE=1`** (`smoke/smokeIpc.ts`, SEC-8): `CH.ptyStart`/`ptyInput`/`ptyResize`/
-`smokeReport` go through `registerSmokeIpc`; `CH.smokeConfig` is always registered. **`CH.driveFakePhoneView` and `window.drive` exist only in the drive and e2e profiles** (`registerDriveIpc.ts`, guard `driveIpc.guard.test.ts`). **A session id is no credential** (on argv): hooks, `/mod/report`, `/mod/prompt` need its channel token in the path (`hooks/hookChannel.ts`; 401 without, 403 for another live session; T-D13).
+`smokeReport` go through `registerSmokeIpc`; `CH.smokeConfig` is always registered. **A session id is no credential** (on argv): hooks, `/mod/report`, `/mod/prompt` need its channel token in the path (`hooks/hookChannel.ts`; 401 without, 403 for another live session; T-D13).
+- **`CH.driveFakePhoneView` and `window.drive` exist only in the drive and e2e profiles**
+  (`registerDriveIpc.ts`, guard `driveIpc.guard.test.ts`).
 
-## No application menu (`appMenu/appMenu.ts`)
+## No application menu (`appMenu/appMenu.ts`); focused-view keys (`lib/terminalFocus.ts`, R1/R27/R10)
 
-Linux/Windows: none; macOS: app + Edit only. The default menu ate claude's keys (Ctrl+R, Ctrl+M,
+Linux/Windows: no menu; macOS: app + Edit only. The default menu ate claude's keys (Ctrl+R, Ctrl+M,
 F11, Alt). Never bring back `optimizer.watchWindowShortcuts`. DevTools in dev = F12 only.
-Playwright key presses skip accelerators — can't prove a key reaches the pty.
-
-## Focused-view keys (`lib/terminalFocus.ts`, R1/R27/R10)
-
-claude keeps every key while its terminal has focus (Ctrl+W, Ctrl+N, Esc). App keydown skips keys
-from inside `.xterm` (`isInsideTerminal`). **No key archives** (R27) — only the Archive button.
+Playwright key presses skip accelerators — can't prove a key reaches the pty. claude keeps every
+key while its terminal has focus (Ctrl+W, Ctrl+N, Esc). App keydown skips keys from inside `.xterm`
+(`isInsideTerminal`). **No key archives** (R27) — only the Archive button.
 Focus lands IN the terminal on every switch (`takeFocus`), never from a hidden mount or out of an
 open dialog. `Esc to return` shows only while focus is outside.
 

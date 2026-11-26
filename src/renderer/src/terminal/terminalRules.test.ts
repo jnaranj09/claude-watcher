@@ -45,7 +45,15 @@ const sf = ts.createSourceFile(
 function termResizeCalls(): ts.CallExpression[] {
   const out: ts.CallExpression[] = []
   const visit = (n: ts.Node): void => {
-    if (ts.isCallExpression(n) && n.expression.getText(sf) === 'term.resize') out.push(n)
+    if (
+      ts.isCallExpression(n) &&
+      ts.isPropertyAccessExpression(n.expression) &&
+      ts.isIdentifier(n.expression.expression) &&
+      n.expression.expression.text === 'term' &&
+      n.expression.name.text === 'resize'
+    ) {
+      out.push(n)
+    }
     ts.forEachChild(n, visit)
   }
   visit(sf)

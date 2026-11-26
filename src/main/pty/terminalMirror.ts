@@ -66,7 +66,7 @@ export function createTerminalMirror(
       } catch {
         // xterm refuses a write once more than 50 MB waits to be parsed: this chunk is lost to the
         // mirror, and must never escape into the pty's data listener.
-        log('[c9watch][term] code=mirror_write_failed')
+        log('[claude-watcher][term] code=mirror_write_failed')
       }
     },
     resize(c, r) {

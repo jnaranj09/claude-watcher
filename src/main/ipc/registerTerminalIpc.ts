@@ -27,10 +27,10 @@ import { removeBoundSession } from '../pty/launchRemoval'
 // shellCompanion.test.ts). The four-case open decision is terminalOpenCases.ts.
 import { isOrphanCompanionId, type ShellCompanionRegistry } from '../pty/shellCompanion'
 import { buildPtyEnv } from '../pty/ptyEnv'
-import { interruptKeyName, isInterruptKey } from '../pty/interruptKey'
 import type { OrphanRegistry } from '../hooks/sessionRebind'
 import type { SessionHub } from '../hub/sessionHub'
 import type { TrustedIpc } from './trustedIpc'
+import { handleTerminalExit, routeTerminalInput, sizeOwnerReplay } from './terminalEvents'
 import {
   openTerminalCase,
   type TerminalOpenDeps,
@@ -162,54 +162,25 @@ export function registerTerminalIpc(deps: TerminalIpcDeps): TerminalManager {
   // mirror the Story-0.1 spike (buildPtyEnv strips the smoke vars).
   const manager = createTerminalManager({
     spawnDefaults: { file: SHELL, cwd: os.homedir(), env: buildPtyEnv() },
-    // ESCAPE (and CTRL+C on a Working card, ST-4) = INTERRUPT. Probe-verified on claude 2.1.250
-    // (Ctrl+C on 2.1.289): interrupting a turn fires NO hook of any kind, and when interrupted
-    // early it leaves no transcript trace either —
-    // claude just cancels and restores the prompt. So the keystroke the app is already
-    // forwarding is the ONLY evidence the session went idle, and without it the card keeps
-    // saying `Working` until the operator next uses the session.
-    //
-    // After an interrupt claude sits at its prompt waiting, and the operator is the one who
-    // pressed the key — so this is idle-by-truth: the calm column, no notification. Guarded
-    // on an ACTUAL status change (`interruptDemotes`) so a stray Escape (closing a menu) or a
-    // Ctrl+C at an idle prompt cannot emit a pointless delta. Never logs `data` — that is what the operator is typing.
-    onInput: (terminalId, data, source) => {
-      // Only single-key chunks matter (Escape, Ctrl+C, or an answer to a permission prompt); a paste
-      // or typed text is never looked up.
-      if (data.length !== 1) return
-      // The hub knows the session: only an app-LAUNCHED terminal has one; a plain shell has none,
-      // and an Escape there is just an Escape.
-      const hub = getHub()
-      const sessionId = hub?.sessionIdForTerminal(terminalId) ?? null
-      if (hub === null || sessionId === null) return
-      if (!isInterruptKey(data)) {
-        hub.keyLaunched(sessionId, data, source)
-        return
-      }
-      // The key was SEEN on the pty. What the board then does about it is logged by
-      // demoteOnInterrupt (`interrupt_key` when it demotes) — two facts, two lines.
-      console.log(
-        `[c9watch][pty] code=interrupt_key_seen session=${sessionId} key=${interruptKeyName(data)}`
-      )
-      hub.interruptLaunched(sessionId, data)
-    },
-    onExit: (terminalId, exitCode, signal) => {
-      // Session-rebind — a dead pty can never be adopted, so drop any orphan record for it.
-      // `claim` already gates on liveness, so this is hygiene (bounded memory), not correctness.
-      orphanRegistry.clear(terminalId)
-      // Dead-pane push FIRST, THEN the Story-6.3 card removal — the renderer receives
-      // CH.terminalExit (the pane flips dead) before `session.removed` (the card vanishes).
-      // With no window attached there is no pane to flip.
-      const win = getHub()?.window() ?? undefined
-      pushDeadPane(win && ((ch, p) => win.send(ch, p)), terminalId, exitCode, signal)
-      removeBoundCard(terminalId)
-      getHub()?.terminalEnded(terminalId)
-      // Card shell pane — the shell dies with its parent. A session pty no longer ends on a
-      // `terminal:stop` (its pane unmounting only detaches a reader), so the parent's own exit is
-      // where its companion stops.
-      const manager = getTerminalManager()
-      if (manager !== null) stopCompanionOfEndedParent(terminalId, manager, getShellCompanions())
-    },
+    // ESCAPE / CTRL+C = INTERRUPT and permission-prompt answers: `routeTerminalInput` (why, and
+    // what the board does about it).
+    onInput: (terminalId, data, source) => routeTerminalInput(getHub(), terminalId, data, source),
+    onExit: (terminalId, exitCode, signal) =>
+      handleTerminalExit(terminalId, exitCode, signal, {
+        clearOrphan: (id) => orphanRegistry.clear(id),
+        pushDeadPane: (id, code, sig) => {
+          const win = getHub()?.window() ?? undefined
+          pushDeadPane(win && ((ch, p) => win.send(ch, p)), id, code, sig)
+        },
+        removeBoundCard,
+        terminalEnded: (id) => getHub()?.terminalEnded(id),
+        // A session pty no longer ends on a `terminal:stop` (its pane unmounting only detaches a
+        // reader), so the parent's own exit is where its companion stops.
+        stopCompanion: (id) => {
+          const manager = getTerminalManager()
+          if (manager !== null) stopCompanionOfEndedParent(id, manager, getShellCompanions())
+        }
+      }),
     // The phone's view is the hub's remote viewer; the size owner is derived from it (spec §4).
     remoteView: () => {
       for (const v of getHub()?.viewers() ?? []) if (v.kind === 'remote') return v
@@ -301,10 +272,8 @@ export function registerTerminalIpc(deps: TerminalIpcDeps): TerminalManager {
     // and a stale cleanup-stop (carrying an older token) self-identifies as a no-op.
     terminalManager.attach(terminalId, { id: openToken, port: adaptMessagePort(port1) })
     // A window mounting while the phone owns the size (a reload) missed the push: say it again.
-    const owner = terminalManager.sizeOwnerOf(terminalId)
-    if (owner !== null && owner.owner === 'phone') {
-      pushSizeOwner((ch, p) => !wc.isDestroyed() && wc.send(ch, p), owner)
-    }
+    const replay = sizeOwnerReplay(terminalManager.sizeOwnerOf(terminalId))
+    if (replay !== null) pushSizeOwner((ch, p) => !wc.isDestroyed() && wc.send(ch, p), replay)
     // Transfer port2 to the renderer, ECHOING the renderer's per-open `openToken` (Story 5.4)
     // alongside the terminalId so the renderer can pair THIS port to THIS open. The token
     // disambiguates a re-open of the SAME terminalId (a StrictMode dev double-mount, a reload, or

@@ -80,14 +80,8 @@
   {
     "file": "src/main/ipc/registerTerminalIpc.ts",
     "name": "registerTerminalIpc",
-    "crap": 156,
-    "reason": "pinned at T16 start (2026-11-24)"
-  },
-  {
-    "file": "src/main/ipc/registerTerminalIpc.ts",
-    "name": "registerTerminalIpc.onInput",
-    "crap": 42,
-    "reason": "pinned at T16 start (2026-11-24)"
+    "crap": 210,
+    "reason": "android remote: onInput, onExit and the size-owner replay moved to terminalEvents.ts; was 552 at T16 start (2026-11-24)"
   },
   {
     "file": "src/main/kde/tray.ts",
@@ -122,7 +116,7 @@
   {
     "file": "src/renderer/src/App.tsx",
     "name": "App",
-    "crap": 69.06,
+    "crap": 69.02,
     "reason": "pinned at T16 start (2026-11-24)"
   },
   {
@@ -188,7 +182,7 @@
   {
     "file": "src/renderer/src/terminal/EmbeddedTerminal.tsx",
     "name": "EmbeddedTerminal",
-    "crap": 69.35,
+    "crap": 67.02,
     "reason": "pinned at T16 start (2026-11-24)"
   },
   {

@@ -231,8 +231,8 @@ function App(): React.JSX.Element {
   // (`registerLaunchedTerminal`), never the name prompt's `openLaunchedTerminal`: an API create is
   // not the operator's own click, so it must NOT move the view out of the terminal they are typing
   // in (nor leave the focused terminal in a workspace that is not the active one, which it would
-  // whenever the template belongs elsewhere). The terminal still mounts hidden and spawns its pty —
-  // the registry key is what keeps it alive. The renderer invents nothing: the label and the
+  // whenever the template belongs elsewhere). The terminal still mounts hidden and attaches to the pty
+  // main already spawned — the registry key is what keeps it mounted. The renderer invents nothing: the label and the
   // workspace are main's.
   // Guarded like `window.quit`: older App tests stub only the bridges they touch (AR-12).
   useEffect(() => {

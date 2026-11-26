@@ -117,7 +117,7 @@ describe('Phase 2 end-to-end — hook event → board column (the whole point)',
 
   it('/clear on a live pty: the kept card leaves its old status for idle (ST-7)', () => {
     // Probe (claude 2.1.289): /clear sends `SessionEnd reason:"clear"` for the OLD id and no
-    // SessionStart (claude refuses http hooks for it). The pty lives on, so watchFeed keeps the
+    // SessionStart (claude refuses http hooks for it). The pty lives on, so the session engine keeps the
     // card and applies clearedSessionStatus — claude sits at an empty prompt.
     const id = 'e2e0clr0-0000-4000-8000-000000000001'
     const reducer = createReducer({ now: () => FIXED_NOW })
@@ -137,7 +137,7 @@ describe('Phase 2 end-to-end — hook event → board column (the whole point)',
       reason: 'clear'
     })
     expect(hookStatus(evt)).toEqual({ kind: 'removed' })
-    // watchFeed's SessionEnd step, with the real reducer behind it.
+    // the session engine's SessionEnd step, with the real reducer behind it.
     const kept = keepCardOnLiveSessionEnd(evt, {
       launch: { terminalIdFor: (s) => (s === id ? 'term-1' : null) },
       live: { has: (t) => t === 'term-1' },
@@ -334,7 +334,7 @@ describe('Phase 2 end-to-end — hook event → board column (the whole point)',
           const change = hookStatus(HookEventSchema.parse({ session_id: id, ...body }))
           if (change !== null) reducer.applyHookStatus(id, change)
         },
-        // watchFeed's keyLaunched seam.
+        // the session engine's keyLaunched seam.
         key: (data) => {
           applyApprovalKey(
             status(),
@@ -343,7 +343,7 @@ describe('Phase 2 end-to-end — hook event → board column (the whole point)',
             () => undefined
           )
         },
-        // watchFeed's demoteOnInterrupt sends exactly this change.
+        // the session engine's demoteOnInterrupt sends exactly this change.
         interrupt: () => {
           reducer.applyHookStatus(id, { kind: 'status', status: 'WaitingForInput' })
         },

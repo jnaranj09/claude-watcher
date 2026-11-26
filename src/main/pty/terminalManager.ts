@@ -410,7 +410,7 @@ export function createTerminalManager(options: TerminalManagerOptions): Terminal
   /** A live sink whose socket has drained below the low mark gets a fresh snapshot. */
   function resyncIfDue(live: LiveTerminal, sink: Sink): void {
     if (sink.state !== 'live' || !sink.resyncDue()) return
-    log('[c9watch][term] code=remote_sink_resync')
+    log('[claude-watcher][term] code=remote_sink_resync')
     startSnapshot(live, sink)
   }
 

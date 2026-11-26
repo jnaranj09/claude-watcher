@@ -116,7 +116,7 @@ describe('terminalMirror', () => {
       for (let i = 0; i < 4; i++) m.write(big) // past the 50 MB pending limit
     }).not.toThrow()
     expect(logs.length).toBeGreaterThan(0)
-    expect(logs.every((l) => l === '[c9watch][term] code=mirror_write_failed')).toBe(true)
+    expect(logs.every((l) => l === '[claude-watcher][term] code=mirror_write_failed')).toBe(true)
     m.dispose()
   })
 })
