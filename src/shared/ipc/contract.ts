@@ -613,6 +613,25 @@ export type WatchStatus = {
 }
 
 /**
+ * `watch:snapshot` push: main -> renderer, sent on EVERY load of the window's page (first load,
+ * reload, crash recovery), followed by `CH.watchStatus { reconnecting: false }`. The whole board
+ * (`sessions`: the enriched `session.updated` fields without `type`) and every live session
+ * terminal, so a reloaded renderer replaces its board and registers the terminals again (label,
+ * workspace and session binding) while their ptys lived on. Validated AT SOURCE
+ * (`WatchSnapshotSchema`); the preload holds the latest one until the renderer subscribes.
+ */
+export type WatchSnapshotPayload = {
+  sessions: Omit<SessionUpdatedEvent, 'type'>[]
+  terminals: {
+    terminalId: string
+    /** The session the terminal is bound to; null before the binding exists. */
+    sessionId: string | null
+    label: string
+    workspaceId: string
+  }[]
+}
+
+/**
  * Story 2.2 (FR-9) — `attention:activate` push payload: main → renderer.
  *
  * Fired when the operator ACTIVATES an attention notification. It carries ONLY the

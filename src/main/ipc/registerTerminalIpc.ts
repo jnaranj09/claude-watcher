@@ -188,6 +188,7 @@ export function registerTerminalIpc(deps: TerminalIpcDeps): TerminalManager {
       const win = getHub()?.window() ?? undefined
       pushDeadPane(win && ((ch, p) => win.send(ch, p)), terminalId, exitCode, signal)
       removeBoundCard(terminalId)
+      getHub()?.terminalEnded(terminalId)
       // Card shell pane — the shell dies with its parent. A session pty no longer ends on a
       // `terminal:stop` (its pane unmounting only detaches a reader), so the parent's own exit is
       // where its companion stops.

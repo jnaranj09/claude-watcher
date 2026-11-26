@@ -62,6 +62,20 @@ useEffect(() => {
   that never acks pauses the pty, so a sink whose port closes is dropped. Never kill a session pty
   or archive a card from an unmount. Sensor: `src/main/pty/terminalManager.attach.test.ts`,
   `src/main/ipc/terminalOpenCases.test.ts`.
+- **A reload gets its board and terminals back from main.** On every load of the page the window's
+  view (`hub/windowView.ts`) sends `CH.watchSnapshot` (the cards and the live session terminals,
+  with label, workspace and session binding), then `CH.watchStatus`; a crashed renderer is
+  reloaded (at most 3 times in 60 s; past that cap the window stays dead until the app restarts).
+  The view is built before the page loads, so the first load gets a snapshot too. The preload holds
+  the latest snapshot until the renderer subscribes, and queues the board deltas and launch pushes
+  that follow it (cleared by a newer snapshot, flushed after the snapshot is handed over);
+  `boardStore.applyWatchSnapshot` replaces the board and registers each missing terminal, and
+  never moves focus. Plain shells and shell companions are not in the snapshot: after a reload they
+  live on with no reader and re-attach when re-opened, or end with their parent. A re-attached
+  terminal shows only new output until the screen snapshot exists. Sensor: `src/main/hub/windowView.reload.test.ts`,
+  `src/preload/watchSnapshotHold.test.ts`, `src/main/window/createWindow.hub.test.ts`,
+  `src/renderer/src/stores/boardStore.snapshot.test.ts`,
+  `tests/e2e/reloadKeepsTerminals.e2e.ts`.
 - **Every key reaches the terminal.** No app menu; a new `before-input-event` `preventDefault`
   steals the key from claude (only one allowed: dev F12).
 - **App takes no key typed into the terminal** (R1): App keydown returns on

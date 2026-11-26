@@ -10,7 +10,7 @@
 //
 // Smoke mode builds no hub (index.ts): its hook listener would bind the port the packaged app holds.
 // Every caller that once looked a per-window map up by `event.sender` asks the hub instead.
-import { CH, type Channel } from '../../shared/ipc/contract'
+import { CH, type Channel, type WatchSnapshotPayload } from '../../shared/ipc/contract'
 import { LaunchRequestedSchema } from '../../shared/schemas/launch'
 import type { Session } from '../../shared/schemas/session'
 import type { ApiSeam } from '../api/apiSeam'
@@ -23,6 +23,7 @@ import { SHELL_COMPANION_SUFFIX } from '../pty/shellCompanion'
 import { buildLaunchedSession } from '../pty/launchSynthesis'
 import { launchTags } from '../rules/launchTags'
 import type { RulesEngine } from '../rules/rulesEngine'
+import { buildWatchSnapshot, type SnapshotTerminal } from './watchSnapshot'
 import { createSessionEngine, type LaunchBoardSeam, type SessionEngineDeps } from './sessionEngine'
 import type { WindowPort } from './windowView'
 
@@ -44,6 +45,13 @@ export interface SessionHub extends LaunchBoardSeam {
   attachWindow(port: WindowPort): void
   /** The window's `closed`: no more pushes, no window viewer. */
   detachWindow(): void
+  /** The board and the live session terminals as the window's page loads (`CH.watchSnapshot`,
+   *  spec §1 "Renderer reload or crash recovery"), validated at source; null when the payload
+   *  failed its schema (logged). The window's view calls it on every load. */
+  watchSnapshot(): WatchSnapshotPayload | null
+  /** A session terminal's pty ended (its own exit): forget its label and workspace. A stop with no
+   *  exit event (Archive, Delete) is forgotten at the next `watchSnapshot`. */
+  terminalEnded(terminalId: string): void
   /** The attached window, or null (the Quit guard raises it and pushes its modal through it). */
   window(): WindowPort | null
   /** UX-13 — the terminal the window's focused view shows (`CH.viewFocusedTerminal`), null on the
@@ -133,6 +141,10 @@ export function createSessionHub(deps: SessionHubDeps): SessionHub {
   /** Terminals `launchAndSpawn` spawned that no window has opened yet. */
   const awaitingFirstOpen = new Set<string>()
 
+  /** The label and workspace of every terminal `launchAndSpawn` spawned: a reloaded window
+   *  registers the live ones again from it (`watchSnapshot`). Cleared on quit. */
+  const launchedTerminals = new Map<string, SnapshotTerminal>()
+
   /** The most recent `CH.terminalResize`, for any terminal; null until the first one. */
   let lastDesktopSize: { cols: number; rows: number } | null = null
 
@@ -155,6 +167,9 @@ export function createSessionHub(deps: SessionHubDeps): SessionHub {
     // Workspaces — stamp main's OWN active-workspace pointer at synthesis time; a launch that
     // names its workspace (a template's own scope, a past session's) lands there.
     const workspaceId = minted.workspaceId ?? deps.requireWorkspacesStore().activeId()
+    // Remembered for the window's reload recovery (`watchSnapshot`). A respawn (case b) lands here
+    // too, so its entry comes back with the pty.
+    launchedTerminals.set(terminalId, { label: minted.displayName, workspaceId })
     engine.board.upsertLaunched(
       buildLaunchedSession(
         minted,
@@ -231,6 +246,23 @@ export function createSessionHub(deps: SessionHubDeps): SessionHub {
       port = null
       focusedTerminalId = null
     },
+    terminalEnded: (terminalId) => {
+      launchedTerminals.delete(terminalId)
+    },
+    watchSnapshot: () => {
+      const manager = deps.getTerminalManager()
+      for (const terminalId of [...launchedTerminals.keys()]) {
+        if (manager?.has(terminalId) !== true) launchedTerminals.delete(terminalId)
+      }
+      return buildWatchSnapshot({
+        sessions: reducer.snapshotMap().values(),
+        tracker: engine.tracker,
+        isLaunched: (id) => deps.launchedSet.has(id),
+        terminals: launchedTerminals,
+        isLive: (terminalId) => manager?.has(terminalId) === true,
+        sessionIdFor
+      })
+    },
     window: () => port,
     setFocusedTerminal: (terminalId) => {
       // A late push after the window went must not leave a stale entry behind.
@@ -266,6 +298,7 @@ export function createSessionHub(deps: SessionHubDeps): SessionHub {
     clearTerminals: () => {
       lastDesktopSize = null
       awaitingFirstOpen.clear()
+      launchedTerminals.clear()
       const companions = deps.getShellCompanions()
       for (const id of companions?.terminalIds() ?? []) {
         companions?.stopFor(id.slice(0, -SHELL_COMPANION_SUFFIX.length))

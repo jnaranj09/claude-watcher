@@ -317,8 +317,7 @@ Landed walks today:
   names) and the `local-ipc/no-literal-channels` ESLint rule. Planned: every `CH.*` key has an
   identifier reference (AST, or comments stripped) in a non-test file (the shared meaning above)
   in `src/main` and in one in `src/preload`. An unreferenced channel is deleted, together with
-  every doc line that names it (rule 5). `CH.watchSnapshot` is unreferenced today but is kept: the
-  Android remote spec gives it its first use.
+  every doc line that names it (rule 5).
 - **(c) Log codes.** Planned, scoped to the harnesses that wait on a running app's log
   (`tests/e2e`, `tests/drive`, `tests/smoke`): every exact `code=<token>` there (the whole
   token, so `interrupt_key` is not passed by `interrupt_key_seen`) is emitted by a non-test file

@@ -10,6 +10,7 @@
 import type {
   WatchEventsPayload,
   WatchStatus,
+  WatchSnapshotPayload,
   AttentionActivatePayload,
   AttentionReminderPayload,
   Settings,
@@ -93,6 +94,8 @@ declare global {
       onEvents(cb: (payload: WatchEventsPayload) => void): () => void
       // Story 5.3/6.4 — the watch:status subscription (the engine-started cold-load signal).
       onStatus(cb: (status: WatchStatus) => void): () => void
+      // Reload recovery (spec 2026-11-25 §1) — the board and live terminals on every page load.
+      onWatchSnapshot(cb: (snapshot: WatchSnapshotPayload) => void): () => void
     }
     // Story 2.2 (FR-9) — mirrors src/preload/index.ts `attentionApi`. The in-app
     // open-the-session subscription (the operator clicked a notification).

@@ -35,6 +35,8 @@ import type {
   Goal,
   Task,
   WatchEventsPayload,
+  WatchSnapshotPayload,
+  SessionUpdatedEvent,
   QuitGuardPayload
 } from '../../../shared/ipc/contract'
 // Workspaces (Task 9a) — `useColumnSessions` is a REACT HOOK (not a pure selector), so it is
@@ -220,6 +222,28 @@ export type HeroColumn = Extract<Column, 'needs-you' | 'working'>
  * denormalized copy of a literal (AC-8's spirit).
  */
 export const HERO_COLUMN: HeroColumn = 'needs-you'
+
+/** The projection of one validated card: a live `session.updated` delta or a snapshot's card (the
+ *  same fields; `type` is the only difference). Built purely from main's validated values. */
+function boardSessionOf(event: Omit<SessionUpdatedEvent, 'type'>): BoardSession {
+  return {
+    id: event.id,
+    sessionName: event.sessionName,
+    projectPath: event.projectPath,
+    status: event.status,
+    pid: event.pid,
+    column: event.column,
+    enteredColumnAt: event.enteredColumnAt,
+    workspaceId: event.workspaceId,
+    tagIds: event.tagIds,
+    ...(event.pendingToolName !== undefined ? { pendingToolName: event.pendingToolName } : {}),
+    ...(event.pendingToolDetail !== undefined
+      ? { pendingToolDetail: event.pendingToolDetail }
+      : {}),
+    ...(event.nameSyncPending === true ? { nameSyncPending: true } : {}),
+    ...(event.launchedAt !== undefined ? { launchedAt: event.launchedAt } : {})
+  }
+}
 
 /** Story 3.4 — return a shallow copy of `record` without `key` (immutable delete). Pure; no
  *  mutation of the input. Used to clear an ack/binding entry on a c9watch column-leave/removal. */
@@ -413,6 +437,12 @@ export interface BoardState {
   filtersByWorkspace: Readonly<Record<string, SessionFilters>>
   /** Reduce ONE validated, epoch-framed delta. Discards stale-epoch deltas. */
   applyWatchEvent: (payload: WatchEventsPayload) => void
+  /** Reload recovery (spec 2026-11-25 §1) — main's `CH.watchSnapshot` push on every page load.
+   *  REPLACES the board with the snapshot's cards, registers each live terminal that is missing
+   *  (label, workspace, and the session binding), and flips `coldLoaded`. Focus, view mode, the
+   *  active workspace and already-registered terminals are untouched. A selection or an
+   *  acknowledge for a card the snapshot no longer holds is dropped. */
+  applyWatchSnapshot: (snapshot: WatchSnapshotPayload) => void
   /** Consume main's `CH.watchStatus` push — the Story-5.3 COLD-LOAD-COMPLETE signal the
    *  Story-6.4 native engine emits at start (`{ reconnecting: false }`, twice as belt-and-
    *  suspenders): any push flips `coldLoaded` so the skeleton clears even when no delta
@@ -724,25 +754,7 @@ export function createBoardStore(options: BoardStoreOptions = {}): BoardStore {
 
       if (event.type === 'session.updated') {
         // Upsert the projection. Built PURELY from the validated delta — no re-parse.
-        const next: BoardSession = {
-          id: event.id,
-          sessionName: event.sessionName,
-          projectPath: event.projectPath,
-          status: event.status,
-          pid: event.pid,
-          column: event.column,
-          enteredColumnAt: event.enteredColumnAt,
-          workspaceId: event.workspaceId,
-          tagIds: event.tagIds,
-          ...(event.pendingToolName !== undefined
-            ? { pendingToolName: event.pendingToolName }
-            : {}),
-          ...(event.pendingToolDetail !== undefined
-            ? { pendingToolDetail: event.pendingToolDetail }
-            : {}),
-          ...(event.nameSyncPending === true ? { nameSyncPending: true } : {}),
-          ...(event.launchedAt !== undefined ? { launchedAt: event.launchedAt } : {})
-        }
+        const next = boardSessionOf(event)
         const sessionsById = { ...state.sessionsById, [event.id]: next }
         // Story 3.4 (FR-16 / AC-4) — reconcile the ack state with c9watch truth: when a session
         // LEAVES the needs-you column, clear its acknowledged entry (ack is only meaningful while
@@ -796,6 +808,39 @@ export function createBoardStore(options: BoardStoreOptions = {}): BoardStore {
       // advances the epoch (it is a real, validated delta on the stream). It does NOT
       // change column membership, so the hero pending-state is untouched.
       set({ epoch: payload.epoch, coldLoaded: true })
+    },
+
+    applyWatchSnapshot: (snapshot) => {
+      const state = get()
+      const sessionsById: Record<string, BoardSession> = {}
+      for (const card of snapshot.sessions) sessionsById[card.id] = boardSessionOf(card)
+      const launchedTerminals = { ...state.launchedTerminals }
+      const terminalIdBySessionId = { ...state.terminalIdBySessionId }
+      for (const t of snapshot.terminals) {
+        if (launchedTerminals[t.terminalId] === undefined) {
+          launchedTerminals[t.terminalId] = {
+            terminalId: t.terminalId,
+            launchedAt: now(),
+            label: t.label,
+            workspaceId: t.workspaceId
+          }
+        }
+        if (t.sessionId !== null) terminalIdBySessionId[t.sessionId] = t.terminalId
+      }
+      const acknowledgedById = { ...state.acknowledgedById }
+      for (const id of Object.keys(acknowledgedById)) {
+        if (sessionsById[id] === undefined) delete acknowledgedById[id]
+      }
+      set({
+        sessionsById,
+        launchedTerminals,
+        terminalIdBySessionId,
+        acknowledgedById,
+        coldLoaded: true,
+        ...(state.selectedId !== null && sessionsById[state.selectedId] === undefined
+          ? { selectedId: null }
+          : {})
+      })
     },
 
     setReconnecting: () => {

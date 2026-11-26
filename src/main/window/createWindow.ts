@@ -207,11 +207,17 @@ export function makeCreateWindow(deps: CreateWindowDeps): () => void {
       hub?.dispose()
     })
 
+    // The window's view of the hub (hub/windowView.ts). It is built HERE, before the page loads,
+    // because it listens to every `did-finish-load` (reload recovery sends the snapshot there) and
+    // the first load usually ends before `ready-to-show`. Smoke mode has no hub and no view.
+    const hubView = SMOKE
+      ? null
+      : createWindowView(mainWindow, () => getHub()?.watchSnapshot() ?? null)
+
     // Story 6.4 — the session hub starts pushing to this window once it is ready to show (the
-    // renderer can receive CH.watchEvents deltas by then). Smoke mode has no hub.
+    // renderer can receive CH.watchEvents deltas by then).
     mainWindow.on('ready-to-show', () => {
-      if (SMOKE) return
-      getHub()?.attachWindow(createWindowView(mainWindow))
+      if (hubView !== null) getHub()?.attachWindow(hubView)
     })
 
     // HMR for renderer base on electron-vite cli.

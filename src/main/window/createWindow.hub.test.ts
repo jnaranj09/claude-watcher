@@ -3,6 +3,7 @@
 // terminals, which archives their sessions through the hub), then detaches and disposes the hub.
 // Smoke mode has no hub and attaches nothing. `electron` is mocked (a process edge).
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { CH } from '../../shared/ipc/contract'
 import type { CreateWindowDeps } from './createWindow'
 
 const fake = vi.hoisted(() => {
@@ -30,6 +31,9 @@ const fake = vi.hoisted(() => {
     emit(event: string): void {
       for (const fn of this.events.get(event) ?? []) fn()
     }
+    emitWc(event: string): void {
+      for (const fn of this.wcEvents.get(event) ?? []) fn()
+    }
     isDestroyed = (): boolean => false
     isVisible = (): boolean => true
     isMaximized = (): boolean => false
@@ -52,7 +56,8 @@ const hub = {
     return port
   }),
   detachWindow: vi.fn(() => order.push('detach')),
-  dispose: vi.fn(() => order.push('dispose'))
+  dispose: vi.fn(() => order.push('dispose')),
+  watchSnapshot: vi.fn(() => ({ sessions: [], terminals: [] }))
 }
 
 function build(smoke: boolean): InstanceType<typeof fake.Win> {
@@ -90,6 +95,17 @@ describe('createWindow and the session hub', () => {
     win.emit('ready-to-show')
     expect(hub.attachWindow).toHaveBeenCalledTimes(1)
     expect(hub.attachWindow.mock.calls[0]?.[0].isFocused()).toBe(true)
+  })
+
+  it('sends the snapshot and the status on the FIRST load, which ends before ready-to-show', () => {
+    const win = build(false)
+    // The first `did-finish-load` fires before any attach: the view hears it all the same.
+    win.emitWc('did-finish-load')
+    expect(hub.attachWindow).not.toHaveBeenCalled()
+    expect(win.webContents.send.mock.calls.map(([channel]) => channel)).toEqual([
+      CH.watchSnapshot,
+      CH.watchStatus
+    ])
   })
 
   it('attaches nothing in smoke mode', () => {

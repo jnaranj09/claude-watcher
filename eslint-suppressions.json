@@ -1266,11 +1266,6 @@
       "count": 1
     }
   },
-  "src/renderer/src/stores/boardStore.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/renderer/src/stores/settingsStore.ts": {
     "complexity": {
       "count": 1

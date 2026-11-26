@@ -2,11 +2,13 @@ import { contextBridge, ipcRenderer } from 'electron'
 // Story 0.2 — channels go through the typed contract, never string literals.
 import { CH, TERMINAL_PORT_TAG } from '../shared/ipc/contract'
 import type {
+  Channel,
   PtyExitEvent,
   SmokeConfig,
   SmokeReport,
   WatchEventsPayload,
   WatchStatus,
+  WatchSnapshotPayload,
   AttentionActivatePayload,
   ViewFocusedTerminalPayload,
   AttentionReminderPayload,
@@ -139,12 +141,95 @@ export type PtyApi = typeof ptyApi
 // The renderer subscribes via `window.watch.onEvents(...)` and NEVER touches
 // ipcRenderer directly (contextIsolation stays ON). Mirrors `ptyApi.onData`'s
 // subscribe-returns-unsubscribe pattern. `CH.watchEvents` is a const, never a literal.
+// The snapshot push's hold (spec 2026-11-25 §1, the R39 pattern below). Main sends
+// `CH.watchSnapshot` as the page finishes loading, which can be before React subscribed. So the
+// preload listens from its start and keeps the LATEST snapshot while nothing is subscribed (a newer
+// one replaces an older: a snapshot is the whole board, not a delta). A subscribe takes it, once;
+// later snapshots go straight to every subscriber. Main schema-checks it before sending; the
+// preload only drops a value that is not a plain object. Smoke mode builds no hub and sends none.
+let heldSnapshot: WatchSnapshotPayload | null = null
+const snapshotSubscribers = new Set<(snapshot: WatchSnapshotPayload) => void>()
+
+// The pushes that follow a snapshot have the same gap before the renderer subscribes: a lost
+// `session.removed` leaves a ghost card, a lost `launch:requested` a card with no terminal. So
+// each of them (board deltas, launch requests, launch correlations) is listened to from the
+// preload's start and QUEUED, in order, until it has a subscriber AND the held snapshot was handed
+// over (a delta must never run before the snapshot that would wipe it). A new snapshot clears
+// the queues: it already holds their effect. The flush runs in a microtask, so every subscriber of
+// one React commit gets it. The queue is bounded; an overflow drops the oldest with a log.
+const HELD_PUSHES_MAX = 5000
+interface HeldPush<T> {
+  subscribe(cb: (payload: T) => void): () => void
+  clear(): void
+  flush(): void
+}
+const heldPushes: Pick<HeldPush<unknown>, 'clear' | 'flush'>[] = []
+function holdPush<T>(channel: Channel): HeldPush<T> {
+  const subscribers = new Set<(payload: T) => void>()
+  const queue: T[] = []
+  let scheduled = false
+  const run = (): void => {
+    scheduled = false
+    if (heldSnapshot !== null || subscribers.size === 0) return
+    for (const payload of queue.splice(0)) for (const cb of [...subscribers]) cb(payload)
+  }
+  const flush = (): void => {
+    if (scheduled) return
+    scheduled = true
+    queueMicrotask(run)
+  }
+  ipcRenderer.on(channel, (_evt: unknown, payload: T): void => {
+    if (subscribers.size > 0 && heldSnapshot === null && queue.length === 0) {
+      for (const cb of [...subscribers]) cb(payload)
+      return
+    }
+    queue.push(payload)
+    if (queue.length > HELD_PUSHES_MAX) {
+      queue.shift()
+      console.warn('[claude-watcher][preload] code=held_push_dropped')
+    }
+    flush()
+  })
+  const held: HeldPush<T> = {
+    subscribe: (cb) => {
+      subscribers.add(cb)
+      flush()
+      return () => {
+        subscribers.delete(cb)
+      }
+    },
+    clear: () => {
+      queue.length = 0
+    },
+    flush
+  }
+  heldPushes.push(held)
+  return held
+}
+
+// A plain object is all the preload checks (main validated the shape at source).
+const isSnapshot = (raw: unknown): raw is WatchSnapshotPayload =>
+  typeof raw === 'object' && raw !== null && Object.getPrototypeOf(raw) === Object.prototype
+ipcRenderer.on(CH.watchSnapshot, (_evt: unknown, snapshot: unknown): void => {
+  if (!isSnapshot(snapshot)) {
+    console.warn('[claude-watcher][preload] code=watch_snapshot_invalid issue=not_object')
+    return
+  }
+  for (const held of heldPushes) held.clear()
+  if (snapshotSubscribers.size === 0) {
+    heldSnapshot = snapshot
+    return
+  }
+  for (const cb of [...snapshotSubscribers]) cb(snapshot)
+})
+const heldWatchEvents = holdPush<WatchEventsPayload>(CH.watchEvents)
+const heldLaunchRequested = holdPush<LaunchRequestedEvent>(CH.launchRequested)
+const heldLaunchCorrelated = holdPush<LaunchCorrelatedEvent>(CH.launchCorrelated)
+
 const watchApi = {
   /** Subscribe to epoch-framed c9watch deltas. Returns an unsubscribe fn. */
   onEvents(cb: (payload: WatchEventsPayload) => void): () => void {
-    const listener = (_evt: unknown, payload: WatchEventsPayload): void => cb(payload)
-    ipcRenderer.on(CH.watchEvents, listener)
-    return () => ipcRenderer.removeListener(CH.watchEvents, listener)
+    return heldWatchEvents.subscribe(cb)
   },
   /** Story 1.4 fix — subscribe to the watch CONNECTION state (reconnecting on/off).
    *  This drives the reconnect banner off main's REAL signal, not line silence.
@@ -153,6 +238,19 @@ const watchApi = {
     const listener = (_evt: unknown, status: WatchStatus): void => cb(status)
     ipcRenderer.on(CH.watchStatus, listener)
     return () => ipcRenderer.removeListener(CH.watchStatus, listener)
+  },
+  /** Subscribe to the board snapshot main sends on every load of the page (a reload, a crash
+   *  recovery); returns the unsubscribe. First hands over the snapshot held while nothing was
+   *  subscribed, once. */
+  onWatchSnapshot(cb: (snapshot: WatchSnapshotPayload) => void): () => void {
+    snapshotSubscribers.add(cb)
+    const held = heldSnapshot
+    heldSnapshot = null
+    if (held !== null) cb(held)
+    for (const push of heldPushes) push.flush()
+    return () => {
+      snapshotSubscribers.delete(cb)
+    }
   }
 }
 
@@ -368,16 +466,12 @@ const launchApi = {
    *  terminal by session id. Returns an unsubscribe fn. Mirrors `attentionApi.onActivate` exactly
    *  (subscribe-returns-unsubscribe). `CH.launchCorrelated` is a const, never a literal. */
   onCorrelated(cb: (event: LaunchCorrelatedEvent) => void): () => void {
-    const listener = (_evt: unknown, event: LaunchCorrelatedEvent): void => cb(event)
-    ipcRenderer.on(CH.launchCorrelated, listener)
-    return () => ipcRenderer.removeListener(CH.launchCorrelated, listener)
+    return heldLaunchCorrelated.subscribe(cb)
   },
   /** Programmatic API — subscribe to `launch:requested` (main asks the renderer to open a
    *  terminal for an API-created card). Subscribe-returns-unsubscribe, like onCorrelated. */
   onLaunchRequested(cb: (event: LaunchRequestedEvent) => void): () => void {
-    const listener = (_evt: unknown, event: LaunchRequestedEvent): void => cb(event)
-    ipcRenderer.on(CH.launchRequested, listener)
-    return () => ipcRenderer.removeListener(CH.launchRequested, listener)
+    return heldLaunchRequested.subscribe(cb)
   },
   /** Past sessions (D-3) — ARCHIVE this terminal's session: stop the pty, keep a record in the
    *  history, remove the card. No confirmation; reversible through `Past sessions`. */

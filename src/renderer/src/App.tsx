@@ -103,6 +103,7 @@ import { acknowledgeSession } from './utils/acknowledgeSession'
 import { useSessionSeen } from './hooks/useSessionSeen'
 // UX-13 — report the focused-view terminal so main can skip the alert for the session in view.
 import { useReportFocusedTerminal } from './hooks/useReportFocusedTerminal'
+import { useWatchSnapshot } from './hooks/useWatchSnapshot'
 // Custom themes — writes the applied bundle into <head> and the root color-scheme (T13).
 import { useApplyTheme } from './hooks/useApplyTheme'
 import { useServerHealth } from './hooks/useServerHealth'
@@ -242,6 +243,9 @@ function App(): React.JSX.Element {
     )
     return off
   }, [smoke])
+
+  // Reload recovery (spec 2026-11-25 §1) — the board and live terminals main sends on every load.
+  useWatchSnapshot(smoke !== false)
 
   // Custom themes — subscribe to the applied-bundle push, then ask main for the current theme
   // once: main's did-finish-load push may land before this effect subscribed (the same race the
