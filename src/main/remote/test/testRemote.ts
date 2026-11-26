@@ -74,6 +74,10 @@ export async function startTestRemote(opts: {
   hello?: boolean
   pollMs?: number
   staleMs?: number
+  /** Default: the real `remoteCommands`. */
+  commands?: RemoteSessionDeps['commands']
+  /** The session's log lines (default: dropped). */
+  log?: (message: string) => void
 }): Promise<TestRemote> {
   const dir = mkdtempSync(join(tmpdir(), 'test-remote-'))
   const store = createRemoteStore({ dir, log: () => undefined })
@@ -91,10 +95,10 @@ export async function startTestRemote(opts: {
     attach: createRemoteSessions({
       hub: opts.hub ?? makeFakeHub(),
       terminals: opts.terminals ?? makeFakeTerminals(),
-      commands: remoteCommands,
+      commands: opts.commands ?? remoteCommands,
       context: opts.context,
       appVersion: 'test',
-      log: () => undefined,
+      log: opts.log ?? (() => undefined),
       ...(opts.pollMs !== undefined ? { pollMs: opts.pollMs } : {})
     })
   })

@@ -1,6 +1,7 @@
 // What each connection state shows (spec §7 Goal 8; owner picks, device pass 2026-11-26). Pure.
 // Connected is a pill in the top bar (`ConnectedPill`). `revoked`, `versionMismatch` and
-// `badAddress` block until the phone acts, so they are a full page with one big action; `noAnswer`,
+// `badAddress` block until the phone acts, so they are a full page with one big action (none for
+// `versionMismatch`: the phone cannot update itself); `noAnswer`,
 // `refused` and `connecting` pass, so they are the compact banner card under the bar.
 import { WORDS } from '../copy'
 import type { ConnectionState } from '../connection/state'

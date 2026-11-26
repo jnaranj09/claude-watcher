@@ -17,11 +17,11 @@ control; a screen composes them and lays them out with `View`.
   no sample. The 8 dp gap: Prose only.
 - **A 4 dp grid; every spacing and size number comes from `tokens.ts`** (`space`, `size`, `touch`,
   `control`; a literal 0 is allowed). Sensor: `mobile/eslint.config.mjs` (`no-restricted-syntax`).
-- **Every colour is a role in `tokens.ts`**, copied from the owner's palette 2, Geist Mono (dark and
-  light), except `ok` (the green Connected dot, a status colour only): it comes from the
-  connection-state mockups (`states-v2-3.html`), not from `palettes.json`. A hex literal anywhere
-  else is a lint error. Sensor: `mobile/eslint.config.mjs`, and `mobile/src/ui/palette.test.ts` (every
-  role but `ok` equals `palettes.json`; `ok` is pinned to its two values) and `contrast.test.ts`.
+- **Every colour is a role in `mobile/src/ui/palette.json`**, the owner's palette 2, Geist Mono (dark
+  and light) plus `ok` (the green Connected dot, a status colour only, from the connection-state
+  mockups); `tokens.ts` reads its colours from that file and holds none of its own. A hex literal
+  anywhere else is a lint error. Sensor: `mobile/eslint.config.mjs`, `mobile/src/ui/palette.test.ts`
+  (tokens equal the file, same roles in both sets, every value a colour) and `contrast.test.ts`.
 - **Text contrast is at least 4.5:1, and 3:1 for large text, icons and outlines**, in both sets.
   Gold on the light ground is only 1.6:1, so the Needs you disk, indicator and accent use `needsInk`.
   Sensor: `mobile/src/ui/contrast.test.ts` (every text/background pair a primitive draws).
@@ -43,7 +43,8 @@ control; a screen composes them and lays them out with `View`.
   `AskUserQuestion`.** Sensor: `mobile/src/screens/sessionModel.test.ts`.
 - **Connection states have one look each** (owner picks, device pass): Connected is a pill in the top
   bar (green is a status colour only, no blue anywhere); a state that blocks until the phone acts
-  (removed, update, bad address) is a full page with one big action; a passing one (no answer,
+  (removed, update, bad address) is a full page with one big action, except update, which has none
+  (the phone cannot update itself: the page only says it must match the desktop); a passing one (no answer,
   refused, connecting) is the compact banner card with `Try again`. Sensor:
   `mobile/src/screens/connectionNotice.test.ts`.
 - **Every action ends in visible feedback**: a running one is `busy` and not pressable again, a

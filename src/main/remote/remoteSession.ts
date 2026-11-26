@@ -151,7 +151,13 @@ async function runRpc(
   try {
     const result = await command.handler(deps.context, input.input)
     if (!result.ok) {
-      const code = REMOTE_ERROR_CODES.find((c) => c === result.code) ?? 'internal'
+      const code = REMOTE_ERROR_CODES.find((c) => c === result.code)
+      if (code === undefined) {
+        // A command answered a code the wire does not list: the phone gets `internal`. The test
+        // `errorCodes.test.ts` keeps this unreachable; the line says which command if it happens.
+        log(`${LOG} code=error_code_unlisted command=${command.id} answered=${result.code}`)
+        return rpcFail(result.status, 'internal', result.path)
+      }
       return rpcFail(result.status, code, result.path)
     }
     const output = command.output.safeParse(result.body)

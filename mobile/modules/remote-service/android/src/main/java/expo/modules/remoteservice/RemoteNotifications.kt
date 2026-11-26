@@ -14,14 +14,26 @@ import androidx.core.app.NotificationManagerCompat
 /**
  * The only notification path (`expo-notifications` is not used). An alert is a high-importance
  * notification; `VISIBILITY_PRIVATE` with a public version means a locked screen shows only
- * `Needs you`, not the session name. Tapping it opens `claudewatcher://terminal/<terminalId>`.
+ * `Needs you`, not the session name; unlocked, it shows the title and the body (`AlertText`). Tapping it opens `claudewatcher://terminal/<terminalId>`.
  */
+/** What an alert shows when the phone is unlocked (spec §7: the session name, then `body`: `Needs you`
+ *  plus the pending tool), with `Needs you` standing in for a title or a body that came empty. The
+ *  lock screen never sees this: its public version shows only `Needs you`. */
+data class AlertText(val title: String, val text: String) {
+  companion object {
+    const val PUBLIC_TEXT = "Needs you"
+
+    fun of(frame: AlertFrame): AlertText =
+      AlertText(frame.title.ifEmpty { PUBLIC_TEXT }, frame.body.ifEmpty { PUBLIC_TEXT })
+  }
+}
+
 object RemoteNotifications {
   const val STATUS_CHANNEL = "remote-status"
   const val ALERT_CHANNEL = "remote-alerts"
   const val STATUS_ID = 1
   private const val ALERT_TAG = "alert"
-  private const val PUBLIC_TEXT = "Needs you"
+  private const val PUBLIC_TEXT = AlertText.PUBLIC_TEXT
 
   @Volatile private var appContext: Context? = null
 
@@ -65,10 +77,11 @@ object RemoteNotifications {
       .setSmallIcon(R.drawable.ic_stat_remote)
       .setContentTitle(PUBLIC_TEXT)
       .build()
+    val text = AlertText.of(frame)
     val notification = NotificationCompat.Builder(context, ALERT_CHANNEL)
       .setSmallIcon(R.drawable.ic_stat_remote)
-      .setContentTitle(frame.title.ifEmpty { PUBLIC_TEXT })
-      .setContentText(PUBLIC_TEXT)
+      .setContentTitle(text.title)
+      .setContentText(text.text)
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
       .setPublicVersion(publicVersion)
       .setPriority(NotificationCompat.PRIORITY_HIGH)

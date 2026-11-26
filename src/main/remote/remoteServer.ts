@@ -65,7 +65,8 @@ export interface RemoteServerOptions {
   attach?: (socket: WebSocket, device: { id: string; name: string }) => void
   /** The device or its last contact changed: main pushes the remote state. */
   onDeviceChange?: () => void
-  onListening?: (port: number) => void
+  /** The bound port and the address the socket really bound (T-P4: a test proves it is `host`, not every interface). */
+  onListening?: (port: number, address: string) => void
   /** A bind/server error, errno CODE only (the lifecycle marks itself stopped and retries). */
   onError?: (errno: string) => void
   log?: (message: string) => void
@@ -270,7 +271,8 @@ export function createRemoteServer(options: RemoteServerOptions): RemoteServer {
   })
   server.listen(options.port, options.host, () => {
     const addr = server.address()
-    options.onListening?.(typeof addr === 'object' && addr !== null ? addr.port : options.port)
+    const bound = typeof addr === 'object' && addr !== null ? addr : null
+    options.onListening?.(bound?.port ?? options.port, bound?.address ?? options.host)
   })
 
   return {

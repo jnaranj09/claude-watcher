@@ -1,9 +1,11 @@
 // The phone's design tokens (spec 2026-11-25 §9 "Design system"): Material 3 colour roles, the 4 dp
 // spacing grid, the M3 type scale and the shape scale. The colours are palette 2, "Geist Mono"
-// (owner pick, 2026-11-26), copied from `docs/superpowers/specs/2026-11-25-android-remote-mockups/
-// palettes.json`: monochrome, so gold Needs you is the only loud colour. `contrast.test.ts` checks
+// (owner pick, 2026-11-26), read from `palette.json` beside this file (one source; `palette.test.ts`
+// pins it): monochrome, so gold Needs you is the only loud colour. `contrast.test.ts` checks
 // every text/background pair below. Only this file may hold raw colours and spacing numbers
 // (`eslint.config.mjs` bans them elsewhere under `src/`).
+
+import palette from './palette.json'
 
 export interface ColorRoles {
   bg: string
@@ -53,99 +55,9 @@ export interface ColorRoles {
   ok: string
 }
 
-export const darkColors: ColorRoles = {
-  bg: '#0a0a0a',
-  surfLo: '#111111',
-  surf: '#161616',
-  surfHi: '#1f1f1f',
-  surfHst: '#2a2a2a',
-  on: '#ededed',
-  onVar: '#a1a1a1',
-  outline: '#8f8f8f',
-  outlineVar: '#2e2e2e',
-  primary: '#ededed',
-  onPrimary: '#0a0a0a',
-  primaryCtr: '#333333',
-  onPrimaryCtr: '#ededed',
-  secondary: '#a1a1a1',
-  onSecondary: '#0a0a0a',
-  secondaryCtr: '#262626',
-  onSecondaryCtr: '#ededed',
-  tertiary: '#52a8ff',
-  onTertiary: '#0a0a0a',
-  needs: '#ffc53d',
-  onNeeds: '#0a0a0a',
-  needsCtr: '#2b2410',
-  onNeedsCtr: '#ffe3a3',
-  needsInk: '#ffc53d',
-  working: '#52a8ff',
-  idle: '#8f8f8f',
-  error: '#ff6166',
-  onError: '#0a0a0a',
-  errorCtr: '#3c1618',
-  onErrorCtr: '#ffd1d2',
-  wsIndigo: '#bf7af0',
-  wsTeal: '#45dec5',
-  wsPink: '#f75f8f',
-  termBg: '#0a0a0a',
-  termFg: '#ededed',
-  termDim: '#a1a1a1',
-  termAcc: '#52a8ff',
-  termGold: '#ffc53d',
-  kbdBg: '#161616',
-  kbdKey: '#2a2a2a',
-  kbdFn: '#1f1f1f',
-  kbdText: '#ededed',
-  scrim: 'rgba(8,8,10,0.62)',
-  ok: '#62c073'
-}
-
-export const lightColors: ColorRoles = {
-  bg: '#ffffff',
-  surfLo: '#fafafa',
-  surf: '#f5f5f5',
-  surfHi: '#ededed',
-  surfHst: '#e5e5e5',
-  on: '#171717',
-  onVar: '#5c5c5c',
-  outline: '#7d7d7d',
-  outlineVar: '#e0e0e0',
-  primary: '#171717',
-  onPrimary: '#ffffff',
-  primaryCtr: '#e5e5e5',
-  onPrimaryCtr: '#171717',
-  secondary: '#4d4d4d',
-  onSecondary: '#ffffff',
-  secondaryCtr: '#ededed',
-  onSecondaryCtr: '#171717',
-  tertiary: '#0761d1',
-  onTertiary: '#ffffff',
-  needs: '#ffc53d',
-  onNeeds: '#171717',
-  needsCtr: '#fff4d6',
-  onNeedsCtr: '#4d3600',
-  needsInk: '#7d5200',
-  working: '#0761d1',
-  idle: '#7d7d7d',
-  error: '#c0152a',
-  onError: '#ffffff',
-  errorCtr: '#fde2e4',
-  onErrorCtr: '#6e0d17',
-  wsIndigo: '#7c3aed',
-  wsTeal: '#0f766e',
-  wsPink: '#be185d',
-  termBg: '#ffffff',
-  termFg: '#171717',
-  termDim: '#5c5c5c',
-  termAcc: '#0761d1',
-  termGold: '#7d5200',
-  kbdBg: '#e4e6ea',
-  kbdKey: '#ffffff',
-  kbdFn: '#cfd2d8',
-  kbdText: '#1a1a1a',
-  scrim: 'rgba(20,20,24,0.32)',
-  ok: '#297a3a'
-}
+/** The two role sets are `palette.json` (committed here: Geist Mono, the one source of every colour). */
+export const darkColors: ColorRoles = palette.dark
+export const lightColors: ColorRoles = palette.light
 
 /** The 4 dp spacing grid (M3). `touch` is the smallest touch target; `gap` the smallest space
  *  between two of them. */

@@ -50,7 +50,7 @@
   {
     "file": "src/main/ipc/registerLaunchIpc.ts",
     "name": "registerLaunchIpc",
-    "crap": 462,
+    "crap": 380,
     "reason": "pinned at T16 start (2026-11-24)"
   },
   {
@@ -116,7 +116,7 @@
   {
     "file": "src/renderer/src/App.tsx",
     "name": "App",
-    "crap": 69.02,
+    "crap": 68.98,
     "reason": "pinned at T16 start (2026-11-24)"
   },
   {

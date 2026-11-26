@@ -10,7 +10,15 @@ class AlertParserTest {
 
   @Test
   fun parsesANeedsYouAlert() {
-    assertEquals(AlertFrame("t1", "api"), AlertParser.parse(alert()))
+    assertEquals(AlertFrame("t1", "api", "Needs you"), AlertParser.parse(alert()))
+  }
+
+  @Test
+  fun carriesTheBodyAndATitleOrBodyThatIsMissingIsEmpty() {
+    val frame = """{"type":"alert","terminalId":"t1","kind":"needs-you","title":"api","body":"Needs you: Bash"}"""
+    assertEquals("Needs you: Bash", AlertParser.parse(frame)?.body)
+    val bare = """{"type":"alert","terminalId":"t1","kind":"needs-you"}"""
+    assertEquals(AlertFrame("t1", "", ""), AlertParser.parse(bare))
   }
 
   @Test
@@ -33,5 +41,17 @@ class AlertPrecheckTest {
   fun aFrameWithoutTheWordAlertIsRejectedBeforeAnyJsonParse() {
     // Not valid JSON: only the cheap pre-check can reject it without throwing.
     assertNull(AlertParser.parse("x".repeat(1_000_000)))
+  }
+}
+
+class AlertTextTest {
+  @Test
+  fun unlockedShowsTheTitleAndTheBody() {
+    assertEquals(AlertText("api", "Needs you: Bash"), AlertText.of(AlertFrame("t1", "api", "Needs you: Bash")))
+  }
+
+  @Test
+  fun anEmptyTitleOrBodyFallsBackToNeedsYou() {
+    assertEquals(AlertText("Needs you", "Needs you"), AlertText.of(AlertFrame("t1", "", "")))
   }
 }

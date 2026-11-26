@@ -958,13 +958,18 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }): JSX.Elemen
                   )}
                 </>
               )}
-              {category === 'phone' && <PhoneSettings />}
+              <PhonePane category={category} />
             </div>
           </ManageDialog.Pane>
         </ManageDialog.Columns>
       </ManageDialog.Frame>
     </ManageDialog.Provider>
   )
+}
+
+/** The Phone category's body: its own function so the panel's branch count stays under its CRAP pin. */
+function PhonePane({ category }: { category: string }): JSX.Element | null {
+  return category === 'phone' ? <PhoneSettings /> : null
 }
 
 /**

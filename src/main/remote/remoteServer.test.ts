@@ -371,6 +371,18 @@ describe('remote server: frames and keepalive', () => {
 })
 
 describe('remote server: bind', () => {
+  it('binds exactly the host it was given, never every interface', async () => {
+    let bound = ''
+    await start({
+      host: '127.0.0.1',
+      onListening: (p, address) => {
+        port = p
+        bound = address
+      }
+    })
+    expect(bound).toBe('127.0.0.1')
+  })
+
   it('reports a bind error by errno code only', async () => {
     await start()
     const errors: string[] = []

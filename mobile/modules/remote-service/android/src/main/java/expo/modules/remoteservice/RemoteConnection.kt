@@ -138,7 +138,7 @@ object RemoteConnection {
     val request = try {
       Request.Builder().url(cfg.url).header("Authorization", "Bearer ${cfg.token}").build()
     } catch (_: IllegalArgumentException) {
-      // A URL OkHttp refuses never gets better: report `badUrl` (JS shows `refused`) and stop, do
+      // A URL OkHttp refuses never gets better: report `badUrl` (JS shows `badAddress`) and stop, do
       // not retry for ever.
       ended("badUrl", null, true)
       return

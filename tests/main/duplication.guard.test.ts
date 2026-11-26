@@ -16,7 +16,6 @@ const ROOT = resolve(__dirname, '../..')
 const PINNED_CLONES = [
   'src/main/kde/attentionReminders.ts <-> src/main/rules/ruleTimers.ts',
   'src/renderer/src/components/RulesDialog/RuleForm.tsx <-> src/renderer/src/components/TemplatesDialog/TemplateForm.tsx',
-  'src/renderer/src/components/Settings/Settings.tsx <-> src/renderer/src/components/Settings/Settings.tsx',
   'src/renderer/src/components/ShortcutsDialog/ShortcutForm.tsx <-> src/renderer/src/components/TemplatesDialog/TemplateForm.tsx',
   'src/renderer/src/components/TagsDialog/TagsPage.tsx <-> src/renderer/src/components/TemplatesDialog/TemplateForm.tsx'
 ]

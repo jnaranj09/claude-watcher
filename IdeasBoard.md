@@ -1,7 +1,7 @@
 ---
 title: 'Ideas board'
 description: 'This file lists new Feature ideas, fixes and changes for the project. They are here because they havent been implemented yet. It also tracks their status. When an feature is implemented or rejected it is simply removed from the file. If an idea needs expanding or additional info, the item below should point to an external file to keep this one just a list'
-last_modified: 2026-11-18
+last_modified: 2026-11-26
 allowed_statuses: [pending_review, approved, in_progress]
 allowed_efforts: [low_effort, medium_effort, high_effort, large_effort]
 ---
@@ -89,6 +89,7 @@ allowed_efforts: [low_effort, medium_effort, high_effort, large_effort]
 
 ## Bugs
 
+- **zod 4.4.3 has a HIGH advisory**: `npm audit` flags zod 4.4.3 with GHSA-mrhx-c7xc-m3w5 (memory exhaustion while validating oversized constrained collections; fixed in 4.6.6, audit suggests 4.6.7, a minor bump). Both the desktop and `mobile/` pin 4.4.3, and every untrusted input (hook, API, remote listener, phone frames) is checked with zod. Bump both pins together, check `npx expo install --check` for mobile, and run every gate. `pending_review` `low_effort`
 - **An open Goals task row squeezes its title**: On the Goals sheet, a task row opened with `▾` squeezes its title to about one letter per line. `pending_review` `low_effort`
 - **Escape on an open Select in Settings closes Settings**: `Select.tsx` handles Escape only in the list's keydown; focus stays on the trigger, so Escape bubbles to the dialog frame and closes the whole Settings dialog instead of the list. `pending_review` `low_effort`
 - **A refused Delete stays armed, and the store-write toast's title is cut**: When the disk refuses a dialog Delete, its button stays armed (`Confirm delete`) until it loses focus, and the `store_write_failed` toast's title is cut with `…`. `pending_review` `low_effort`
