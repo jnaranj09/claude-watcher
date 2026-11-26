@@ -6,13 +6,16 @@
 // session `id` — session↔terminal pairing is Story 3.2; F6). For each terminal it:
 //   - spawns ONE pty via the injected `ptyFactory.createPty(): IPtyLike` (no real
 //     node-pty on the unit-test path — AR-11), with NO reader: `spawn` needs no window;
-//   - fans each pty chunk out to every attached sink. A sink is the window's MessagePort
-//     (`PortLike`, the MAIN end `port1`) wired to the pty both ways (pty output → port; port input
-//     → pty.write) with its own renderer-ACK flow control (createFlowController). The pty pauses
-//     while ANY sink is over its high-water mark and resumes when none is;
-//   - `attach` adds a sink and `detach` removes one: neither spawns nor kills, so a viewer
-//     (a mount, a reload, a second screen) comes and goes while the pty lives on. `open` is
-//     "spawn if not live, then attach a window sink";
+//   - writes each pty chunk to a screen MIRROR (`terminalMirror`, a headless xterm), then fans it out
+//     to every live sink (`terminalSinks`). A window sink is the window's MessagePort (`PortLike`,
+//     the MAIN end `port1`) wired to the pty both ways (pty output → port; port input → pty.write)
+//     with its own renderer-ACK flow control (createFlowController). The pty pauses while ANY
+//     window sink is over its high-water mark and resumes when none is; a remote sink never pauses
+//     it (T-P7);
+//   - `attach` adds a window sink, `attachSink` any sink, and `detach` removes one: none spawns or
+//     kills, so a viewer (a mount, a reload, a second screen) comes and goes while the pty lives
+//     on. A sink added to a terminal that has printed gets the mirror's SNAPSHOT first, then every
+//     later chunk exactly once (spec §3). `open` is "spawn if not live, then attach a window sink";
 //   - on pty exit/die emits a typed dead-terminal signal (onExit) → the per-terminal
 //     "Terminal exited." pane (UX-DR18) — one dying pty NEVER takes the board down.
 //
@@ -31,7 +34,9 @@
 import * as path from 'path'
 import type { IPtyLike, PtyFactory, CreatePtyOptions } from './ptyFactory'
 import { createPty as defaultCreatePty } from './ptyFactory'
-import { createFlowController, type FlowControlOptions, type FlowController } from './flowControl'
+import type { FlowControlOptions } from './flowControl'
+import { createTerminalMirror, MIRROR_SCROLLBACK, type TerminalMirror } from './terminalMirror'
+import { createWindowSink, type Sink, type WindowSink } from './terminalSinks'
 import type {
   TerminalPortMainMessage,
   TerminalPortRendererMessage
@@ -100,18 +105,18 @@ export interface TerminalManagerOptions {
   log?: (message: string) => void
 }
 
-/** One attached window sink: its port and its own flow controller. Internal. */
-interface WindowSink {
-  id: string
-  port: PortLike
-  flow: FlowController
-}
-
 /** One live terminal's main-side state. Internal. */
 interface LiveTerminal {
   pty: IPtyLike
+  /** The screen of the pty (spec §3): every chunk is written here before any sink sees it. */
+  mirror: TerminalMirror
+  /** Whether the pty has printed anything. A terminal that has not has no screen to snapshot. */
+  printed: boolean
   /** Every reader of the pty, by sink id. Empty is fine: the pty lives on with nobody looking. */
-  sinks: Map<string, WindowSink>
+  sinks: Map<string, Sink>
+  /** The output chunks a BUFFERING sink has collected since it was registered, by sink id. They are
+   *  posted right after its snapshot. */
+  pending: Map<string, string[]>
   /** The sinks whose flow control has the pty paused. The pty resumes when this empties. */
   pausedBy: Set<string>
   ptyDataDisposable: { dispose(): void }
@@ -119,17 +124,9 @@ interface LiveTerminal {
   /** The id of the MOST RECENT sink attached (its `openToken`). A cleanup-stop carrying an older
    *  token is stale and no-op'd. */
   openToken: string | undefined
-  /** The output spawned before the FIRST sink attached (a launch spawns in main, ahead of the
-   *  window's mount), dropped whole if it passes STARTUP_BACKLOG_MAX characters. The first attach
-   *  replays it; null after that. Step 4's mirror snapshot replaces it (spec §3). */
-  startupBacklog: string[] | null
-  startupBacklogChars: number
   /** Guards double-teardown (exit + explicit stop racing). */
   destroyed: boolean
 }
-
-/** The most output kept for the first reader: enough for claude's startup screen. */
-const STARTUP_BACKLOG_MAX = 256 * 1024
 
 export interface TerminalManager {
   /** Spawn the pty for `terminalId` with NO reader (spec §2). A terminal that is already live is
@@ -140,8 +137,17 @@ export interface TerminalManager {
   spawn(terminalId: string, spec: SpawnSpec, cols: number, rows: number): boolean
   /** Add a window sink to a LIVE terminal: it is wired to the pty both ways, with a fresh flow
    *  controller, and the stored openToken becomes the sink's id. Nothing is replaced or closed — a
-   *  second attach adds a second reader. An unknown terminal closes the port and returns false. */
+   *  second attach adds a second reader. A terminal that has printed sends the sink its screen
+   *  snapshot first (spec §3). An unknown terminal closes the port and returns false. */
   attach(terminalId: string, sink: WindowSinkInput): boolean
+  /** Add any sink (the phone's remote sink) to a LIVE terminal: registered buffering, then the
+   *  snapshot, then every later chunk once. It reads output only: the caller routes its input. An
+   *  unknown terminal closes the sink and returns false. */
+  attachSink(terminalId: string, sink: Sink): boolean
+  /** Give every remote sink of the terminal whose socket has drained below the low mark a fresh
+   *  snapshot (`code=remote_sink_resync`). The remote server calls it while a sink is stalled: a
+   *  quiet pty sends no chunk to notice the drain. No-op for an unknown terminal. */
+  pollSinks(terminalId: string): void
   /** Remove one sink: its port closes, its flow state goes, and a pty it held paused resumes.
    *  NEVER kills the pty. Unknown terminal or sink: no-op. */
   detach(terminalId: string, sinkId: string): void
@@ -226,10 +232,10 @@ export function createTerminalManager(options: TerminalManagerOptions): Terminal
   const terminals = new Map<string, LiveTerminal>()
   let sinkSeq = 0
 
-  /** Close a port; a failure logs a code and never stops the caller. */
-  function closePort(port: PortLike): void {
+  /** Close a sink or a port; a failure logs a code and never stops the caller. */
+  function closeSink(sink: { close(): void }): void {
     try {
-      port.close()
+      sink.close()
     } catch {
       log('[c9watch][term] code=port_close_failed')
     }
@@ -254,9 +260,11 @@ export function createTerminalManager(options: TerminalManagerOptions): Terminal
       /* disposing a listener must never throw out of a kill */
     }
     // port.close() BEFORE pty.kill() (architecture.md:554).
-    for (const sink of live.sinks.values()) closePort(sink.port)
+    for (const sink of live.sinks.values()) closeSink(sink)
     live.sinks.clear()
+    live.pending.clear()
     live.pausedBy.clear()
+    live.mirror.dispose()
     try {
       live.pty.kill()
     } catch {
@@ -288,24 +296,18 @@ export function createTerminalManager(options: TerminalManagerOptions): Terminal
       return false
     }
 
-    // pty output → every sink (and account one unacked chunk on each). Re-check destroyed so a
+    const mirror = createTerminalMirror(cols, rows, MIRROR_SCROLLBACK, log)
+
+    // pty output → the mirror, then every sink (a window sink accounts one unacked chunk). Re-check destroyed so a
     // late chunk during teardown is a no-op.
     const ptyDataDisposable = term.onData((data) => {
       const liveNow = terminals.get(terminalId)
       if (!liveNow || liveNow.destroyed) return
-      if (liveNow.startupBacklog !== null) {
-        liveNow.startupBacklog.push(data)
-        liveNow.startupBacklogChars += data.length
-        if (liveNow.startupBacklogChars > STARTUP_BACKLOG_MAX) {
-          // Overflow: drop the WHOLE backlog, never trim the front (a replay could start inside an
-          // escape sequence, spec Alternative G). The first reader starts blank, like a mid-stream
-          // attach. A code only: never the content.
-          liveNow.startupBacklog = null
-          liveNow.startupBacklogChars = 0
-          log('[c9watch][term] code=startup_backlog_overflow')
-        }
-      }
-      for (const sink of [...liveNow.sinks.values()]) postOutput(sink, data)
+      // The mirror first, then the sinks (spec §3): a snapshot taken later holds this chunk, and a
+      // sink buffering since before it gets the chunk after its snapshot.
+      liveNow.mirror.write(data)
+      liveNow.printed = true
+      for (const sink of [...liveNow.sinks.values()]) deliverOutput(liveNow, sink, data)
     })
 
     // pty exit/die → dead-terminal signal (UX-DR18). Tear down (every port.close() THEN already-
@@ -319,9 +321,7 @@ export function createTerminalManager(options: TerminalManagerOptions): Terminal
       if (liveNow) {
         for (const sink of liveNow.sinks.values()) {
           try {
-            sink.port.postMessage(
-              signaled ? { type: 'exit', exitCode, signal } : { type: 'exit', exitCode }
-            )
+            sink.post(signaled ? { type: 'exit', exitCode, signal } : { type: 'exit', exitCode })
           } catch {
             /* the port may already be gone; the IPC onExit below is the durable signal */
           }
@@ -334,26 +334,67 @@ export function createTerminalManager(options: TerminalManagerOptions): Terminal
 
     terminals.set(terminalId, {
       pty: term,
+      mirror,
+      printed: false,
       sinks: new Map(),
+      pending: new Map(),
       pausedBy: new Set(),
       ptyDataDisposable,
       ptyExitDisposable,
       openToken: undefined,
-      startupBacklog: [],
-      startupBacklogChars: 0,
       destroyed: false
     })
     return true
   }
 
-  /** One output chunk to one sink, accounted on its flow controller. */
-  function postOutput(sink: WindowSink, data: string): void {
+  /** One message to one sink; a transport that throws is logged by code and skipped. */
+  function postTo(sink: Sink, message: TerminalPortMainMessage): void {
     try {
-      sink.port.postMessage({ type: 'output', data })
-      sink.flow.onSent()
+      sink.post(message)
     } catch {
       log('[c9watch][term] code=port_post_failed')
     }
+  }
+
+  /** One output chunk to one sink: collected while the sink waits for its snapshot, posted when it
+   *  is live. A live remote sink whose socket has drained gets a fresh snapshot (it dropped chunks
+   *  while it was stalled, and the mirror already holds this one). */
+  function deliverOutput(live: LiveTerminal, sink: Sink, data: string): void {
+    if (sink.state === 'buffering') {
+      live.pending.get(sink.id)?.push(data)
+      return
+    }
+    postTo(sink, { type: 'output', data })
+    resyncIfDue(live, sink)
+  }
+
+  /** A live sink whose socket has drained below the low mark gets a fresh snapshot. */
+  function resyncIfDue(live: LiveTerminal, sink: Sink): void {
+    if (sink.state !== 'live' || !sink.resyncDue()) return
+    log('[c9watch][term] code=remote_sink_resync')
+    startSnapshot(live, sink)
+  }
+
+  /** The snapshot sequence (spec §3). The sink is already registered, so from now on it collects
+   *  every chunk. Once the mirror has parsed everything written before this call, the screen is
+   *  posted, then the collected chunks, then the sink is live. A terminal that has printed nothing
+   *  has no screen: the sink is live at once. */
+  function startSnapshot(live: LiveTerminal, sink: Sink): void {
+    if (!live.printed) {
+      sink.state = 'live'
+      return
+    }
+    sink.state = 'buffering'
+    live.pending.set(sink.id, [])
+    live.mirror.flush(() => {
+      const chunks = live.pending.get(sink.id)
+      // The sink left (detach, stop, a re-attach under its id) while the mirror was parsing.
+      if (live.destroyed || live.sinks.get(sink.id) !== sink || chunks === undefined) return
+      live.pending.delete(sink.id)
+      postTo(sink, { type: 'snapshot', data: live.mirror.serialize() })
+      for (const data of chunks) postTo(sink, { type: 'output', data })
+      sink.state = 'live'
+    })
   }
 
   function detach(terminalId: string, sinkId: string): void {
@@ -361,7 +402,8 @@ export function createTerminalManager(options: TerminalManagerOptions): Terminal
     const sink = live?.sinks.get(sinkId)
     if (live === undefined || live.destroyed || sink === undefined) return
     live.sinks.delete(sinkId)
-    closePort(sink.port)
+    live.pending.delete(sinkId)
+    closeSink(sink)
     // A sink that held the pty paused can no longer ack: the pty resumes once nobody else holds it.
     if (live.pausedBy.delete(sinkId) && live.pausedBy.size === 0) resumePty(live)
   }
@@ -374,12 +416,12 @@ export function createTerminalManager(options: TerminalManagerOptions): Terminal
     }
   }
 
-  /** A sink's flow controller (renderer-ACK flow control on the OUTPUT path): each chunk sent to the
-   *  renderer is a backlog++; each renderer ACK is a backlog--. Crossing the high-water mark pauses
-   *  the pty; draining below the low-water mark resumes it (AR-4; architecture.md:557-559). The pty
-   *  is paused while ANY sink is over the mark, and resumes when none is. */
-  function sinkFlow(live: LiveTerminal, sinkId: string): FlowController {
-    return createFlowController({
+  /** A window sink's flow control (renderer-ACK flow control on the OUTPUT path): each chunk sent to
+   *  the renderer is a backlog++; each renderer ACK is a backlog--. Crossing the high-water mark
+   *  pauses the pty; draining below the low-water mark resumes it (AR-4; architecture.md:557-559).
+   *  The pty is paused while ANY window sink is over the mark, and resumes when none is. */
+  function sinkFlow(live: LiveTerminal, sinkId: string): FlowControlOptions {
+    return {
       ...(options.flowControl?.highWater !== undefined
         ? { highWater: options.flowControl.highWater }
         : {}),
@@ -398,7 +440,7 @@ export function createTerminalManager(options: TerminalManagerOptions): Terminal
       resume: () => {
         if (live.pausedBy.delete(sinkId) && live.pausedBy.size === 0) resumePty(live)
       }
-    })
+    }
   }
 
   /** Wire a sink's port both ways: keystrokes → pty.write, ACK → flow.onAck, and the renderer end
@@ -429,12 +471,12 @@ export function createTerminalManager(options: TerminalManagerOptions): Terminal
   function attach(terminalId: string, input: WindowSinkInput): boolean {
     const live = terminals.get(terminalId)
     if (live === undefined || live.destroyed) {
-      closePort(input.port)
+      closeSink(input.port)
       return false
     }
     // The same id again (a repeat of one mount's open) replaces that one sink, nothing else.
     detach(terminalId, input.id)
-    const sink: WindowSink = { id: input.id, port: input.port, flow: sinkFlow(live, input.id) }
+    const sink = createWindowSink(input.id, input.port, sinkFlow(live, input.id))
     wireSinkPort(terminalId, live, sink)
     live.sinks.set(sink.id, sink)
     live.openToken = sink.id
@@ -445,11 +487,26 @@ export function createTerminalManager(options: TerminalManagerOptions): Terminal
     } catch {
       log('[c9watch][term] code=port_start_failed')
     }
-    // The first reader gets what the pty printed before it came (claude's startup screen).
-    const backlog = live.startupBacklog
-    live.startupBacklog = null
-    for (const data of backlog ?? []) postOutput(sink, data)
+    startSnapshot(live, sink)
     return true
+  }
+
+  function attachSink(terminalId: string, sink: Sink): boolean {
+    const live = terminals.get(terminalId)
+    if (live === undefined || live.destroyed) {
+      closeSink(sink)
+      return false
+    }
+    detach(terminalId, sink.id)
+    live.sinks.set(sink.id, sink)
+    startSnapshot(live, sink)
+    return true
+  }
+
+  function pollSinks(terminalId: string): void {
+    const live = terminals.get(terminalId)
+    if (live === undefined || live.destroyed) return
+    for (const sink of [...live.sinks.values()]) resyncIfDue(live, sink)
   }
 
   function open(
@@ -462,7 +519,7 @@ export function createTerminalManager(options: TerminalManagerOptions): Terminal
   ): void {
     if (!spawn(terminalId, spawnOverride ?? {}, cols, rows)) {
       // The spawn failed (onExit already fired): close the just-transferred port so it doesn't dangle.
-      closePort(port)
+      closeSink(port)
       return
     }
     attach(terminalId, { id: openToken ?? `sink-${++sinkSeq}`, port })
@@ -480,6 +537,7 @@ export function createTerminalManager(options: TerminalManagerOptions): Terminal
       } catch {
         log('[c9watch][term] code=pty_resize_failed')
       }
+      live.mirror.resize(cols, rows) // the same size, so a snapshot after it is the screen the pty draws
     }
   }
 
@@ -526,5 +584,18 @@ export function createTerminalManager(options: TerminalManagerOptions): Terminal
     }
   }
 
-  return { spawn, attach, detach, open, resize, stop, has, sinkCount, pidOf, destroyAll }
+  return {
+    spawn,
+    attach,
+    attachSink,
+    pollSinks,
+    detach,
+    open,
+    resize,
+    stop,
+    has,
+    sinkCount,
+    pidOf,
+    destroyAll
+  }
 }

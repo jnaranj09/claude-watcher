@@ -432,6 +432,14 @@ export function EmbeddedTerminal({
             const ack: TerminalPortRendererMessage = { type: 'ack' }
             port.postMessage(ack)
           })
+        } else if (m.type === 'snapshot') {
+          // The screen as main's mirror holds it (a reload, a re-attach): replace what xterm shows,
+          // then ACK like an output chunk — the snapshot counts toward flow control (spec §3).
+          term.reset()
+          term.write(m.data, () => {
+            const ack: TerminalPortRendererMessage = { type: 'ack' }
+            port.postMessage(ack)
+          })
         } else {
           // type === 'exit' — the pty exited; the durable dead-terminal push also arrives over
           // CH.terminalExit (onExit below). Either path flips the pane.

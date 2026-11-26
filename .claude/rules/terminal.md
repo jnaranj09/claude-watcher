@@ -72,9 +72,22 @@ useEffect(() => {
   `boardStore.applyWatchSnapshot` replaces the board and registers each missing terminal, and
   never moves focus. Plain shells and shell companions are not in the snapshot: after a reload they
   live on with no reader and re-attach when re-opened, or end with their parent. A re-attached
-  terminal shows only new output until the screen snapshot exists. Sensor: `src/main/hub/windowView.reload.test.ts`,
+  terminal gets its screen back as a snapshot (the next bullet). Sensor: `src/main/hub/windowView.reload.test.ts`,
   `src/preload/watchSnapshotHold.test.ts`, `src/main/window/createWindow.hub.test.ts`,
   `src/renderer/src/stores/boardStore.snapshot.test.ts`,
+  `tests/e2e/reloadKeepsTerminals.e2e.ts`.
+- **One pty, many sinks, a snapshot on attach.** `terminalManager` writes every pty chunk to a
+  headless xterm (the mirror, `pty/terminalMirror.ts`, 500 lines of scrollback), then posts it to
+  each live sink (`pty/terminalSinks.ts`). A sink attached to a terminal that has printed is
+  registered buffering, the mirror is flushed, and it gets `{type:'snapshot'}` (`@xterm/addon-serialize`),
+  then every later chunk once; `EmbeddedTerminal` resets, writes and acks the snapshot, which counts
+  as one chunk of flow control. Only a window sink may pause the pty; a remote sink never does: past
+  1 MiB of socket backlog it stops posting and, below 64 KiB, gets a fresh snapshot
+  (`code=remote_sink_resync`, `pollSinks`). The mirror is resized with the pty and the resize is
+  queued behind earlier writes. Never replay raw bytes instead (a replay can start inside an escape
+  sequence). Sensor: `src/main/pty/terminalManager.fanout.test.ts`,
+  `src/main/pty/terminalSinks.test.ts`, `src/main/pty/terminalMirror.test.ts`,
+  `src/renderer/src/terminal/EmbeddedTerminal.snapshot.test.tsx`,
   `tests/e2e/reloadKeepsTerminals.e2e.ts`.
 - **Every key reaches the terminal.** No app menu; a new `before-input-event` `preventDefault`
   steals the key from claude (only one allowed: dev F12).

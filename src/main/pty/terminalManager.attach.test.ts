@@ -123,42 +123,45 @@ describe('terminalManager — spawn, attach, detach (spec 2026-11-25 §2)', () =
     expect(() => pty.emitData('nobody is reading')).not.toThrow()
   })
 
-  it('output printed before the FIRST reader attaches is replayed to it, once (claude startup screen)', () => {
+  it('output printed before the FIRST reader attaches reaches it as a screen snapshot (claude startup screen)', async () => {
     const { mgr, pty } = setup()
     mgr.spawn('t1', {}, 120, 40)
-    pty.emitData('startup 1')
+    pty.emitData('startup 1\r\n')
     pty.emitData('startup 2')
     const a = makeFakePort()
     mgr.attach('t1', { id: 'tokA', port: a.port })
-    expect(a.posts).toEqual([
-      { type: 'output', data: 'startup 1' },
-      { type: 'output', data: 'startup 2' }
-    ])
-    // A later reader is not replayed old output: the mirror snapshot owns that (step 4).
+    await vi.waitFor(() => expect(a.posts).toHaveLength(1))
+    const first = a.posts[0]
+    expect(first?.type).toBe('snapshot')
+    expect(first?.type === 'snapshot' ? first.data : '').toContain('startup 1')
+    expect(first?.type === 'snapshot' ? first.data : '').toContain('startup 2')
+    // A later reader gets the same screen, not raw bytes.
     mgr.detach('t1', 'tokA')
     const b = makeFakePort()
     mgr.attach('t1', { id: 'tokB', port: b.port })
-    expect(b.posts).toEqual([])
+    await vi.waitFor(() => expect(b.posts).toHaveLength(1))
+    expect(b.posts[0]?.type).toBe('snapshot')
   })
 
-  it('a startup backlog past the cap is dropped WHOLE: the first reader starts blank, never mid-sequence', () => {
-    const logs: string[] = []
+  it('output far past the mirror scrollback still attaches as ONE bounded snapshot, never mid-sequence', async () => {
     const pty = makeFakePty()
     const mgr = createTerminalManager({
       ptyFactory: () => pty.pty,
       spawnDefaults: SPAWN_DEFAULTS,
-      onExit: vi.fn(),
-      log: (m) => logs.push(m)
+      onExit: vi.fn()
     })
     mgr.spawn('t1', {}, 120, 40)
-    const chunk = 'x'.repeat(100 * 1024)
-    for (let i = 0; i < 5; i++) pty.emitData(`${i}${chunk}`)
+    const chunk = `${'x'.repeat(100)}\r\n`
+    for (let i = 0; i < 5000; i++) pty.emitData(`${i} ${chunk}`)
     const a = makeFakePort()
     mgr.attach('t1', { id: 'tokA', port: a.port })
-    expect(a.posts).toEqual([])
-    expect(logs).toEqual(['[c9watch][term] code=startup_backlog_overflow'])
-    pty.emitData('live')
-    expect(a.posts).toEqual([{ type: 'output', data: 'live' }])
+    await vi.waitFor(() => expect(a.posts).toHaveLength(1))
+    const snap = a.posts[0]
+    expect(snap?.type).toBe('snapshot')
+    const data = snap?.type === 'snapshot' ? snap.data : ''
+    expect(data).toContain('4999 ')
+    expect(data).not.toContain('\r\n0 x') // the oldest lines are gone: the scrollback is capped
+    expect(data.length).toBeLessThan(200 * 1024)
   })
 
   it('spawn passes the size and the spec to the pty factory', () => {
@@ -191,7 +194,7 @@ describe('terminalManager — spawn, attach, detach (spec 2026-11-25 §2)', () =
     expect(pty.writes).toEqual(['ls\n'])
   })
 
-  it('detach never kills: the pty lives on with no reader, and a later attach reads it again', () => {
+  it('detach never kills: the pty lives on with no reader, and a later attach reads it again', async () => {
     const { mgr, pty, onExit } = setup()
     mgr.spawn('t1', {}, 120, 40)
     const a = makeFakePort()
@@ -205,10 +208,13 @@ describe('terminalManager — spawn, attach, detach (spec 2026-11-25 §2)', () =
     // The detached port gets nothing more.
     pty.emitData('later')
     expect(a.posts).toEqual([])
+    // A later reader gets the screen (which holds 'later'), then live chunks.
     const b = makeFakePort()
     mgr.attach('t1', { id: 'tokB', port: b.port })
+    await vi.waitFor(() => expect(b.posts).toHaveLength(1))
+    expect(b.posts[0]?.type).toBe('snapshot')
     pty.emitData('again')
-    expect(b.posts).toEqual([{ type: 'output', data: 'again' }])
+    expect(b.posts.slice(1)).toEqual([{ type: 'output', data: 'again' }])
   })
 
   it('a second attach spawns nothing and takes nothing away from the first', () => {

@@ -1087,8 +1087,16 @@ export type TerminalPortExit = {
   signal?: number
 }
 
+/** main → renderer over the port: the screen as it is now (spec 2026-11-25 §3), the FIRST message of
+ *  a terminal that already has output. The renderer resets its xterm, writes `data` and ACKs it; it
+ *  counts toward flow control like one output chunk. */
+export type TerminalPortSnapshot = {
+  type: 'snapshot'
+  data: string
+}
+
 /** Messages MAIN posts to the renderer over the port. */
-export type TerminalPortMainMessage = TerminalPortOutput | TerminalPortExit
+export type TerminalPortMainMessage = TerminalPortOutput | TerminalPortSnapshot | TerminalPortExit
 
 /** renderer → main over the port: keystroke bytes from xterm's `onData`. */
 export type TerminalPortInput = {
