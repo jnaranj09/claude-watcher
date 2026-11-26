@@ -38,11 +38,6 @@ import { createLaunchService, type LaunchService } from '../pty/launchSession'
 // Action feedback (spec 2026-09-29 §2.4) — an in-app launch refusal is a CODE the renderer maps to
 // copy (`claude_version`, `folder_missing`); main shows no native box for it.
 import { requireClaudeVersion, runInAppLaunch } from '../pty/inAppLaunch'
-import {
-  deleteTerminalSession,
-  stopTerminalAndRemoveBound,
-  type RemovalReason
-} from '../pty/launchRemoval'
 import { createShellCompanionRegistry, type ShellCompanionRegistry } from '../pty/shellCompanion'
 import type { LaunchedSet } from '../pty/launchedSet'
 // Past sessions (D-1) — the extracted "can this record be reopened?" decision
@@ -68,11 +63,17 @@ import type { ServerHealthState } from '../serverHealth'
 import type { ModSkipReason } from '../../shared/schemas/contextIpc'
 import type { ClaudeVersion } from '../../shared/launch/claudeVersion'
 import { hubBoard, type SessionHub } from '../hub/sessionHub'
+import {
+  archiveSession,
+  deleteSession,
+  markSessionSeen,
+  renameSession,
+  type SessionServiceDeps
+} from '../sessions/sessionService'
 import type { GoalLaunch, GoalSpawnExtras } from '../goals/goalLaunch'
 import type { MemorySpawnExtras } from '../memory/memoryLaunch'
 import { claudeSpawnCommand, type ClaudeSpawnDeps } from '../pty/claudeSpawnCommand'
 import type { TrustedIpc } from './trustedIpc'
-import { stopCompanionOfEndedParent } from './terminalOpenCases'
 import { boardWorkspaceOf } from './boardWorkspaceOf'
 
 /** claude resolved on disk the way every spawn does it (a launch, the version probe, a memory
@@ -511,31 +512,26 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
   // arrives as a normal `session.updated` delta.
   ipc.handle(CH.sessionRename, (_event, raw: unknown) => {
     const { id, name } = SessionRenameSchema.parse(raw)
-    getHub()?.renameLaunched(id, name)
+    renameSession(sessionService, id, name)
   })
 
   // Past sessions (D-3) — the two explicit exits, and with a pty exit and quit the ONLY ways a
   // session pty ends (`terminal:stop` only detaches a reader). The manager's token-less kill, then
   // the bound card leaves with the REASON. Keyed by terminalId: the renderer holds it from the first
   // frame. The removal goes to the hub's board, which holds the card whether or not a window is up.
-  function removeSession(reason: RemovalReason): (sessionId: string) => void {
-    return (sessionId) => getHub()?.removeLaunched(sessionId, reason)
+  const sessionService: SessionServiceDeps = {
+    getHub,
+    getTerminalManager,
+    getPastSessionsStore,
+    getLaunchService: () => launchService,
+    getShellCompanions: () => shellCompanions
   }
   // session:archive — UNTRUSTED cross-process input; parse-and-throw at THIS boundary (a blank
   // terminalId rejects the invoke). Explicit "Archive"/Stop from the board: stop the pty, archive
   // the card.
   ipc.handle(CH.sessionArchive, (_event, raw: unknown) => {
-    const terminalManager = getTerminalManager()
     const { terminalId } = SessionArchiveSchema.parse(raw)
-    if (terminalManager === null) throw new Error('terminal manager not initialized')
-    stopTerminalAndRemoveBound(
-      terminalId,
-      undefined,
-      terminalManager,
-      launchService,
-      removeSession('archive')
-    )
-    stopCompanionOfEndedParent(terminalId, terminalManager, shellCompanions)
+    archiveSession(sessionService, terminalId)
   })
   // session:delete — UNTRUSTED cross-process input; parse-and-throw at THIS boundary. Explicit
   // Delete: stop the pty, drop the card AND any history record for it. The decision is
@@ -544,20 +540,8 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
   // record that exit archived is found through the launch override's `lastSessionId`. The
   // renderer's id is only a hint, removed too (idempotent).
   ipc.handle(CH.sessionDelete, (_event, raw: unknown) => {
-    const terminalManager = getTerminalManager()
     const { terminalId, sessionId } = SessionDeleteSchema.parse(raw)
-    if (terminalManager === null) throw new Error('terminal manager not initialized')
-    deleteTerminalSession(
-      terminalId,
-      sessionId,
-      terminalManager,
-      launchService,
-      removeSession('delete'),
-      (id) => {
-        getPastSessionsStore()?.remove(id)
-      }
-    )
-    stopCompanionOfEndedParent(terminalId, terminalManager, shellCompanions)
+    deleteSession(sessionService, terminalId, sessionId)
   })
   // shell:open — UNTRUSTED arg; parse-and-throw at THIS boundary. Main resolves the folder from its
   // OWN launch recipe (never from the arg) and answers the companion's id. A refusal THROWS its
@@ -668,7 +652,7 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
   // demoted card arrives as a normal `session.updated` delta.
   ipc.handle(CH.sessionSeen, (_event, raw: unknown) => {
     const { id } = SessionSeenSchema.parse(raw)
-    getHub()?.seenLaunched(id)
+    markSessionSeen(sessionService, id)
   })
 
   return { launchService, shellCompanions }

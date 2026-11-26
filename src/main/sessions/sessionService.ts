@@ -1,0 +1,75 @@
+import type { SessionHub } from '../hub/sessionHub'
+import type { TerminalManager } from '../pty/terminalManager'
+import type { LaunchService } from '../pty/launchSession'
+import type { PastSessionsStore } from '../persistence/pastSessions'
+import type { ShellCompanionRegistry } from '../pty/shellCompanion'
+import {
+  deleteTerminalSession,
+  stopTerminalAndRemoveBound,
+  type RemovalReason
+} from '../pty/launchRemoval'
+import { stopCompanionOfEndedParent } from '../ipc/terminalOpenCases'
+
+// The session actions that more than one caller drives (the renderer's IPC handlers, and the
+// remote commands): archive, delete, rename, seen. The input is ALREADY parsed by the caller's
+// own boundary; these functions never parse and never log a value.
+export interface SessionServiceDeps {
+  getHub: () => SessionHub | null
+  getTerminalManager: () => TerminalManager | null
+  getPastSessionsStore: () => PastSessionsStore | null
+  getLaunchService: () => LaunchService | null
+  getShellCompanions: () => ShellCompanionRegistry | null
+}
+
+function removeSession(
+  deps: SessionServiceDeps,
+  reason: RemovalReason
+): (sessionId: string) => void {
+  return (sessionId) => deps.getHub()?.removeLaunched(sessionId, reason)
+}
+
+// Explicit "Archive"/Stop from the board: stop the pty, archive the card.
+export function archiveSession(deps: SessionServiceDeps, terminalId: string): void {
+  const terminalManager = deps.getTerminalManager()
+  if (terminalManager === null) throw new Error('terminal manager not initialized')
+  stopTerminalAndRemoveBound(
+    terminalId,
+    undefined,
+    terminalManager,
+    deps.getLaunchService(),
+    removeSession(deps, 'archive')
+  )
+  stopCompanionOfEndedParent(terminalId, terminalManager, deps.getShellCompanions())
+}
+
+// Explicit Delete: stop the pty, drop the card AND any history record for it. The decision is
+// `deleteTerminalSession` (launchRemoval.ts, unit-tested); the sessionId is only a hint.
+export function deleteSession(
+  deps: SessionServiceDeps,
+  terminalId: string,
+  sessionId: string | null
+): void {
+  const terminalManager = deps.getTerminalManager()
+  if (terminalManager === null) throw new Error('terminal manager not initialized')
+  deleteTerminalSession(
+    terminalId,
+    sessionId,
+    terminalManager,
+    deps.getLaunchService(),
+    removeSession(deps, 'delete'),
+    (id) => {
+      deps.getPastSessionsStore()?.remove(id)
+    }
+  )
+  stopCompanionOfEndedParent(terminalId, terminalManager, deps.getShellCompanions())
+}
+
+// An unknown id is NOT an error: the reducer logs `rename_unknown_id` and emits nothing.
+export function renameSession(deps: SessionServiceDeps, id: string, name: string): void {
+  deps.getHub()?.renameLaunched(id, name)
+}
+
+// The reducer's markSeen guard makes a stale seen harmless.
+export function markSessionSeen(deps: SessionServiceDeps, id: string): void {
+  deps.getHub()?.seenLaunched(id)
+}
