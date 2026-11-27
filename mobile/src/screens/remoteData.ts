@@ -50,7 +50,10 @@ export async function loadRecentFolders(client: Requester): Promise<string[]> {
 }
 
 export interface LaunchRequest {
-  templateId: string
+  /** Absent: a plain claude in the folder (the desktop's folder pick). */
+  templateId?: string
+  /** The workspace the phone shows: the card lands there. */
+  workspaceId?: string
   name: string
   folder: Folder
   args: string[]

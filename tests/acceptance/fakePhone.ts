@@ -58,7 +58,7 @@ export async function pairedPhone(page: Page, frames: MainFrame[]): Promise<Fake
     ws.on('error', reject)
   })
   const send = (frame: PhoneFrame): void => ws.send(JSON.stringify(frame))
-  send({ type: 'hello', protocolVersion: 1, appVersion: 'acceptance' })
+  send({ type: 'hello', protocolVersion: 2, appVersion: 'acceptance' })
   let nextId = 0
   const wait = (
     match: (frame: MainFrame) => boolean,

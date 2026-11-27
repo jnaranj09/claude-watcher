@@ -66,7 +66,7 @@ function greeted(): {
   })
   const socket = makeFakeSocket()
   attach(socket, { id: 'dev', name: 'Pixel' })
-  socket.deliver(JSON.stringify({ type: 'hello', protocolVersion: 1, appVersion: 'x' }))
+  socket.deliver(JSON.stringify({ type: 'hello', protocolVersion: 2, appVersion: 'x' }))
   socket.sent.length = 0
   return { socket, input }
 }

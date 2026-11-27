@@ -1,4 +1,5 @@
 // The Connected state in the top bar: a small green dot and the word. Green is a status colour only.
+// The pill is `surfHst`, well lighter than the `surfLo` bar, so it stays visible on it.
 import { View } from 'react-native'
 import { Text } from './Text'
 import { useColors } from './theme'
@@ -17,7 +18,7 @@ export function ConnectedPill({ label }: { label: string }): React.JSX.Element {
         paddingHorizontal: space.md,
         paddingVertical: space.xs,
         borderRadius: shape.full,
-        backgroundColor: c.surfHi
+        backgroundColor: c.surfHst
       }}
     >
       <View

@@ -49,7 +49,7 @@ import { Select, type SelectOption } from '../Select/Select'
 import { TextInput } from '../TextInput/TextInput'
 import { ManageDialog, useManageDialog } from '../ManageDialog/ManageDialog'
 import { Switch } from '../Switch/Switch'
-import { MEMORY_TERMS } from '../../copy/terms'
+import { MEMORY_TERMS, REMOTE_TERMS } from '../../copy/terms'
 import {
   formatVersion,
   MIN_MEMORY_MOD_CLAUDE_VERSION
@@ -921,7 +921,7 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }): JSX.Elemen
                               feedbackShown={copied !== null}
                               onClick={() => copyToken(token)}
                             >
-                              Copy
+                              {REMOTE_TERMS.copy}
                             </ManageDialog.GhostButton>
                           )}
                           {/* Destructive: it invalidates every client holding the old token, so it arms

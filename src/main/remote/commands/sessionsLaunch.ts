@@ -1,4 +1,5 @@
-// Remote command `sessions.launch`: the phone launches a template into a folder. The decision
+// Remote command `sessions.launch`: the phone launches a template, or with no template a plain
+// `claude` (the desktop's folder pick), into a folder, in the workspace it shows. The decision
 // order mirrors the HTTP create (`api/commands/sessionsCreate.ts`): every gate that can refuse runs
 // BEFORE the launch, so a refused request never leaves a half-made card.
 //
@@ -59,43 +60,75 @@ function resolvePrompt(
   return prompt.ok ? { ok: true, initialPrompt: prompt.value } : prompt
 }
 
-/** Every gate that can refuse, in order, before the launch: template, folder, prompt args, then the
- *  retryable 503s, then the workspace scope. */
-function plan(
+/** The workspace the card lands in. The phone sends the one it shows: it must exist, and a
+ *  template scoped to another workspace is `template_not_found` there (the phone lists only global
+ *  templates and the shown workspace's own). Without it: the template's own scope, else active. */
+function landingWorkspace(
   ctx: ApiContext,
-  body: SessionsLaunchBody
+  template: Template | null,
+  workspaceId: string | undefined
+): { ok: true; workspaceId: string } | ApiErr {
+  if (workspaceId === undefined) {
+    return template === null
+      ? { ok: true, workspaceId: ctx.workspaces.activeId() }
+      : templateWorkspace(ctx, template)
+  }
+  if (ctx.workspaces.get(workspaceId) === null) return err(404, 'workspace_not_found')
+  if (template !== null && template.workspaceId !== null && template.workspaceId !== workspaceId) {
+    return err(404, 'template_not_found')
+  }
+  return { ok: true, workspaceId }
+}
+
+/** The launch itself: the template's flags and prompt, or the plain folder flow. */
+function launchRequest(
+  ctx: ApiContext,
+  template: Template | null,
+  body: SessionsLaunchBody,
+  cwd: string
 ): { ok: true; request: LaunchRequest } | ApiErr {
-  const template = ctx.templates.get(body.templateId)
-  if (template === null) return err(404, 'template_not_found')
-  const folder = resolveFolder(ctx, body.folder)
-  if (!folder.ok) return folder
+  if (template === null) {
+    return body.args.length > 0
+      ? err(400, 'arg_invalid', 'args')
+      : { ok: true, request: { cwd, name: body.name } }
+  }
   const prompt = resolvePrompt(template, body.args)
   if (!prompt.ok) return prompt
-  // 503s are retryable and come last among the refusals.
-  if (!ctx.claudeVersionAllowsLaunch()) return err(503, 'claude_version')
-  if (!ctx.hooksListening()) return err(503, 'hooks_unavailable')
-  const scope = templateWorkspace(ctx, template)
-  if (!scope.ok) return scope
   return {
     ok: true,
     request: {
-      ...resolveTemplateLaunch(
-        ctx.templates,
-        { templateId: template.id, name: body.name },
-        folder.cwd
-      ),
-      ...(prompt.initialPrompt !== undefined ? { initialPrompt: prompt.initialPrompt } : {}),
-      workspaceId: scope.workspaceId
+      ...resolveTemplateLaunch(ctx.templates, { templateId: template.id, name: body.name }, cwd),
+      ...(prompt.initialPrompt !== undefined ? { initialPrompt: prompt.initialPrompt } : {})
     }
   }
 }
 
+/** Every gate that can refuse, in order, before the launch: template, folder, prompt args, then the
+ *  retryable 503s, then the workspace. */
+function plan(
+  ctx: ApiContext,
+  body: SessionsLaunchBody
+): { ok: true; request: LaunchRequest } | ApiErr {
+  const template = body.templateId === undefined ? null : ctx.templates.get(body.templateId)
+  if (body.templateId !== undefined && template === null) return err(404, 'template_not_found')
+  const folder = resolveFolder(ctx, body.folder)
+  if (!folder.ok) return folder
+  const launch = launchRequest(ctx, template, body, folder.cwd)
+  if (!launch.ok) return launch
+  // 503s are retryable and come last among the refusals.
+  if (!ctx.claudeVersionAllowsLaunch()) return err(503, 'claude_version')
+  if (!ctx.hooksListening()) return err(503, 'hooks_unavailable')
+  const scope = landingWorkspace(ctx, template, body.workspaceId)
+  if (!scope.ok) return scope
+  return { ok: true, request: { ...launch.request, workspaceId: scope.workspaceId } }
+}
+
 export const sessionsLaunchCommand = defineCommand({
   id: 'sessions.launch',
-  mirrors: ['sessionLaunchFromTemplate'],
+  mirrors: ['sessionLaunchFromTemplate', 'sessionLaunch'],
   method: 'POST',
   path: '/remote/sessions/launch',
-  summary: 'Launch a template into a recent or typed folder',
+  summary: 'Launch a template, or a plain session, into a recent or typed folder',
   params: EmptySchema,
   query: EmptySchema,
   body: SessionsLaunchBodySchema,

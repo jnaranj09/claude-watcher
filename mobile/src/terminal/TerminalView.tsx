@@ -28,6 +28,10 @@ export interface TerminalViewProps {
   onExit: (exitCode: number) => void
   /** The page could not measure its screen: no view is sent (a failure line, never a made-up size). */
   onUnavailable: () => void
+  /** A long-press selection ended (its text) or was cleared (`''`). */
+  onSelection?: (text: string) => void
+  /** Bumped to clear the page's selection (after Copy). */
+  clearSelectionKey?: number
 }
 
 /** react-native-webview types the component without `ref`, but its instance has `injectJavaScript`. */
@@ -71,7 +75,9 @@ export function TerminalView({
   restartKey = 0,
   onData,
   onExit,
-  onUnavailable
+  onUnavailable,
+  onSelection,
+  clearSelectionKey = 0
 }: TerminalViewProps): React.JSX.Element | null {
   const colors = useColors()
   const uri = usePageUri()
@@ -113,8 +119,19 @@ export function TerminalView({
     if (ready) run({ type: 'enabled', value: connected && !exited })
   }, [ready, connected, exited, run])
   useEffect(() => {
-    if (ready) run({ type: 'colors', background: colors.termBg, foreground: colors.termFg })
-  }, [ready, colors.termBg, colors.termFg, run])
+    if (ready) {
+      run({
+        type: 'colors',
+        background: colors.termBg,
+        foreground: colors.termFg,
+        selection: colors.termSel
+      })
+    }
+  }, [ready, colors.termBg, colors.termFg, colors.termSel, run])
+
+  useEffect(() => {
+    if (ready && clearSelectionKey > 0) run({ type: 'clearSelection' })
+  }, [ready, clearSelectionKey, run])
 
   // The frames for the viewed terminal go straight to the page.
   useEffect(() => {
@@ -152,12 +169,13 @@ export function TerminalView({
       if (message === null) return
       if (message.type === 'data') onData(message.data)
       else if (message.type === 'unavailable') onUnavailable()
+      else if (message.type === 'selection') onSelection?.(message.text)
       else {
         setSize({ cols: message.cols, rows: message.rows })
         if (message.type === 'ready') setReady(true)
       }
     },
-    [onData, onUnavailable]
+    [onData, onUnavailable, onSelection]
   )
 
   if (uri === null) return null

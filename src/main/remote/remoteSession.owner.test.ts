@@ -23,7 +23,7 @@ describe('the viewer slot', () => {
       appVersion: 'test',
       log: () => undefined
     })
-    const hello = JSON.stringify({ type: 'hello', protocolVersion: 1, appVersion: 'x' })
+    const hello = JSON.stringify({ type: 'hello', protocolVersion: 2, appVersion: 'x' })
     const view = JSON.stringify({ type: 'view', terminalId: 't1', cols: 50, rows: 20 })
     const oldSocket = makeFakeSocket()
     attach(oldSocket, { id: 'dev', name: 'Pixel' })
@@ -94,7 +94,7 @@ describe('a reconnecting phone (old socket still open)', () => {
       written,
       oldSocket,
       newSocket,
-      hello: JSON.stringify({ type: 'hello', protocolVersion: 1, appVersion: 'x' }),
+      hello: JSON.stringify({ type: 'hello', protocolVersion: 2, appVersion: 'x' }),
       view: JSON.stringify({ type: 'view', terminalId: 't1', cols: 80, rows: 24 })
     }
   }

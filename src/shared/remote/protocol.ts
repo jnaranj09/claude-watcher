@@ -11,7 +11,7 @@ import { z } from 'zod'
 import { EnrichedSessionUpdatedSchema } from '../schemas/watchDelta'
 
 /** Checked in `hello`. A different version is `welcome {ok:false, code:'version_mismatch'}`. */
-export const PROTOCOL_VERSION = 1
+export const PROTOCOL_VERSION = 2
 
 /** The close code main sends right after `welcome {ok:false, code:'version_mismatch'}`. */
 export const CLOSE_VERSION = 1008

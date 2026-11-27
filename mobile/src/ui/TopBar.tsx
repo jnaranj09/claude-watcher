@@ -1,14 +1,16 @@
 // The M3 top app bar: a leading IconButton (back), a title with an optional subtitle, and trailing
 // IconButtons. `titleAction` makes the title a button (the workspace switcher); `trailingNode` is
-// something that is not a button, before the trailing buttons (the Connected pill). Pads the status
-// bar inset (edge-to-edge).
+// something that is not a button, before the trailing buttons (the Connected pill). The bar is a
+// card hanging from the top edge, the launch sheet upside down (owner pick): full width, the sheet's
+// `surfLo` ground, only the bottom corners rounded (`shape.xl`). It holds the status bar inset
+// (edge-to-edge), so the card starts at the very top of the screen.
 import type { ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
 import { IconButton } from './IconButton'
 import { Text } from './Text'
 import { useColors } from './theme'
 import { useSafeAreaInsets } from './insets'
-import { size, space, touch, type ColorRoles } from './tokens'
+import { shape, size, space, touch, type ColorRoles } from './tokens'
 
 export interface BarAction {
   glyph: string
@@ -70,7 +72,9 @@ export function TopBar({
       style={{
         paddingTop: insets.top,
         paddingHorizontal: space.xs,
-        backgroundColor: c.bg
+        backgroundColor: c.surfLo,
+        borderBottomLeftRadius: shape.xl,
+        borderBottomRightRadius: shape.xl
       }}
     >
       <View

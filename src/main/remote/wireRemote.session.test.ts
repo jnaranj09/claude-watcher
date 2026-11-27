@@ -96,7 +96,7 @@ describe('wireRemote sessionDeps', () => {
     const frames: Array<{ type: string; appVersion?: string }> = []
     ws.on('message', (d) => frames.push(JSON.parse(d.toString())))
     const before = pushed.length
-    ws.send(JSON.stringify({ type: 'hello', protocolVersion: 1, appVersion: 'x' }))
+    ws.send(JSON.stringify({ type: 'hello', protocolVersion: 2, appVersion: 'x' }))
     await new Promise((r) => setTimeout(r, 80))
     expect(frames.find((f) => f.type === 'welcome')?.appVersion).toBe('9.9.9')
     expect(pushed.length).toBeGreaterThan(before)
@@ -121,7 +121,7 @@ describe('wireRemote sessionDeps', () => {
     const second = await connected()
     const frames: Array<{ type: string }> = []
     second.on('message', (d) => frames.push(JSON.parse(d.toString())))
-    second.send(JSON.stringify({ type: 'hello', protocolVersion: 1, appVersion: 'x' }))
+    second.send(JSON.stringify({ type: 'hello', protocolVersion: 2, appVersion: 'x' }))
     await new Promise((r) => setTimeout(r, 80))
     expect(frames.some((f) => f.type === 'welcome')).toBe(true)
   })

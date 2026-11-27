@@ -24,7 +24,7 @@ const SESSION = {
 }
 
 describe('protocol: phone frames', () => {
-  it('the version is 1', () => expect(PROTOCOL_VERSION).toBe(1))
+  it('the version is 2', () => expect(PROTOCOL_VERSION).toBe(2))
 
   it.each([
     { type: 'hello', protocolVersion: 1, appVersion: '0.1.0' },

@@ -10,6 +10,9 @@ export const MIN_COLS = 20
 export const MIN_ROWS = 3
 const Cols = DimSchema.min(MIN_COLS)
 const Rows = DimSchema.min(MIN_ROWS)
+/** Far above the most a selection can hold (2000 lines of scrollback plus the screen, at the widest
+ *  phone grid); only a bound for the schema, never reached by a real selection. */
+export const SELECTION_MAX = 1_000_000
 
 export const PageMessageSchema = z.discriminatedUnion('type', [
   /** xterm is open and sized: the first `view` can be sent. */
@@ -19,7 +22,9 @@ export const PageMessageSchema = z.discriminatedUnion('type', [
   /** xterm could not measure its screen: no size can be sent (a failure line, not a made-up size). */
   z.object({ type: z.literal('unavailable') }).strict(),
   /** What the operator typed on the soft keyboard (xterm's `onData`). */
-  z.object({ type: z.literal('data'), data: z.string().min(1).max(INPUT_MAX) }).strict()
+  z.object({ type: z.literal('data'), data: z.string().min(1).max(INPUT_MAX) }).strict(),
+  /** A long-press selection ended (its text), or it was cleared (`''`). */
+  z.object({ type: z.literal('selection'), text: z.string().max(SELECTION_MAX) }).strict()
 ])
 export type PageMessage = z.infer<typeof PageMessageSchema>
 
@@ -42,7 +47,8 @@ export type PageCommand =
   | { type: 'snapshot'; data: string }
   | { type: 'enabled'; value: boolean }
   | { type: 'resize'; cols: number; rows: number }
-  | { type: 'colors'; background: string; foreground: string }
+  | { type: 'clearSelection' }
+  | { type: 'colors'; background: string; foreground: string; selection: string }
 
 /** `JSON.stringify` is not enough inside a script: U+2028 and U+2029 end a line in older engines. */
 function literal(value: unknown): string {

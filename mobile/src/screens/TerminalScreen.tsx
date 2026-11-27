@@ -1,10 +1,12 @@
-// One session's terminal (spec §9, owner pick "Terminal A"): the top bar, the xterm page, a thin
-// Deny/Allow strip while a permission prompt waits, one scrolling row of extra keys, then the system
-// keyboard. Back (button or gesture) returns to the list and the view sends `view {terminalId: null}`.
+// One session's terminal (spec §9, owner pick "Terminal A"): the top bar, the xterm page (with a
+// Copy button floating over it while text is selected by a long-press), a thin Deny/Allow strip
+// while a permission prompt waits, one scrolling row of extra keys, then the system keyboard. Back
+// (button or gesture) returns to the list and the view sends `view {terminalId: null}`.
 import { useCallback, useState } from 'react'
 import { KeyboardAvoidingView, View } from 'react-native'
 import { WORDS } from '../copy'
 import { useConnectionStore } from '../connection/state'
+import { CopyStrip } from '../terminal/CopyStrip'
 import { ApprovalStrip, ExtraKeys } from '../terminal/ExtraKeys'
 import { applyModifiers, NO_MODIFIERS, toggleModifier, type Modifiers } from '../terminal/keys'
 import { TerminalView } from '../terminal/TerminalView'
@@ -37,6 +39,13 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
   const [restartKey, setRestartKey] = useState(0)
   const [mods, setMods] = useState<Modifiers>(NO_MODIFIERS)
   const [actions, setActions] = useState(false)
+  // The text of a long-press selection in the page ('' = none), and a key that clears it there.
+  const [selection, setSelection] = useState('')
+  const [clearSelectionKey, setClearSelectionKey] = useState(0)
+  const selectionCopied = useCallback(() => {
+    setSelection('')
+    setClearSelectionKey((k) => k + 1)
+  }, [])
   const respawn = useAction()
 
   useBack(
@@ -101,7 +110,8 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
           }}
         />
       ) : null}
-      <View style={{ flex: 1, backgroundColor: c.termBg }}>
+      {/* The gap keeps the first row off the bar's edge: flush against it, it reads as covered. */}
+      <View style={{ flex: 1, paddingTop: space.sm, backgroundColor: c.termBg }}>
         <TerminalView
           key={pageKey}
           terminalId={terminalId}
@@ -112,7 +122,12 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
           onData={type}
           onExit={() => setExited(true)}
           onUnavailable={() => setUnavailable(true)}
+          onSelection={setSelection}
+          clearSelectionKey={clearSelectionKey}
         />
+        {selection !== '' ? (
+          <CopyStrip key={selection} text={selection} onDone={selectionCopied} />
+        ) : null}
       </View>
       {exited ? (
         <View style={{ padding: space.sm, backgroundColor: c.surf }}>

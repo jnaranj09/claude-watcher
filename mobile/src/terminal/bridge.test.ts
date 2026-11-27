@@ -19,8 +19,20 @@ describe('parsePageMessage', () => {
     })
   })
 
+  it('accepts a selection, and an empty one for a cleared selection', () => {
+    expect(parsePageMessage('{"type":"selection","text":"git status"}')).toEqual({
+      type: 'selection',
+      text: 'git status'
+    })
+    expect(parsePageMessage('{"type":"selection","text":""}')).toEqual({
+      type: 'selection',
+      text: ''
+    })
+  })
+
   it.each([
     ['not json', 'nope'],
+    ['a selection with no text', '{"type":"selection"}'],
     ['an unknown type', '{"type":"eval","code":"x"}'],
     ['an extra field', '{"type":"ready","cols":50,"rows":20,"x":1}'],
     ['a size below 2', '{"type":"ready","cols":1,"rows":20}'],

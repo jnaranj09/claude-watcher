@@ -134,7 +134,7 @@ Memory, transcript and prompt text and model output are sensitive. Auto memory: 
 Read `.claude/rules/api.md`. Core: second listener `127.0.0.1:9281`, off by default, bearer token
 in userData; every action is one `defineCommand` in `api/commands/` (router + OpenAPI generated
 from `apiCommands`); wire session is state-only `.strict()`; a create never takes the view and
-never takes caller prose; `/clear` ends an SSE stream with `session.rebound`. The phone's commands are their own list, `remoteCommands` (`remote/commands/`, same `defineCommand`), run over the `rpc` frame (`remote/remoteSession.ts`); `apiCommands` is unchanged; a launch folder is a `folders.recent` entry or a typed path main checks (T-P8). Sensor: `tests/main/remoteMirrors.guard.test.ts`.
+never takes caller prose; `/clear` ends an SSE stream with `session.rebound`. The phone's commands are their own list, `remoteCommands` (`remote/commands/`, same `defineCommand`), run over the `rpc` frame (`remote/remoteSession.ts`); `apiCommands` is unchanged; a launch folder is a `folders.recent` entry or a typed path main checks (T-P8); a launch lands in the workspace the phone shows, and with no template it starts a plain claude (T-P9). Sensor: `tests/main/remoteMirrors.guard.test.ts`.
 
 ## Custom themes (`src/main/themes/`)
 

@@ -26,7 +26,8 @@ export const OWNERS: Record<keyof typeof DESKTOP_WORDS, string> = {
   confirmDelete: 'components/ManageDialog/ManageDialogParts.tsx',
   workspaces: 'components/WorkspacesDialog/WorkspacesDialog.tsx',
   launchFailed: 'lib/namePromptFlow.ts',
-  terminal: 'terminal/EmbeddedTerminal.tsx'
+  terminal: 'terminal/EmbeddedTerminal.tsx',
+  copied: 'terminal/EmbeddedTerminal.tsx'
 }
 
 export function types(source: string, word: string): boolean {

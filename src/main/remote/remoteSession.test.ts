@@ -79,11 +79,11 @@ describe('hello', () => {
   it('answers welcome, then the whole board as state.snapshot', async () => {
     const h = hubRig()
     rig = await startTestRemote({ context: makeFakeContext().ctx, hub: h.hub, hello: false })
-    rig.send({ type: 'hello', protocolVersion: 1, appVersion: '0.1.0' })
+    rig.send({ type: 'hello', protocolVersion: 2, appVersion: '0.1.0' })
     expect(await rig.next('welcome')).toEqual({
       type: 'welcome',
       ok: true,
-      protocolVersion: 1,
+      protocolVersion: 2,
       appVersion: 'test'
     })
     expect((await rig.next('state.snapshot')).sessions).toEqual([SESSION])
@@ -110,7 +110,7 @@ describe('hello', () => {
     const h = hubRig()
     rig = await startTestRemote({ context: makeFakeContext().ctx, hub: h.hub })
     const before = h.subscribers()
-    rig.send({ type: 'hello', protocolVersion: 1, appVersion: 'x' })
+    rig.send({ type: 'hello', protocolVersion: 2, appVersion: 'x' })
     await rig.next('state.snapshot')
     expect(h.subscribers()).toBe(before)
   })
@@ -122,7 +122,7 @@ describe('bad frames', () => {
     ['an unknown type', JSON.stringify({ type: 'ping' }), 'type'],
     [
       'an extra key',
-      JSON.stringify({ type: 'hello', protocolVersion: 1, appVersion: 'x', z: 1 }),
+      JSON.stringify({ type: 'hello', protocolVersion: 2, appVersion: 'x', z: 1 }),
       '(root)'
     ]
   ])('%s gets error bad_frame and the socket stays open', async (_n, text, path) => {

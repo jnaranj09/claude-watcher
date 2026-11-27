@@ -24,6 +24,7 @@ function rig(connected = true) {
   const onData = vi.fn()
   const onExit = vi.fn()
   const onUnavailable = vi.fn()
+  const onSelection = vi.fn()
   const element = (state: { connected: boolean }) => (
     <TerminalView
       terminalId="t1"
@@ -33,6 +34,7 @@ function rig(connected = true) {
       onData={onData}
       onExit={onExit}
       onUnavailable={onUnavailable}
+      onSelection={onSelection}
     />
   )
   return {
@@ -41,6 +43,7 @@ function rig(connected = true) {
     onData,
     onExit,
     onUnavailable,
+    onSelection,
     element,
     emit: (f: MainFrame) => listeners.forEach((l) => l(f)),
     connected
@@ -137,6 +140,13 @@ describe('TerminalView', () => {
       'window.__cw && window.__cw.snapshot({"data":"screen"});true;',
       'window.__cw && window.__cw.write({"data":"more"});true;'
     ])
+  })
+
+  it('hands a long-press selection from the page to the screen', async () => {
+    const r = rig()
+    const tree = await mount(r)
+    await fromPage(tree, { type: 'selection', text: 'git status' })
+    expect(r.onSelection).toHaveBeenCalledWith('git status')
   })
 
   it('reports a page that could not measure its screen, and sends no view', async () => {

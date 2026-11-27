@@ -272,9 +272,13 @@ export const LaunchFolderSchema = z.union([
   z.object({ typed: z.string().min(1).max(4096) }).strict()
 ])
 
+/** `templateId` absent ⇒ the folder flow: a plain `claude` in the folder, like the desktop's
+ *  folder pick. `workspaceId` is the workspace the phone shows: the card lands there (absent ⇒ the
+ *  template's own workspace, or main's active one). */
 export const SessionsLaunchBodySchema = z
   .object({
-    templateId: z.string().min(1),
+    templateId: z.string().min(1).optional(),
+    workspaceId: z.string().min(1).optional(),
     name: SessionNameSchema,
     folder: LaunchFolderSchema,
     args: z.array(z.string()).default([])

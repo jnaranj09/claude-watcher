@@ -46,6 +46,8 @@ export interface ColorRoles {
   termDim: string
   termAcc: string
   termGold: string
+  /** The terminal's selection highlight (a long-press); the text on it keeps its colour. */
+  termSel: string
   kbdBg: string
   kbdKey: string
   kbdFn: string

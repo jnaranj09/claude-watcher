@@ -46,6 +46,8 @@ export const REMOTE_TERMS = {
   /** The launch sheet. */
   launch: 'Launch',
   template: 'Template',
+  /** The chip that launches a plain claude in a folder, like the desktop's folder pick. */
+  noTemplate: 'No template',
   recentFolders: 'Recent folders',
   typeAPath: 'Type a path',
   /** The connection states (spec §7; Goal 8). */
@@ -68,8 +70,6 @@ export const REMOTE_TERMS = {
   pairAgain: 'Pair again from the desktop.',
   updateTitle: 'Update the phone app',
   updateDetail: "It must match the desktop's version.",
-  /** The launch sheet with no template to launch. */
-  noTemplates: 'No templates yet. Create one on the desktop.',
   /** The session list. */
   moreActions: 'More actions',
   backToSessions: 'Back to Sessions',
@@ -98,6 +98,9 @@ export const REMOTE_TERMS = {
   ageMinutes: (n: number): string => `${n} min`,
   ageHours: (n: number): string => `${n} h`,
   ageDays: (n: number): string => `${n} d`,
+  /** Copy selected text: the phone's selection button and the desktop's terminal menu and API
+   *  token button. */
+  copy: 'Copy',
   /** Failure lines of the phone's actions. */
   actionFailed: 'Could not do that. Try again.',
   loadFailed: 'Could not load the list. Try again.'

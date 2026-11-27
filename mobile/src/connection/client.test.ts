@@ -3,7 +3,7 @@ import { createClient } from './client'
 import { createFakeNative } from './fakeNative'
 import { INITIAL_CONNECTION, useConnectionStore } from './state'
 
-const welcomeOk = JSON.stringify({ type: 'welcome', ok: true, protocolVersion: 1, appVersion: '9' })
+const welcomeOk = JSON.stringify({ type: 'welcome', ok: true, protocolVersion: 2, appVersion: '9' })
 
 function rig() {
   const native = createFakeNative()
@@ -26,7 +26,7 @@ describe('client', () => {
       {
         url: 'ws://100.64.0.1:9283/v1/remote',
         token: 'tok',
-        protocolVersion: 1,
+        protocolVersion: 2,
         appVersion: '0.1.0'
       }
     ])
@@ -39,7 +39,7 @@ describe('client', () => {
     native.emitState({ kind: 'open' })
     native.emitState({ kind: 'closed', code: 1006 })
     native.emitState({ kind: 'open' })
-    const hello = '{"type":"hello","protocolVersion":1,"appVersion":"0.1.0"}'
+    const hello = '{"type":"hello","protocolVersion":2,"appVersion":"0.1.0"}'
     expect(native.sent).toEqual([hello, hello])
   })
 
