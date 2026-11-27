@@ -28,7 +28,9 @@ control; a screen composes them and lays them out with `View`.
 - **Text follows the system font size: `allowFontScaling` is never turned off.** Type roles are the
   M3 scale in `tokens.ts` (`type`). Sensor: `mobile/eslint.config.mjs`.
 - **Status is told by shape as well as colour** (`StatusMark`): Needs you a filled disk with `!`,
-  Working an open ring, Idle a hollow ring with a bar. While the desktop does not answer, the list
+  Working an open ring, Idle a hollow ring with a bar. One exception: the workspace switcher's
+  corner dot (`IconButton` `dot`) is colour only, too small for a shape; its TalkBack name says the
+  status in words. While the desktop does not answer, the list
   shows no sessions at all, so no status is drawn as live. Prose only.
 - **Pressed and focused states are an M3 state layer** (the content colour at 10 % over the
   container, `stateLayer`). Prose only.
@@ -42,7 +44,7 @@ control; a screen composes them and lays them out with `View`.
 - **Allow and Deny show only while the session is `NeedsPermission` and its pending tool is not
   `AskUserQuestion`.** Sensor: `mobile/src/screens/sessionModel.test.ts`.
 - **Connection states have one look each** (owner picks, device pass): Connected is a pill in the top
-  bar (green is a status colour only, no blue anywhere); a state that blocks until the phone acts
+  bar (green is a status colour only, and no connection state is blue; blue is the Working status); a state that blocks until the phone acts
   (removed, update, bad address) is a full page with one big action, except update, which has none
   (the phone cannot update itself: the page only says it must match the desktop); a passing one (no answer,
   refused, connecting) is the compact banner card with `Try again`. Sensor:

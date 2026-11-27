@@ -1,14 +1,18 @@
 // The session list, "B" (owner, device pass D6): one scrolling list under a heading per board column
 // with its count, no tabs. Needs you sessions are large gold cards that show the pending command;
-// Working and Idle are compact rows. One workspace at a time: the title is the switcher (a sheet).
+// Working and Idle are compact rows. One workspace at a time: the layers icon on the left opens the
+// switcher (a sheet), and its corner dot shows the top status in the OTHER workspaces (gold Needs
+// you, blue Working, grey Idle); each sheet row shows its workspace's count pills.
 // Connected is a pill in the bar. While the desktop does not answer the body shows no sessions, only
 // `Sessions show here when the desktop answers.` under the banner card: a status is never shown as
 // live.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
+import workspacesPng from '../../assets/icons/workspaces.png'
 import { ScrollView, View } from 'react-native'
 import { WORDS } from '../copy'
 import { useConnectionStore } from '../connection/state'
 import { ConnectedPill } from '../ui/ConnectedPill'
+import { CountPill } from '../ui/CountPill'
 import { EmptyState } from '../ui/EmptyState'
 import { SectionHeader } from '../ui/SectionHeader'
 import { Dialog } from '../ui/Dialog'
@@ -37,6 +41,7 @@ import {
   type ColumnKey
 } from './sessionModel'
 import { shownWorkspace, useWorkspaceStore } from './workspaceStore'
+import { countsByWorkspace, countsOf, elsewhereStatus, STATUS_ORDER } from './workspaceCounts'
 import type { RemoteSession } from '@shared/remote/protocol'
 
 export function SessionListScreen(): React.JSX.Element {
@@ -67,13 +72,15 @@ export function SessionListScreen(): React.JSX.Element {
 
   const workspace = shownWorkspace(workspaces, picked)
   const workspaceId = workspace?.id ?? null
-  const columns = useMemo(
-    () =>
-      Object.fromEntries(
-        COLUMN_ORDER.map((key) => [key, selectColumn(sessions, key, workspaceId)])
-      ) as Record<ColumnKey, RemoteSession[]>,
-    [sessions, workspaceId]
-  )
+  // No manual memo: the React Compiler memoizes this render, and a `useMemo` here clashed with the
+  // plain calls below that read the same `workspaceId` (react-hooks/preserve-manual-memoization).
+  const columns = Object.fromEntries(
+    COLUMN_ORDER.map((key) => [key, selectColumn(sessions, key, workspaceId)])
+  ) as Record<ColumnKey, RemoteSession[]>
+  const byWorkspace = countsByWorkspace(sessions)
+  const elsewhere = elsewhereStatus(byWorkspace, workspaceId)
+  const shownName = workspace?.name ?? WORDS.sessions
+  const switcherLabel = WORDS.switcherLabel(WORDS.workspaces, shownName, elsewhere)
   const connected = state === 'connected'
   const now = useNow()
   const workspaceName = (s: RemoteSession): string | null =>
@@ -127,8 +134,14 @@ export function SessionListScreen(): React.JSX.Element {
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <TopBar
-        title={workspace?.name ?? WORDS.sessions}
-        titleAction={{ label: WORDS.workspaces, onPress: () => setWorkspaceSheet(true) }}
+        title={shownName}
+        leading={{
+          icon: workspacesPng,
+          dot: elsewhere,
+          label: switcherLabel,
+          testID: 'workspace-switcher',
+          onPress: () => setWorkspaceSheet(true)
+        }}
         {...(connected ? { trailingNode: <ConnectedPill label={WORDS.connected} /> } : {})}
         trailing={[{ glyph: '+', label: WORDS.newSession, onPress: () => setLaunchSheet(true) }]}
       />
@@ -157,17 +170,34 @@ export function SessionListScreen(): React.JSX.Element {
         title={WORDS.workspaces}
         onDismiss={() => setWorkspaceSheet(false)}
       >
-        {workspaces.map((w) => (
-          <ListItem
-            key={w.id}
-            title={w.name}
-            selected={w.id === workspace?.id}
-            onPress={() => {
-              useWorkspaceStore.getState().pick(w.id)
-              setWorkspaceSheet(false)
-            }}
-          />
-        ))}
+        {workspaces.map((w) => {
+          const counts = countsOf(byWorkspace, w.id)
+          const total = counts.needs + counts.working + counts.idle
+          return (
+            <ListItem
+              key={w.id}
+              title={w.name}
+              selected={w.id === workspace?.id}
+              accessibilityLabel={WORDS.workspaceCounts(
+                w.name,
+                total,
+                counts.working,
+                counts.needs
+              )}
+              trailing={
+                <View style={{ flexDirection: 'row', gap: space.md }}>
+                  {STATUS_ORDER.filter((status) => counts[status] > 0).map((status) => (
+                    <CountPill key={status} status={status} count={counts[status]} />
+                  ))}
+                </View>
+              }
+              onPress={() => {
+                useWorkspaceStore.getState().pick(w.id)
+                setWorkspaceSheet(false)
+              }}
+            />
+          )
+        })}
       </Dialog>
       <LaunchSheet visible={launchSheet} onClose={() => setLaunchSheet(false)} onLaunched={open} />
       <SessionActions

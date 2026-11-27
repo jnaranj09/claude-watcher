@@ -1,5 +1,5 @@
-// An M3 list item: a leading slot, one or two text lines, and a meta or trailing slot. The whole row
-// is the touch target (56 dp one line, 72 dp two lines).
+// An M3 list item: a leading slot, one or two text lines, a meta line and a trailing slot (the
+// workspace sheet's count pills). The whole row is the touch target (56 dp one line, 72 dp two lines).
 import type { ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
 import { Text } from './Text'
@@ -17,6 +17,8 @@ export interface ListItemProps {
   /** The chosen row of a list of choices (the shown workspace). */
   selected?: boolean
   leading?: ReactNode
+  /** Drawn after the meta, at the row's end (decorative: say it in `accessibilityLabel`). */
+  trailing?: ReactNode
   onPress: () => void
   /** The TalkBack name, when it must say more than the visible words. */
   accessibilityLabel?: string
@@ -31,6 +33,7 @@ export function ListItem({
   meta,
   selected = false,
   leading,
+  trailing,
   onPress,
   accessibilityLabel,
   testID
@@ -75,6 +78,7 @@ export function ListItem({
           {meta}
         </Text>
       ) : null}
+      {trailing}
     </Pressable>
   )
 }

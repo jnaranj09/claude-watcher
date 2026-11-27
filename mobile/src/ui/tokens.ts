@@ -94,6 +94,8 @@ export const size = {
   emptyIcon: 48,
   hero: 80,
   dot: 8,
+  /** The switcher's corner dot: `dot` plus a 2 dp ring each side. */
+  cornerDot: 12,
   cardAccent: 4,
   hairline: 1,
   outlineFocus: 2

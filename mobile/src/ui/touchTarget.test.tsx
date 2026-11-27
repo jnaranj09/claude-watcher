@@ -6,6 +6,7 @@ import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'rea
 import type { ReactElement } from 'react'
 import { StyleSheet } from 'react-native'
 import { describe, expect, it } from 'vitest'
+import workspacesPng from '../../assets/icons/workspaces.png'
 import * as ui from './index'
 import { touch } from './tokens'
 
@@ -15,7 +16,10 @@ const SAMPLES: Record<string, ReactElement[]> = {
   Button: (['filled', 'tonal', 'outlined', 'text', 'deny'] as const).map((variant) => (
     <ui.Button key={variant} label="OK" variant={variant} onPress={noop} />
   )),
-  IconButton: [<ui.IconButton key="i" glyph="x" label="Close" onPress={noop} />],
+  IconButton: [
+    <ui.IconButton key="i" glyph="x" label="Close" onPress={noop} />,
+    <ui.IconButton key="j" icon={workspacesPng} dot="needs" label="Workspaces" onPress={noop} />
+  ],
   KeyButton: [
     <ui.KeyButton key="k" label="Esc" name="Escape" onPress={noop} />,
     <ui.KeyButton key="l" label="Ctrl" name="Control" latched onPress={noop} />
@@ -54,8 +58,7 @@ const SAMPLES: Record<string, ReactElement[]> = {
     <ui.TopBar
       key="b"
       title="Sessions"
-      titleAction={{ label: 'Workspaces', onPress: noop }}
-      leading={{ glyph: 'm', label: 'Workspaces', onPress: noop }}
+      leading={{ icon: workspacesPng, dot: 'working', label: 'Workspaces', onPress: noop }}
       trailing={[{ glyph: '+', label: 'New session', onPress: noop }]}
     />
   ],
@@ -98,6 +101,7 @@ const NOT_INTERACTIVE = new Set([
   'ThemeProvider',
   'SafeAreaProvider',
   'ConnectedPill',
+  'CountPill',
   'EmptyState',
   'SectionHeader'
 ])

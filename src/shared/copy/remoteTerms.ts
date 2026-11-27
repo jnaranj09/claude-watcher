@@ -72,6 +72,28 @@ export const REMOTE_TERMS = {
   updateDetail: "It must match the desktop's version.",
   /** The session list. */
   moreActions: 'More actions',
+  /** The workspace switcher's TalkBack name: the desktop's `Workspaces` word (passed in, it is
+   *  typed by the desktop), the workspace on screen, and the top status in the OTHER workspaces,
+   *  the one its corner dot shows. */
+  switcherLabel: (
+    workspaces: string,
+    shown: string,
+    elsewhere: 'needs' | 'working' | 'idle' | null
+  ): string =>
+    `${workspaces}: ${shown}` +
+    (elsewhere === 'needs'
+      ? ', something needs you in another workspace'
+      : elsewhere === 'working'
+        ? ', sessions working in another workspace'
+        : elsewhere === 'idle'
+          ? ', idle sessions in another workspace'
+          : ''),
+  /** A workspace sheet row read aloud, like the desktop switcher's rows: `Ops, 3 sessions,
+   *  1 working, 1 needs you`. The working and needs-you parts are dropped at zero. */
+  workspaceCounts: (name: string, total: number, working: number, needsYou: number): string =>
+    `${name}, ${total} ${total === 1 ? 'session' : 'sessions'}` +
+    (working > 0 ? `, ${working} working` : '') +
+    (needsYou > 0 ? `, ${needsYou} ${needsYou === 1 ? 'needs' : 'need'} you` : ''),
   backToSessions: 'Back to Sessions',
   /** What the desktop shows a phone as until it is named (`Paired: Android phone`). */
   defaultDeviceName: 'Android phone',
