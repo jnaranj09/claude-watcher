@@ -77,13 +77,22 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
     [client, terminalId, inputOn]
   )
   // `send` is RAW on purpose: the compose box's Send and Allow/Deny never take a latched modifier.
-  // Typed on the soft keyboard or tapped as an extra key: a latched Ctrl or Alt is used up by it.
+  // Typed on the soft keyboard: a latched Ctrl or Alt is used up by it.
   const type = useCallback(
     (data: string): void => {
       send(applyModifiers(data, mods))
       setMods(NO_MODIFIERS)
     },
     [send, mods]
+  )
+  // An extra key's chunk already carries the latch (`ExtraKeys` applies it, so a held arrow keeps
+  // it for the whole hold); sending it uses the latch up.
+  const sendKey = useCallback(
+    (chunk: string): void => {
+      send(chunk)
+      setMods(NO_MODIFIERS)
+    },
+    [send]
   )
 
   const subtitle = !connected
@@ -185,7 +194,7 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
       {inputOn && showsApproval(session) ? <ApprovalStrip onSend={send} /> : null}
       <ExtraKeys
         mods={mods}
-        onSend={type}
+        onSend={sendKey}
         onToggle={(which) => setMods((m) => toggleModifier(m, which))}
         disabled={!inputOn}
       />
