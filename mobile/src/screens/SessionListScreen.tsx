@@ -7,6 +7,8 @@
 // `Sessions show here when the desktop answers.` under the banner card: a status is never shown as
 // live.
 import { useEffect, useState } from 'react'
+import addPng from '../../assets/icons/add.png'
+import morePng from '../../assets/icons/more.png'
 import workspacesPng from '../../assets/icons/workspaces.png'
 import { ScrollView, View } from 'react-native'
 import { WORDS } from '../copy'
@@ -123,7 +125,7 @@ export function SessionListScreen(): React.JSX.Element {
           </View>
         )}
         <IconButton
-          glyph="⋮"
+          icon={morePng}
           label={`${WORDS.moreActions}: ${session.sessionName}`}
           onPress={() => setActionsFor(session)}
         />
@@ -143,7 +145,7 @@ export function SessionListScreen(): React.JSX.Element {
           onPress: () => setWorkspaceSheet(true)
         }}
         {...(connected ? { trailingNode: <ConnectedPill label={WORDS.connected} /> } : {})}
-        trailing={[{ glyph: '+', label: WORDS.newSession, onPress: () => setLaunchSheet(true) }]}
+        trailing={[{ icon: addPng, label: WORDS.newSession, onPress: () => setLaunchSheet(true) }]}
       />
       <ConnectionBanner />
       {!connected ? (

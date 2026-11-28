@@ -11,6 +11,7 @@
 // files stay on the desktop.
 import { View } from 'react-native'
 import { WORDS } from '../copy'
+import closePng from '../../assets/icons/close.png'
 import { Banner } from '../ui/Banner'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
@@ -125,7 +126,11 @@ export function ComposeBox({
           onPress={send}
           testID="compose-send"
         />
-        <IconButton glyph="✕" label={WORDS.cancel} onPress={() => composeFor(terminalId).clear()} />
+        <IconButton
+          icon={closePng}
+          label={WORDS.cancel}
+          onPress={() => composeFor(terminalId).clear()}
+        />
       </View>
     </View>
   )

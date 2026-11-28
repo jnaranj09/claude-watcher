@@ -10,6 +10,9 @@ import * as MediaLibrary from 'expo-media-library/legacy'
 import { useEffect, useState } from 'react'
 import { ScrollView } from 'react-native'
 import { WORDS } from '../copy'
+import cameraPng from '../../assets/icons/camera.png'
+import filePng from '../../assets/icons/file.png'
+import photosPng from '../../assets/icons/photos.png'
 import { Banner } from '../ui/Banner'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
@@ -142,6 +145,7 @@ export function AttachSheet({ visible, onClose, onPick }: AttachSheetProps): Rea
       ) : null}
       <ListItem
         title={WORDS.allPhotos}
+        icon={photosPng}
         onPress={() =>
           from(async () =>
             fromImages(
@@ -155,6 +159,7 @@ export function AttachSheet({ visible, onClose, onPick }: AttachSheetProps): Rea
       />
       <ListItem
         title={WORDS.camera}
+        icon={cameraPng}
         onPress={() =>
           from(async () => {
             const permission = await ImagePicker.requestCameraPermissionsAsync()
@@ -165,6 +170,7 @@ export function AttachSheet({ visible, onClose, onPick }: AttachSheetProps): Rea
       />
       <ListItem
         title={WORDS.files}
+        icon={filePng}
         onPress={() =>
           from(async () => {
             const result = await DocumentPicker.getDocumentAsync({

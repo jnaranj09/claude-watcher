@@ -7,6 +7,7 @@ import { useCallback, useRef, useState } from 'react'
 import { ScrollView, View } from 'react-native'
 import { requestNotificationPermission } from '../../modules/remote-service'
 import { WORDS } from '../copy'
+import backPng from '../../assets/icons/back.png'
 import { pair } from '../connection/pairing'
 import { savePairing } from '../connection/tokenStore'
 import { Banner } from '../ui/Banner'
@@ -114,7 +115,7 @@ export function PairingScreen(): React.JSX.Element {
       <View style={{ flex: 1, backgroundColor: c.bg }}>
         <TopBar
           title={WORDS.scanTheCode}
-          leading={{ glyph: '←', label: WORDS.cancel, onPress: () => setScanning(false) }}
+          leading={{ icon: backPng, label: WORDS.cancel, onPress: () => setScanning(false) }}
         />
         {busy ? <Banner lines={[WORDS.pairing]} /> : null}
         <CameraView

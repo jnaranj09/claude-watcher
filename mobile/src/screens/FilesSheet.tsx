@@ -13,6 +13,7 @@ import { useShallow } from 'zustand/react/shallow'
 import type { FileOffer } from '@shared/remote/files'
 import { downloadOffer } from '../connection/files'
 import { WORDS } from '../copy'
+import closePng from '../../assets/icons/close.png'
 import { Banner } from '../ui/Banner'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
@@ -64,7 +65,7 @@ function OfferRow({ offer, download, now, openFailed, onOpen }: RowProps): React
   // expires); Download otherwise (again after a failure).
   const action = expired ? null : download?.state === 'running' ? (
     <IconButton
-      glyph="✕"
+      icon={closePng}
       label={`${WORDS.cancel}, ${offer.name}`}
       onPress={() => cancelDownload(offer.id)}
     />

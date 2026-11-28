@@ -7,6 +7,7 @@
 import { useCallback, useState } from 'react'
 import { ScrollView, View } from 'react-native'
 import { WORDS } from '../copy'
+import closePng from '../../assets/icons/close.png'
 import { uploadFile } from '../connection/files'
 import type { SharedFile } from '../connection/filesNative'
 import { useConnectionStore } from '../connection/state'
@@ -50,7 +51,7 @@ export function ShareScreen({ files }: { files: SharedFile[] }): React.JSX.Eleme
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <TopBar
         title={WORDS.sendToWhichSession}
-        leading={{ glyph: '✕', label: WORDS.cancel, onPress: cancelShare }}
+        leading={{ icon: closePng, label: WORDS.cancel, onPress: cancelShare }}
       />
       <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm, gap: space.sm }}>
         {files.map((f) => (

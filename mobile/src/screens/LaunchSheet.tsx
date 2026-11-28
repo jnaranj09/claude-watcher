@@ -6,6 +6,8 @@ import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import type { ApiTemplate } from '@shared/schemas/api'
 import { WORDS } from '../copy'
+import folderPng from '../../assets/icons/folder.png'
+import typePathPng from '../../assets/icons/type-path.png'
 import { Banner } from '../ui/Banner'
 import { Button } from '../ui/Button'
 import { Chip } from '../ui/Chip'
@@ -183,6 +185,7 @@ export function LaunchSheet({ visible, onClose, onLaunched }: LaunchSheetProps):
         ) : (
           <ListItem
             title={WORDS.folder}
+            icon={folderPng}
             supporting={folder?.path ?? ''}
             supportingMono
             onPress={() => setMenuOpen((open) => !open)}
@@ -199,6 +202,7 @@ export function LaunchSheet({ visible, onClose, onLaunched }: LaunchSheetProps):
             ))}
             <ListItem
               title={WORDS.typeAPath}
+              icon={typePathPng}
               onPress={() => {
                 setTyping(true)
                 setMenuOpen(false)

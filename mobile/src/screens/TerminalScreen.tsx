@@ -9,6 +9,9 @@ import { useCallback, useState } from 'react'
 import { KeyboardAvoidingView, View } from 'react-native'
 import { WORDS } from '../copy'
 import attachPng from '../../assets/icons/attach.png'
+import backPng from '../../assets/icons/back.png'
+import downloadPng from '../../assets/icons/download.png'
+import morePng from '../../assets/icons/more.png'
 import { uploadFile } from '../connection/files'
 import { useConnectionStore } from '../connection/state'
 import { CopyStrip } from '../terminal/CopyStrip'
@@ -112,7 +115,7 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
         title={session?.sessionName ?? WORDS.sessions}
         {...(subtitle === undefined ? {} : { subtitle })}
         subtitleTone={session === undefined ? 'onVar' : subtitleTone(session.column, connected)}
-        leading={{ glyph: '←', label: WORDS.backToSessions, onPress: back }}
+        leading={{ icon: backPng, label: WORDS.backToSessions, onPress: back }}
         trailing={
           session === undefined
             ? []
@@ -120,7 +123,7 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
                 ...(hasOffers
                   ? [
                       {
-                        glyph: '↓',
+                        icon: downloadPng,
                         label:
                           pending > 0
                             ? `${WORDS.filesFromClaude}, ${pending}`
@@ -132,7 +135,7 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
                     ]
                   : []),
                 { icon: attachPng, label: WORDS.attach, onPress: () => setAttaching(true) },
-                { glyph: '⋮', label: WORDS.moreActions, onPress: () => setActions(true) }
+                { icon: morePng, label: WORDS.moreActions, onPress: () => setActions(true) }
               ]
         }
       />

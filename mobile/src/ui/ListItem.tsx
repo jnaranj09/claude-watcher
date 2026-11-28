@@ -1,7 +1,10 @@
 // An M3 list item: a leading slot, one or two text lines, a meta line and a trailing slot (the
 // workspace sheet's count pills). The whole row is the touch target (56 dp one line, 72 dp two lines).
+// An action row (Rename, Camera, Type a path) leads with an `icon` (PNG drawn white, tinted here like
+// `IconButton`); a data row (a session, a recent folder) has its own mark or none. `danger` draws
+// the icon and the title in `error` (Delete).
 import type { ReactNode } from 'react'
-import { Pressable, View } from 'react-native'
+import { Image, Pressable, View, type ImageSourcePropType } from 'react-native'
 import { Text } from './Text'
 import { useColors, withAlpha } from './theme'
 import { size, space, stateLayer } from './tokens'
@@ -17,6 +20,10 @@ export interface ListItemProps {
   /** The chosen row of a list of choices (the shown workspace). */
   selected?: boolean
   leading?: ReactNode
+  /** An action row's icon, drawn at 24 dp before the text (decorative: the title names the row). */
+  icon?: ImageSourcePropType
+  /** A destructive action (Delete): icon and title in `error`. */
+  danger?: boolean
   /** Drawn after the meta, at the row's end (decorative: say it in `accessibilityLabel`). */
   trailing?: ReactNode
   onPress: () => void
@@ -33,6 +40,8 @@ export function ListItem({
   meta,
   selected = false,
   leading,
+  icon,
+  danger = false,
   trailing,
   onPress,
   accessibilityLabel,
@@ -63,8 +72,16 @@ export function ListItem({
       })}
     >
       {leading}
+      {icon !== undefined ? (
+        <Image
+          source={icon}
+          accessible={false}
+          importantForAccessibility="no"
+          style={{ width: size.icon, height: size.icon, tintColor: danger ? c.error : c.onVar }}
+        />
+      ) : null}
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text variant="bodyLarge" numberOfLines={1}>
+        <Text variant="bodyLarge" tone={danger ? 'error' : 'on'} numberOfLines={1}>
           {title}
         </Text>
         {supporting !== undefined ? (

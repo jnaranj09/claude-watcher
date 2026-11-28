@@ -1,9 +1,9 @@
-// A 48 x 48 dp round button holding one glyph or one icon image (PNG drawn white, tinted here like
-// `EmptyState`). The glyph or icon is decorative: `label` is the TalkBack name. `dot` is a small
-// status dot on the top-right corner (the workspace switcher: the top status in the other
-// workspaces), ringed in `surfLo`, the top bar's ground, so it stays apart from the icon. `badge` is
-// a count on the same corner (the Files icon: offers not yet downloaded), drawn only above 0;
-// decorative, so the `label` says the count.
+// A 48 x 48 dp round button holding one icon image (PNG drawn white, tinted here like
+// `EmptyState`; every screen passes one) or a text glyph. The icon or glyph is decorative: `label`
+// is the TalkBack name. `dot` is a small status dot on the top-right corner (the workspace
+// switcher: the top status in the other workspaces), ringed in `surfLo`, the top bar's ground, so
+// it stays apart from the icon. `badge` is a count on the same corner (the Files icon: offers not
+// yet downloaded), drawn only above 0; decorative, so the `label` says the count.
 import { Image, Pressable, View, type ImageSourcePropType } from 'react-native'
 import type { Status } from './StatusMark'
 import { Text } from './Text'
@@ -11,7 +11,7 @@ import { useColors, withAlpha } from './theme'
 import { shape, size, space, stateLayer, touch, type ColorRoles } from './tokens'
 
 export interface IconButtonProps {
-  /** A text glyph (`←`, `+`, `⋮`); ignored when `icon` is given. */
+  /** A text glyph, for a button with no icon; ignored when `icon` is given. */
   glyph?: string
   /** An icon image, drawn at 24 dp in the `tone` colour. */
   icon?: ImageSourcePropType

@@ -3,6 +3,10 @@
 // A refused or failed command keeps the sheet open with one failure line.
 import { useState } from 'react'
 import { WORDS } from '../copy'
+import archivePng from '../../assets/icons/archive.png'
+import deletePng from '../../assets/icons/delete.png'
+import markSeenPng from '../../assets/icons/mark-seen.png'
+import renamePng from '../../assets/icons/rename.png'
 import type { RemoteSession } from '@shared/remote/protocol'
 import { Banner } from '../ui/Banner'
 import { Button } from '../ui/Button'
@@ -86,6 +90,7 @@ export function SessionActions({
         <>
           <ListItem
             title={WORDS.rename}
+            icon={renamePng}
             onPress={() => {
               setName(session.sessionName)
               setMode('rename')
@@ -93,13 +98,20 @@ export function SessionActions({
           />
           <ListItem
             title={WORDS.markSeen}
+            icon={markSeenPng}
             onPress={() => void run(() => markSeen(client, session.id))}
           />
           <ListItem
             title={WORDS.archive}
+            icon={archivePng}
             onPress={() => void run(() => archiveSession(client, session.terminalId), true)}
           />
-          <ListItem title={WORDS.delete} onPress={() => setMode('delete')} />
+          <ListItem
+            title={WORDS.delete}
+            icon={deletePng}
+            danger
+            onPress={() => setMode('delete')}
+          />
         </>
       )}
     </Dialog>
