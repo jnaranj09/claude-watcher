@@ -6,9 +6,11 @@
 //
 // Per socket: `hello` (version check) → `welcome` → `state.snapshot`, then `state.delta` for each
 // board delta the desktop board also gets and `alert` for each session that enters Needs you
-// (unless the phone is viewing it). `view` attaches the phone as a remote sink on one terminal
-// (snapshot, then output; the phone owns the pty size while it views it), `input` types into the
-// viewed terminal with `source: 'phone'`, `rpc` runs a remote command.
+// (unless the phone is viewing it). `files.offers` (the offer list, at most `OFFERS_FRAME_MAX`,
+// newest first) follows the snapshot and is sent again on every offer-store change. `view`
+// attaches the phone as a remote sink on one terminal (snapshot, then output; the phone owns the
+// pty size while it views it), `input` types into the viewed terminal with `source: 'phone'`,
+// `rpc` runs a remote command.
 //
 // NEVER-LOG-THE-VALUE: only `code=` lines with a PATH — never a frame, terminal bytes, an input,
 // a session name or a command's content. No `electron` import (layers guard): the hub, the
@@ -26,7 +28,9 @@ import {
   type RemoteErrorCode
 } from '../../shared/remote/protocol'
 import { REMOTE_TERMS } from '../../shared/copy/remoteTerms'
+import { OFFERS_FRAME_MAX } from '../../shared/remote/files'
 import type { AnyApiCommand, ApiContext } from '../api/registry'
+import type { OfferStore } from '../files/types'
 import type { SessionHub } from '../hub/sessionHub'
 import type { TerminalManager } from '../pty/terminalManager'
 import { createRemoteSink, REMOTE_HIGH_MARK, REMOTE_LOW_MARK } from '../pty/terminalSinks'
@@ -65,6 +69,8 @@ export interface RemoteSessionDeps {
   commands: readonly AnyApiCommand[]
   context: ApiContext
   appVersion: string
+  /** The offers claude made: sent as `files.offers` after the snapshot and on each change. */
+  offers?: Pick<OfferStore, 'list' | 'onChange'>
   /** A `hello` arrived: the device's `lastSeenAt` is written (the remote state is pushed). */
   onHello?: () => void
   log?: (message: string) => void
@@ -345,6 +351,17 @@ export function createRemoteSessions(
           })
         })
       )
+      if (deps.offers !== undefined) off.push(deps.offers.onChange(sendOffers))
+    }
+
+    // At most the frame's cap, newest first: a list over it would fail the frame's schema and
+    // the phone would silently stop getting offers.
+    const sendOffers = (): void => {
+      if (deps.offers === undefined) return
+      const offers = [...deps.offers.list()]
+        .sort((a, b) => b.offeredAt - a.offeredAt)
+        .slice(0, OFFERS_FRAME_MAX)
+      send({ type: 'files.offers', offers })
     }
 
     function onHello(frame: Extract<PhoneFrame, { type: 'hello' }>): void {
@@ -371,6 +388,7 @@ export function createRemoteSessions(
       if (!greeted) subscribe()
       greeted = true
       send({ type: 'state.snapshot', sessions: deps.hub.remoteSessions() })
+      sendOffers()
     }
 
     async function onRpc(frame: Extract<PhoneFrame, { type: 'rpc' }>): Promise<void> {

@@ -204,9 +204,9 @@ export interface ClaudeCommandSpec {
   initialPrompt: string | null
   /** Past sessions (D-1): `claude --resume <sessionId>` instead of `--session-id <sessionId>`.
    *  The template flags and the positional prompt are DROPPED; `--settings`, `--plugin-dir`,
-   *  `--append-system-prompt`, `--mcp-config`, `--allowedTools` and `-n` stay. `-n` (R3) carries a
-   *  rename claude never got: a rename rides the NEXT prompt, so one made just before an archive
-   *  was lost on resume. Probe-verified 2026-09-18: the resumed
+   *  `--append-system-prompt`, `--mcp-config`, `--allowedTools`, `--add-dir` and `-n` stay. `-n`
+   *  (R3) carries a rename claude never got: a rename rides the NEXT prompt, so one made just
+   *  before an archive was lost on resume. Probe-verified 2026-09-18: the resumed
    *  session keeps the same id, so the minted identity IS `sessionId`. Probe 2026-09-28 (claude
    *  2.1.284): `--resume <id> -n <name>` is accepted, keeps the id, and applies the name
    *  (sessions/<pid>.json, the transcript's custom-title, the terminal title). */
@@ -224,6 +224,11 @@ export interface ClaudeCommandSpec {
    *  before. */
   mcpConfigPaths: readonly string[]
   allowedTools: string | null
+  /** The uploads folder (spec 2026-11-27 file transfer §1, `files/filesLaunch.ts`): `--add-dir
+   *  <dir>…`, ONE flag followed by every folder (`--add-dir <directories...>` in `claude --help`),
+   *  right after `--allowedTools`, on both forms, so claude reads an upload without a permission
+   *  prompt. OPTIONAL, unlike the others: absent or empty composes byte-identically to before. */
+  addDirs?: readonly string[]
 }
 
 function flagArg(flag: string, value: string | null): string {
@@ -288,6 +293,11 @@ function flagArgs(flag: string, values: readonly string[]): string {
  * safe here: the next token is always another flag, the `--` before a prompt, or the end. An
  * empty list emits no flag; each path is shell-quoted (the data dir may hold a space).
  *
+ * `addDirs` becomes `--add-dir <dir>…` right after `--allowedTools`: the uploads folder, while the
+ * phone remote feature is on. Variadic like the two above, so the same holds: the next token is
+ * another flag, the `--` before a prompt, or the end. Absent or empty emits no flag; each folder
+ * is shell-quoted (macOS userData holds a space).
+ *
  * `model` / `permissionMode` / `effort` become `--model <alias|full name>` /
  * `--permission-mode <mode>` / `--effort <level>` — session templates (folder + model +
  * permission mode + thinking effort). Same REQUIRED-and-nullable contract: `null` (or an empty
@@ -320,7 +330,8 @@ export function composeClaudeCommand(spec: ClaudeCommandSpec): string {
       repeatedFlagArg('--plugin-dir', spec.pluginDirs) +
       flagArg('--append-system-prompt', spec.appendSystemPrompt) +
       flagArgs('--mcp-config', spec.mcpConfigPaths) +
-      flagArg('--allowedTools', spec.allowedTools)
+      flagArg('--allowedTools', spec.allowedTools) +
+      flagArgs('--add-dir', spec.addDirs ?? [])
     )
   }
   const prompt =
@@ -335,6 +346,7 @@ export function composeClaudeCommand(spec: ClaudeCommandSpec): string {
     flagArg('--append-system-prompt', spec.appendSystemPrompt) +
     flagArgs('--mcp-config', spec.mcpConfigPaths) +
     flagArg('--allowedTools', spec.allowedTools) +
+    flagArgs('--add-dir', spec.addDirs ?? []) +
     flagArg('--model', spec.model) +
     flagArg('--permission-mode', spec.permissionMode) +
     flagArg('--effort', spec.effort) +

@@ -1,19 +1,32 @@
-// Where the phone is: the session list, or one session's terminal. View-state only. `claudewatcher://
-// terminal/<terminalId>` (what an alert's tap opens) goes to the terminal.
+// Where the phone is: the session list, one session's terminal, or the share screen with the files
+// another app shared (mockup E). View-state only. `claudewatcher://terminal/<terminalId>` (what an
+// alert's tap opens) goes to the terminal.
 import { create } from 'zustand'
+import type { SharedFile } from '../connection/filesNative'
 
-export type Route = { name: 'list' } | { name: 'terminal'; terminalId: string }
+export type Route =
+  | { name: 'list' }
+  | { name: 'terminal'; terminalId: string }
+  | { name: 'share'; files: SharedFile[] }
 
 interface NavStore {
   route: Route
   open(terminalId: string): void
   back(): void
+  /** Shows the share screen; a share that arrives while it shows adds its files. */
+  share(files: SharedFile[]): void
 }
 
 export const useNavStore = create<NavStore>((set) => ({
   route: { name: 'list' },
   open: (terminalId) => set({ route: { name: 'terminal', terminalId } }),
-  back: () => set({ route: { name: 'list' } })
+  back: () => set({ route: { name: 'list' } }),
+  share: (files) =>
+    set((s) => {
+      const shown = s.route.name === 'share' ? s.route.files : []
+      const added = files.filter((f) => !shown.some((g) => g.uri === f.uri))
+      return { route: { name: 'share', files: [...shown, ...added] } }
+    })
 }))
 
 const LINK = /^claudewatcher:\/\/terminal\/([^/?#]+)\/?$/

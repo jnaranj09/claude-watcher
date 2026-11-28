@@ -72,6 +72,7 @@ import {
 } from '../sessions/sessionService'
 import type { GoalLaunch, GoalSpawnExtras } from '../goals/goalLaunch'
 import type { MemorySpawnExtras } from '../memory/memoryLaunch'
+import type { FilesSpawnExtras } from '../files/filesLaunch'
 import { claudeSpawnCommand, type ClaudeSpawnDeps } from '../pty/claudeSpawnCommand'
 import type { TrustedIpc } from './trustedIpc'
 import { boardWorkspaceOf } from './boardWorkspaceOf'
@@ -190,6 +191,11 @@ export interface LaunchIpcDeps {
     },
     previousSessionId: string | null
   ) => MemorySpawnExtras
+  /** Files: what one spawn of `sessionId` adds (the uploads folder for `--add-dir` while the phone
+   *  remote feature is on; the files server's config and `send_to_phone` while the hook listener
+   *  is ours too), or nothing (files/filesLaunch.ts). Read at spawn time; `previousSessionId` as
+   *  for goals. Absent: no files part. */
+  filesSpawnExtras?: (sessionId: string, previousSessionId: string | null) => FilesSpawnExtras
   /** Memory: a resume spawn of `sessionId` into `workspaceId` (`Extractor.resumed`: a session
    *  with no save row starts its save at the transcript's current end). Never throws. */
   memoryResumed: (sessionId: string, workspaceId: string) => void
@@ -331,7 +337,8 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
     const childPath = prependToPath(claude.dir, env.PATH)
     if (childPath !== undefined) env.PATH = childPath
 
-    // The mods, goals, memory and the composed command: one tested seam (pty/claudeSpawnCommand.ts).
+    // The mods, goals, memory, files and the composed command: one tested seam
+    // (pty/claudeSpawnCommand.ts).
     return claudeSpawnCommand(spawnCommandDeps, {
       sessionId,
       displayName,
@@ -384,6 +391,7 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
     carrySessionGoal,
     goalSpawnExtras,
     memorySpawnExtras,
+    ...(deps.filesSpawnExtras === undefined ? {} : { filesSpawnExtras: deps.filesSpawnExtras }),
     memoryResumed,
     activeWorkspaceId,
     claudeAutoMemory,

@@ -1,10 +1,15 @@
-// One session's terminal (spec §9, owner pick "Terminal A"): the top bar, the xterm page (with a
-// Copy button floating over it while text is selected by a long-press), a thin Deny/Allow strip
-// while a permission prompt waits, one scrolling row of extra keys, then the system keyboard. Back
-// (button or gesture) returns to the list and the view sends `view {terminalId: null}`.
+// One session's terminal (spec §9, owner pick "Terminal A"): the top bar (with Files while claude
+// offered this terminal any file, mockup G, its badge counting the open offers not yet saved; and
+// Attach, mockup B),
+// the xterm page (with a Copy button floating over it while text is selected by a long-press), the
+// compose box while an attachment is pending (mockup D), a thin Deny/Allow strip while a permission
+// prompt waits, one scrolling row of extra keys, then the system keyboard. Back (button or gesture)
+// returns to the list and the view sends `view {terminalId: null}`.
 import { useCallback, useState } from 'react'
 import { KeyboardAvoidingView, View } from 'react-native'
 import { WORDS } from '../copy'
+import attachPng from '../../assets/icons/attach.png'
+import { uploadFile } from '../connection/files'
 import { useConnectionStore } from '../connection/state'
 import { CopyStrip } from '../terminal/CopyStrip'
 import { ApprovalStrip, ExtraKeys } from '../terminal/ExtraKeys'
@@ -16,10 +21,15 @@ import { TopBar } from '../ui/TopBar'
 import { useSafeAreaInsets } from '../ui/insets'
 import { useColors } from '../ui/theme'
 import { space } from '../ui/tokens'
+import { AttachSheet } from './AttachSheet'
 import { selectByTerminal, useBoardStore } from './boardStore'
 import { useClient } from './ClientContext'
+import { ComposeBox } from './ComposeBox'
+import { startUploads } from './composeModel'
 import { ConnectionBanner } from './ConnectionBanner'
+import { FilesSheet } from './FilesSheet'
 import { useNavStore } from './navStore'
+import { useOffersStore } from './offersStore'
 import { newInPlace } from './remoteData'
 import { SessionActions } from './SessionActions'
 import { columnLabel, showsApproval } from './sessionModel'
@@ -39,6 +49,10 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
   const [restartKey, setRestartKey] = useState(0)
   const [mods, setMods] = useState<Modifiers>(NO_MODIFIERS)
   const [actions, setActions] = useState(false)
+  const [attaching, setAttaching] = useState(false)
+  const [filesOpen, setFilesOpen] = useState(false)
+  const hasOffers = useOffersStore((s) => s.forTerminal(terminalId).length > 0)
+  const pending = useOffersStore((s) => s.pendingCount(terminalId))
   // The text of a long-press selection in the page ('' = none), and a key that clears it there.
   const [selection, setSelection] = useState('')
   const [clearSelectionKey, setClearSelectionKey] = useState(0)
@@ -59,11 +73,10 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
   const inputOn = connected && !exited
 
   const send = useCallback(
-    (data: string): void => {
-      if (inputOn) client.send({ type: 'input', terminalId, data })
-    },
+    (data: string): boolean => inputOn && client.send({ type: 'input', terminalId, data }),
     [client, terminalId, inputOn]
   )
+  // `send` is RAW on purpose: the compose box's Send and Allow/Deny never take a latched modifier.
   // Typed on the soft keyboard or tapped as an extra key: a latched Ctrl or Alt is used up by it.
   const type = useCallback(
     (data: string): void => {
@@ -94,7 +107,24 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
         trailing={
           session === undefined
             ? []
-            : [{ glyph: '⋮', label: WORDS.moreActions, onPress: () => setActions(true) }]
+            : [
+                ...(hasOffers
+                  ? [
+                      {
+                        glyph: '↓',
+                        label:
+                          pending > 0
+                            ? `${WORDS.filesFromClaude}, ${pending}`
+                            : WORDS.filesFromClaude,
+                        badge: pending,
+                        onPress: () => setFilesOpen(true),
+                        testID: 'files-from-claude'
+                      }
+                    ]
+                  : []),
+                { icon: attachPng, label: WORDS.attach, onPress: () => setAttaching(true) },
+                { glyph: '⋮', label: WORDS.moreActions, onPress: () => setActions(true) }
+              ]
         }
       />
       <ConnectionBanner />
@@ -146,6 +176,12 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
           />
         </View>
       ) : null}
+      <ComposeBox
+        terminalId={terminalId}
+        blocked={session?.status === 'NeedsPermission'}
+        disabled={!inputOn}
+        onSend={send}
+      />
       {inputOn && showsApproval(session) ? <ApprovalStrip onSend={send} /> : null}
       <ExtraKeys
         mods={mods}
@@ -154,6 +190,12 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
         disabled={!inputOn}
       />
       <View style={{ height: insets.bottom, backgroundColor: c.surf }} />
+      <AttachSheet
+        visible={attaching}
+        onClose={() => setAttaching(false)}
+        onPick={(files) => void startUploads(terminalId, files, uploadFile)}
+      />
+      <FilesSheet visible={filesOpen} terminalId={terminalId} onClose={() => setFilesOpen(false)} />
       <SessionActions
         session={actions && session !== undefined ? session : null}
         onClose={() => setActions(false)}

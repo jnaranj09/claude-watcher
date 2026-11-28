@@ -363,7 +363,14 @@ export const CH = {
   fileHistoryList: 'file-history:list',
   fileHistoryDiff: 'file-history:diff',
   fileHistoryRestore: 'file-history:restore',
-  fileOpen: 'file:open'
+  fileOpen: 'file:open',
+
+  // Ctrl+click on a file path in a terminal (spec 2026-11-27 §3). Args are UNTRUSTED and carry
+  // text, never a folder: main resolves against its own record of the terminal's folder
+  // (schemas/filePath.ts). `path:check` answers with the indexes of the existing files;
+  // `path:open` answers `{ ok: true, how }` or `{ ok: false, code: 'file_not_found' }`.
+  pathCheck: 'path:check',
+  pathOpen: 'path:open'
 } as const
 
 /** The union of every valid channel name. [Source: architecture.md#Canonical Recipes] */

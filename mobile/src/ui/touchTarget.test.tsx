@@ -39,6 +39,10 @@ const SAMPLES: Record<string, ReactElement[]> = {
       onPress={noop}
     />
   ],
+  PhotoTile: [
+    <ui.PhotoTile key="p" uri="file:///p.jpg" label="p.jpg" selected onPress={noop} />,
+    <ui.PhotoTile key="q" uri="file:///q.jpg" label="q.jpg" selected={false} onPress={noop} />
+  ],
   Switch: [<ui.Switch key="s" label="Phone access" value onValueChange={noop} />],
   TextField: [<ui.TextField key="t" label="Folder" value="" onChangeText={noop} />],
   Dialog: [
@@ -102,6 +106,7 @@ const NOT_INTERACTIVE = new Set([
   'SafeAreaProvider',
   'ConnectedPill',
   'CountPill',
+  'ProgressBar',
   'EmptyState',
   'SectionHeader'
 ])

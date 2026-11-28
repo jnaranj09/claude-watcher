@@ -72,7 +72,8 @@ declare global {
     api: ApiApi
     // Custom themes — the theme bridge (list / reload / openFolder / onApplied via CH.theme*).
     themes: ThemesApi
-    // External links — the OS-browser bridge (openExternal via CH.linkOpenExternal).
+    // External links and file paths — openExternal (CH.linkOpenExternal), checkPaths (CH.pathCheck)
+    // and openPath (CH.pathOpen); main resolves a path against the terminal's folder.
     links: LinksApi
     // Server health — the hook/API listener state (get / onChanged via CH.serverHealth*).
     serverHealth: ServerHealthApi

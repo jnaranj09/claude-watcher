@@ -25,7 +25,8 @@ export const DESKTOP_WORDS = {
   workspaces: 'Workspaces',
   launchFailed: 'Could not start the session.',
   terminal: 'Terminal',
-  copied: 'Copied'
+  copied: 'Copied',
+  open: 'Open'
 } as const
 
 export const WORDS = { ...REMOTE_TERMS, ...DESKTOP_WORDS } as const

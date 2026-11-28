@@ -5,7 +5,8 @@
 // REQUEST ORDER, for every request (T-P5):
 //   1. an `Origin` header → 403 (a browser page; the phone sends none). Before anything else,
 //      for a pairing POST and an upgrade alike.
-//   2. `POST /v1/remote/pair` (no token) → pairing; or a WebSocket upgrade, which needs
+//   2. `POST /v1/remote/pair` (no token) → pairing; or a WebSocket upgrade or a file route
+//      (`/v1/remote/files…`, `remoteFiles.ts`, only when `files` is passed), which need
 //      `Authorization: Bearer <device token>` (401 otherwise, a missing, wrong or revoked token and
 //      a missing device all answer the same).
 //   3. an upgrade on any other path → 404. Any other plain request → 404.
@@ -26,6 +27,7 @@ import type { Duplex } from 'node:stream'
 import { randomBytes } from 'node:crypto'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { z } from 'zod'
+import { REMOTE_FILES_PATH } from '../../shared/remote/files'
 import { apiHeaders } from '../api/apiServer'
 import {
   bearerToken,
@@ -34,19 +36,25 @@ import {
   sha256Digest
 } from '../net/requestGuards'
 import type { Pairing } from './pairing'
+import { handleDownload, handleUpload, writeRemoteError, type RemoteFilesDeps } from './remoteFiles'
 import type { RemoteDevice, RemoteStore } from './remoteStore'
 import {
   CLOSE_REVOKED,
   REMOTE_MAX_PAYLOAD,
   REMOTE_PAIR_MAX_BODY_BYTES,
+  REMOTE_FILE_TIMEOUT_MS,
   REMOTE_PAIR_PATH,
   REMOTE_PING_MS,
+  REMOTE_REQUEST_TIMEOUT_MS,
   REMOTE_SECRET_BYTES,
   REMOTE_STALE_MS,
   REMOTE_WS_PATH
 } from './remoteContract'
 
 const LOG = '[claude-watcher][remote]'
+/** Sent with every refusal that leaves the body unread: the socket ends after the answer, so a
+ *  refused peer never keeps a keep-alive connection. */
+const CLOSE = { Connection: 'close' }
 
 /** `POST /v1/remote/pair` body: exactly a code and the phone's name for itself. */
 const PairBodySchema = z
@@ -63,6 +71,8 @@ export interface RemoteServerOptions {
   /** Called with each accepted socket (after the lastSeenAt stamp). The per-socket session
    *  (`remoteSession.ts`) plugs in here; with none, a socket only keeps alive. */
   attach?: (socket: WebSocket, device: { id: string; name: string }) => void
+  /** The file routes' stores; with none, `/v1/remote/files…` is 404 like any other path. */
+  files?: RemoteFilesDeps
   /** The device or its last contact changed: main pushes the remote state. */
   onDeviceChange?: () => void
   /** The bound port and the address the socket really bound (T-P4: a test proves it is `host`, not every interface). */
@@ -72,9 +82,12 @@ export interface RemoteServerOptions {
   log?: (message: string) => void
   /** Injected for determinism (the device token and id); defaults to `crypto.randomBytes`. */
   random?: (size: number) => Buffer
-  /** Test knobs; default to the Constants (20 s ping, 45 s stale). */
+  /** Test knobs; default to the Constants (20 s ping, 45 s stale, 300 s per request, 30 min per
+   *  authenticated file request). */
   pingMs?: number
   staleMs?: number
+  requestTimeoutMs?: number
+  fileRequestTimeoutMs?: number
 }
 
 export interface RemoteServer {
@@ -91,13 +104,12 @@ export function createRemoteServer(options: RemoteServerOptions): RemoteServer {
   const random = options.random ?? randomBytes
   const pingMs = options.pingMs ?? REMOTE_PING_MS
   const staleMs = options.staleMs ?? REMOTE_STALE_MS
+  const requestTimeoutMs = options.requestTimeoutMs ?? REMOTE_REQUEST_TIMEOUT_MS
+  const fileRequestTimeoutMs = options.fileRequestTimeoutMs ?? REMOTE_FILE_TIMEOUT_MS
   const sockets = new Set<WebSocket>()
   const wss = new WebSocketServer({ noServer: true, maxPayload: REMOTE_MAX_PAYLOAD })
 
-  function writeError(res: ServerResponse, status: number, code: string): void {
-    res.writeHead(status, apiHeaders('application/json'))
-    res.end(JSON.stringify({ error: { code } }))
-  }
+  const writeError = writeRemoteError
 
   /** The refusal of an upgrade: a bare HTTP answer on the raw socket, then it is destroyed. */
   function refuseUpgrade(socket: Duplex, status: number, reason: string): void {
@@ -153,7 +165,7 @@ export function createRemoteServer(options: RemoteServerOptions): RemoteServer {
   async function pair(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const text = await readBody(req)
     if (text === null) {
-      writeError(res, 400, 'body_too_large')
+      writeError(res, 400, 'body_too_large', CLOSE)
       return
     }
     let raw: unknown
@@ -196,15 +208,44 @@ export function createRemoteServer(options: RemoteServerOptions): RemoteServer {
     res.end(JSON.stringify({ token }))
   }
 
+  /** The request must arrive in full within `ms`, or it is answered 408 and its socket closed.
+   *  Returns the cancel, so an authenticated file route can swap in its longer deadline. */
+  function deadline(req: IncomingMessage, res: ServerResponse, ms: number): () => void {
+    const timer = setTimeout(() => {
+      if (req.complete) return
+      log(`${LOG} code=request_timeout`)
+      if (res.headersSent) req.socket.destroy()
+      else writeRemoteError(res, 408, 'request_timeout', CLOSE)
+    }, ms)
+    const socket = req.socket
+    const cancel = (): void => {
+      clearTimeout(timer)
+      socket.removeListener('close', cancel)
+    }
+    // Runs until the REQUEST is read, not the response: an answered request whose body still
+    // trickles in is cut here.
+    timer.unref()
+    req.once('end', cancel)
+    req.once('close', cancel)
+    // A refused request whose socket closed before its body was read fires neither of those (the
+    // server closed after a 403/404/401, or the client aborted; `res` 'close' comes at finish, with
+    // the socket still open): the timer would hold req/res, log a false `request_timeout` and
+    // destroy a dead socket. While the socket is alive the timer stays, so an answered request
+    // that still trickles is cut.
+    socket.once('close', cancel)
+    return cancel
+  }
+
   const server = createServer((req, res) => {
+    const cancelDeadline = deadline(req, res, requestTimeoutMs)
     // 1. Origin: a browser page. Before the body is read.
     if (hasOriginHeader(req.headers)) {
       log(`${LOG} code=origin_rejected`)
-      writeError(res, 403, 'forbidden')
+      writeError(res, 403, 'forbidden', CLOSE)
       req.resume()
       return
     }
-    const path = (req.url ?? '/').split('?')[0]
+    const path = (req.url ?? '/').split('?')[0] ?? '/'
     // 2. Pairing, the one request that needs no token.
     if (req.method === 'POST' && path === REMOTE_PAIR_PATH) {
       pair(req, res).catch(() => {
@@ -213,10 +254,53 @@ export function createRemoteServer(options: RemoteServerOptions): RemoteServer {
       })
       return
     }
-    // 3. Everything else.
-    writeError(res, 404, 'not_found')
+    // 3. The file routes: the device token, then the route.
+    const files = options.files
+    if (
+      files !== undefined &&
+      (path === REMOTE_FILES_PATH || path.startsWith(`${REMOTE_FILES_PATH}/`))
+    ) {
+      fileRoute(req, res, path, files, cancelDeadline)
+      return
+    }
+    // 4. Everything else.
+    writeError(res, 404, 'not_found', CLOSE)
     req.resume()
   })
+  // Node's own whole-request deadline is one value for every request, and a 50 MB upload on a slow
+  // link needs far more than an unauthenticated peer should get. So it is off, and `deadline`
+  // enforces the same 300 s per request; only an authenticated file route gets longer. Node's
+  // `headersTimeout` still applies.
+  server.requestTimeout = 0
+
+  function fileRoute(
+    req: IncomingMessage,
+    res: ServerResponse,
+    path: string,
+    files: RemoteFilesDeps,
+    cancelDeadline: () => void
+  ): void {
+    // The connection closes after a refusal, so an unread upload body is never drained.
+    if (tokenOk(req.headers.authorization) === null) {
+      writeRemoteError(res, 401, 'unauthorized', CLOSE)
+      return
+    }
+    cancelDeadline()
+    deadline(req, res, fileRequestTimeoutMs)
+    const failed = (): void => {
+      log(`${LOG} code=files_route_failed`)
+      writeError(res, 500, 'internal')
+    }
+    if (req.method === 'POST' && path === REMOTE_FILES_PATH) {
+      handleUpload(req, res, files, log).catch(failed)
+      return
+    }
+    if (req.method === 'GET' && path.startsWith(`${REMOTE_FILES_PATH}/`)) {
+      handleDownload(req, res, path.slice(REMOTE_FILES_PATH.length + 1), files, log).catch(failed)
+      return
+    }
+    writeRemoteError(res, 404, 'not_found', CLOSE)
+  }
 
   server.on('upgrade', (req, socket: Duplex, head) => {
     socket.on('error', () => log(`${LOG} code=socket_error`))

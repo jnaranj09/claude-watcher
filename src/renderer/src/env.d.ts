@@ -318,9 +318,15 @@ declare global {
       onApplied(cb: (bundle: ThemeBundle) => void): () => void
     }
     // External links — mirrors src/preload/index.ts `linksApi`. MAIN gates the scheme and opens
-    // the OS default browser; the renderer only hands over the URL.
+    // the OS default browser; the renderer only hands over the URL. File paths: main resolves them
+    // against the terminal's own folder and checks they exist.
     links: {
       openExternal(url: string): Promise<void>
+      checkPaths(terminalId: string, candidates: string[]): Promise<number[]>
+      openPath(
+        terminalId: string,
+        text: string
+      ): Promise<{ ok: true; how: 'opened' | 'shown' } | { ok: false; code: 'file_not_found' }>
     }
     // Server health — mirrors src/preload/index.ts `serverHealthApi`. MAIN owns the state (are
     // the hook ingest and the API listening); the renderer only draws it.

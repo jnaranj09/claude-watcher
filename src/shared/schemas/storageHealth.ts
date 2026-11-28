@@ -42,7 +42,9 @@ export const STORE_NAMES = [
   // The memory database (spec 2026-11-11): <userData>/claude-watcher-memory.db.
   'memory',
   // The remote server's settings and paired device (spec 2026-11-25 §5): <userData>/claude-watcher-remote.json.
-  'remote'
+  'remote',
+  // The upload store's per-session index (spec 2026-11-27): <userData>/claude-watcher-uploads.json.
+  'uploads'
 ] as const
 export const STORAGE_PROBLEM_CODES = [
   'corrupt_reset',

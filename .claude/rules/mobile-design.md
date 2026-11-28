@@ -49,6 +49,10 @@ control; a screen composes them and lays them out with `View`.
   (the phone cannot update itself: the page only says it must match the desktop); a passing one (no answer,
   refused, connecting) is the compact banner card with `Try again`. Sensor:
   `mobile/src/screens/connectionNotice.test.ts`.
+- **The phone never submits on its own.** An upload only adds its path to the compose box; only
+  the box's Send types `<paths> <text>` and then Enter (two `input` frames), and a path with
+  whitespace is wrapped in double quotes. Sensor: `mobile/src/screens/TerminalScreen.compose.test.tsx`,
+  `mobile/src/screens/composeModel.test.ts`.
 - **Every action ends in visible feedback**: a running one is `busy` and not pressable again, a
   failed one shows one `Banner` line from `REMOTE_TERMS` (`useAction`). Prose only.
 - **Words:** new words go in `src/shared/copy/remoteTerms.ts`; words the desktop already types by

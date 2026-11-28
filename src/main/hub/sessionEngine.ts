@@ -69,6 +69,8 @@ import type { Proposals } from '../goals/proposals'
 import type { McpConfigs } from '../goals/mcp/mcpConfigFile'
 import { appMcpRoutes, type McpEndpoint } from '../mcp/mcpEndpoint'
 import type { MemoryMcp } from '../memory/memoryLaunch'
+import type { FilesMcp } from '../files/filesMcp'
+import type { OfferStore, UploadStore } from '../files/types'
 import type { MemoryActivityLog } from '../memory/memoryActivity'
 import type { MemoryCommands } from '../memory/memoryCommands'
 import type { Extractor } from '../memory/extract/extractor'
@@ -227,6 +229,16 @@ export interface SessionEngineDeps {
    *  its end (archive, `/clear`) and its delete reach it here (`memorySavePoints.ts`); its save
    *  follows a `/clear`. */
   extractor: Pick<Extractor, 'stop' | 'stopFailed' | 'ended' | 'forget' | 'rebind'>
+  /** The files server (spec 2026-11-27 file transfer, `send_to_phone`): the hook listener serves
+   *  its endpoint, and its token and config file follow a card on `/clear`. Absent = no files
+   *  server. */
+  filesMcp?: FilesMcp
+  /** The file transfer's stores, which follow a card with the files server's token (cardState.ts).
+   *  Both given with `filesMcp` or none; absent = nothing of the files state follows a card. */
+  filesStores?: {
+    offers: Pick<OfferStore, 'rebind' | 'drop'>
+    uploads: Pick<UploadStore, 'rebind'>
+  }
 }
 
 /** The parts the engine built, for the hub (hub/sessionHub.ts) to hand out. */
@@ -285,7 +297,9 @@ export function createSessionEngine(deps: SessionEngineDeps): SessionEngine {
     memoryActivity,
     getMemoryStore,
     getMemoryCommands,
-    extractor
+    extractor,
+    filesMcp,
+    filesStores
   } = deps
 
   /** Set by `dispose` (quit): from then on no delta is handled and every board write is a no-op. */
@@ -557,6 +571,9 @@ export function createSessionEngine(deps: SessionEngineDeps): SessionEngine {
     memoryStore: getMemoryStore(),
     memoryCommands: getMemoryCommands(),
     memoryExtract: extractor,
+    ...(filesMcp === undefined || filesStores === undefined
+      ? {}
+      : { files: { tokens: filesMcp.tokens, configs: filesMcp.configs, ...filesStores } }),
     log: (line) => console.warn(line)
   })
 
@@ -1019,8 +1036,13 @@ export function createSessionEngine(deps: SessionEngineDeps): SessionEngine {
       ),
     // The app's MCP endpoints (mcp/mcpEndpoint.ts `appMcpRoutes`), each behind its own
     // per-launch bearer tokens.
-    mcpRoutes: appMcpRoutes({ goals: goalMcp.endpoint, memory: memoryMcp.endpoint }, (line) =>
-      console.warn(line)
+    mcpRoutes: appMcpRoutes(
+      {
+        goals: goalMcp.endpoint,
+        memory: memoryMcp.endpoint,
+        ...(filesMcp === undefined ? {} : { files: filesMcp.endpoint })
+      },
+      (line) => console.warn(line)
     ),
     // The `watcher-memory` mod's routes (`/mod/memory/*`), behind the memory server's tokens
     // (memory/modMemoryWiring.ts).

@@ -8,6 +8,7 @@ import type { IPtyLike } from '../pty/ptyFactory'
 import { createRemoteSessions } from './remoteSession'
 import { makeFakeHub, makeFakeSocket, makeFakeTerminals } from './test/testRemote'
 import { remoteCommands } from './commands'
+import { PROTOCOL_VERSION } from '../../shared/remote/protocol'
 
 describe('the viewer slot', () => {
   it("an old socket's close does not clear the view the new socket set", () => {
@@ -23,7 +24,11 @@ describe('the viewer slot', () => {
       appVersion: 'test',
       log: () => undefined
     })
-    const hello = JSON.stringify({ type: 'hello', protocolVersion: 2, appVersion: 'x' })
+    const hello = JSON.stringify({
+      type: 'hello',
+      protocolVersion: PROTOCOL_VERSION,
+      appVersion: 'x'
+    })
     const view = JSON.stringify({ type: 'view', terminalId: 't1', cols: 50, rows: 20 })
     const oldSocket = makeFakeSocket()
     attach(oldSocket, { id: 'dev', name: 'Pixel' })
@@ -94,7 +99,7 @@ describe('a reconnecting phone (old socket still open)', () => {
       written,
       oldSocket,
       newSocket,
-      hello: JSON.stringify({ type: 'hello', protocolVersion: 2, appVersion: 'x' }),
+      hello: JSON.stringify({ type: 'hello', protocolVersion: PROTOCOL_VERSION, appVersion: 'x' }),
       view: JSON.stringify({ type: 'view', terminalId: 't1', cols: 80, rows: 24 })
     }
   }

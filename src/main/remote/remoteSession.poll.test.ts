@@ -10,6 +10,7 @@ import { makeFakeContext } from '../api/testSupport'
 import { createRemoteSessions } from './remoteSession'
 import { makeFakeHub, makeFakeSocket } from './test/testRemote'
 import { remoteCommands } from './commands'
+import { PROTOCOL_VERSION } from '../../shared/remote/protocol'
 
 function rig(): {
   emit: (d: string) => void
@@ -64,7 +65,9 @@ const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms)
 describe('a stalled remote sink on a pty that prints nothing more', () => {
   it('gets a snapshot after the socket drains', async () => {
     const { emit, socket, polls } = rig()
-    socket.deliver(JSON.stringify({ type: 'hello', protocolVersion: 2, appVersion: 'x' }))
+    socket.deliver(
+      JSON.stringify({ type: 'hello', protocolVersion: PROTOCOL_VERSION, appVersion: 'x' })
+    )
     emit('hello world\r\n')
     socket.deliver(JSON.stringify({ type: 'view', terminalId: 't1', cols: 80, rows: 24 }))
     await wait(30)
@@ -90,7 +93,9 @@ describe('a stalled remote sink on a pty that prints nothing more', () => {
 
   it('stops polling once drained, and on close', async () => {
     const { emit, socket, polls } = rig()
-    socket.deliver(JSON.stringify({ type: 'hello', protocolVersion: 2, appVersion: 'x' }))
+    socket.deliver(
+      JSON.stringify({ type: 'hello', protocolVersion: PROTOCOL_VERSION, appVersion: 'x' })
+    )
     emit('x\r\n')
     socket.deliver(JSON.stringify({ type: 'view', terminalId: 't1', cols: 80, rows: 24 }))
     await wait(30)
@@ -112,7 +117,9 @@ describe('a stalled remote sink on a pty that prints nothing more', () => {
 
   it('does not poll a socket that never stalled', async () => {
     const { emit, socket, polls } = rig()
-    socket.deliver(JSON.stringify({ type: 'hello', protocolVersion: 2, appVersion: 'x' }))
+    socket.deliver(
+      JSON.stringify({ type: 'hello', protocolVersion: PROTOCOL_VERSION, appVersion: 'x' })
+    )
     emit('x\r\n')
     socket.deliver(JSON.stringify({ type: 'view', terminalId: 't1', cols: 80, rows: 24 }))
     emit('more\r\n')
@@ -122,7 +129,9 @@ describe('a stalled remote sink on a pty that prints nothing more', () => {
 
   it('a view of a terminal that has printed nothing still gets a terminal.snapshot (empty)', async () => {
     const { emit, socket } = rig()
-    socket.deliver(JSON.stringify({ type: 'hello', protocolVersion: 2, appVersion: 'x' }))
+    socket.deliver(
+      JSON.stringify({ type: 'hello', protocolVersion: PROTOCOL_VERSION, appVersion: 'x' })
+    )
     socket.deliver(JSON.stringify({ type: 'view', terminalId: 't1', cols: 80, rows: 24 }))
     await wait(30)
     expect(socket.frames().filter((f) => f.type === 'terminal.snapshot')).toEqual([

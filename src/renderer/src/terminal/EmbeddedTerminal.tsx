@@ -37,6 +37,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
 import { TERMINAL_PORT_TAG } from '../../../shared/ipc/contract'
 import { createLinkActivator, createLinkClickGuard, isMacUserAgent } from './terminalLinks'
+import { createPathLinkProvider, openPathWithFeedback } from './pathLinks'
 import type {
   Template,
   TerminalPortMainMessage,
@@ -348,10 +349,27 @@ export function EmbeddedTerminal({
     const fit = new FitAddon()
     term.loadAddon(fit)
     term.loadAddon(new WebLinksAddon(activateLink, linkHover))
+    // File paths: a second provider beside the URL addon, with its own click guard (a path and a
+    // URL are never hovered together). Main resolves the text against this terminal's folder.
+    const pathOpts = {
+      check: (id: string, candidates: string[]) => window.links.checkPaths(id, candidates),
+      open: (id: string, text: string) => window.links.openPath(id, text),
+      toastError: (message: string) => toast.error(message),
+      isMac: linkOpts.isMac
+    }
+    const pathGuard = createLinkClickGuard({
+      open: (text) => openPathWithFeedback(terminalId, text, pathOpts),
+      isMac: linkOpts.isMac
+    })
+    term.registerLinkProvider(
+      createPathLinkProvider(term, terminalId, { ...pathOpts, guard: pathGuard })
+    )
     term.open(container)
     // CAPTURE phase on the frame: runs before any xterm listener inside it.
     container.addEventListener('mousedown', linkGuard.onMouseDown, true)
     container.addEventListener('mouseup', linkGuard.onMouseUp, true)
+    container.addEventListener('mousedown', pathGuard.onMouseDown, true)
+    container.addEventListener('mouseup', pathGuard.onMouseUp, true)
 
     termRef.current = term
     fitRef.current = fit
@@ -617,6 +635,8 @@ export function EmbeddedTerminal({
       container.removeEventListener('paste', pasteHandler, true)
       container.removeEventListener('mousedown', linkGuard.onMouseDown, true)
       container.removeEventListener('mouseup', linkGuard.onMouseUp, true)
+      container.removeEventListener('mousedown', pathGuard.onMouseDown, true)
+      container.removeEventListener('mouseup', pathGuard.onMouseUp, true)
       // Dismiss any open context menu when this effect re-runs (a re-open) or unmounts.
       setMenu(null)
 

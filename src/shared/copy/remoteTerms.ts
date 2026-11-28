@@ -125,5 +125,46 @@ export const REMOTE_TERMS = {
   copy: 'Copy',
   /** Failure lines of the phone's actions. */
   actionFailed: 'Could not do that. Try again.',
-  loadFailed: 'Could not load the list. Try again.'
+  loadFailed: 'Could not load the list. Try again.',
+
+  // ---- File transfer (spec 2026-11-27-file-transfer `## Copy`). `Open` is the desktop's word and
+  //  is NOT here: the phone takes it from `DESKTOP_WORDS` (`mobile/src/copy.ts`). ----------------
+  /** The top-bar icon label and the sheet title; `Attach <n>` with the count. */
+  attach: 'Attach',
+  attachCount: (n: number): string => `Attach ${n}`,
+  /** The attach sheet's rows. */
+  allPhotos: 'All photos',
+  camera: 'Camera',
+  files: 'Files',
+  /** The Files icon's label and the offers sheet's title. */
+  filesFromClaude: 'Files from Claude',
+  /** The compose box's hint while the session needs you. */
+  answerClaudeFirst: 'Answer Claude first.',
+  /** The offers sheet's row button, and what follows a download. */
+  download: 'Download',
+  savedToDownloads: 'Saved to Downloads',
+  expired24h: 'Expired after 24 h',
+  /** The attachment row's second line, and the progress text (`<sent> of <total> MB`). */
+  uploading: 'Uploading…',
+  uploaded: 'Uploaded.',
+  uploadProgress: (sent: string, total: string): string => `${sent} of ${total} MB`,
+  /** A file's size on the phone's rows (`12 KB`, `3.4 MB`); the caller formats the number. */
+  sizeKb: (n: string): string => `${n} KB`,
+  sizeMb: (n: string): string => `${n} MB`,
+  /** The compose box's lock line. */
+  pathStaysHere: 'The path stays here until you tap Send.',
+  send: 'Send',
+  /** The compose box's text field (its label and TalkBack name), as in mockup D. */
+  message: 'Message',
+  /** The share-sheet picker's title, and the share screen's button. */
+  sendToWhichSession: 'Send to which session?',
+  uploadTo: (session: string): string => `Upload to ${session}`,
+  /** Failures. `fileGone` and `fileOpenFailed` are shared: the desktop toast and the phone's Open. */
+  uploadFailed: 'Could not upload the file.',
+  fileTooLarge: 'The file is too large (50 MB max).',
+  downloadFailed: 'Could not download the file.',
+  fileGone: 'That file no longer exists.',
+  fileOpenFailed: 'Could not open the file.',
+  sessionNotRunning: 'That session is no longer running.',
+  desktopDiskFull: "The desktop's disk is full."
 } as const

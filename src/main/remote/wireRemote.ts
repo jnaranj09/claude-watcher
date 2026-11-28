@@ -1,5 +1,8 @@
 // The ONE seam `index.ts` calls for the phone remote (spec 2026-11-25 §5): it builds the store, the
 // pairing and the lifecycle, registers the four IPC channels, and pushes the state on every change.
+// With `files` it also hands the file transfer's stores to the server's file routes and to each
+// socket's session (spec 2026-11-27), and `enabled()` / `paired()` tell a launch and the files
+// tool whether the feature is on and a phone is paired.
 // Wiring only: the decisions live in the units it joins (each unit-tested). No `electron` import —
 // the window push, the data dir and the storage reporter come in as values.
 //
@@ -22,6 +25,8 @@ import type { TrustedIpc } from '../ipc/trustedIpc'
 import { PROFILE, REMOTE_PORTS, type ProfileName } from '../profile'
 import { createPairing } from './pairing'
 import { createRemoteLifecycle } from './remoteLifecycle'
+import type { OfferStore, UploadStore } from '../files/types'
+import type { RemoteFilesDeps } from './remoteFiles'
 import { createRemoteServer, type RemoteServer } from './remoteServer'
 import { createRemoteSessions, type RemoteSessionDeps } from './remoteSession'
 import { createRemoteStore } from './remoteStore'
@@ -31,6 +36,10 @@ export interface RemoteWiring {
   applyStored(): void
   /** Quit: close the listener and every socket. */
   stop(): void
+  /** The stored switch ("the remote feature is on"), not whether the server listens. */
+  enabled(): boolean
+  /** A phone is paired: the stored device is not null. */
+  paired(): boolean
 }
 
 export function wireRemote(deps: {
@@ -46,13 +55,21 @@ export function wireRemote(deps: {
    *  its context), read when the FIRST phone connects: they exist only after app-ready. Null: not
    *  ready, the socket is closed (1013, try again later). Absent (tests of the wiring alone): a
    *  socket only keeps alive. */
-  sessionDeps?: () => Omit<RemoteSessionDeps, 'onHello' | 'log'> | null
+  sessionDeps?: () => Omit<RemoteSessionDeps, 'onHello' | 'log' | 'offers'> | null
+  /** The file transfer's stores (spec 2026-11-27): the upload store and the offer store reach the
+   *  file routes, and the offer list reaches each socket as `files.offers`. Absent: the file
+   *  routes are 404 and no offer list is sent. */
+  files?: {
+    uploads: Pick<UploadStore, 'save'>
+    offers: Pick<OfferStore, 'open' | 'list' | 'onChange'>
+  }
   log?: (message: string) => void
   /** Tests only: default to the app's profile and its remote port. */
   profile?: ProfileName
   port?: number
 }): RemoteWiring {
-  if (deps.smoke) return { applyStored: () => {}, stop: () => {} }
+  if (deps.smoke)
+    return { applyStored: () => {}, stop: () => {}, enabled: () => false, paired: () => false }
 
   const log = deps.log ?? ((m: string): void => console.warn(m))
   const profile = deps.profile ?? PROFILE.name
@@ -81,6 +98,7 @@ export function wireRemote(deps: {
       }
       sessions = createRemoteSessions({
         ...ready,
+        ...(deps.files === undefined ? {} : { offers: deps.files.offers }),
         // `lastSeenAt` is written on each `hello`, not on every pong (spec §5).
         onHello: () => {
           store.touchLastSeen(Date.now())
@@ -116,6 +134,24 @@ export function wireRemote(deps: {
     deps.push(r.data)
   }
 
+  /** The file routes' deps: the phone names a terminal, the hub `sessionDeps` gives maps it to
+   *  its session at each request (a hub that is not ready, or a throw, is no session: 404). */
+  const files: RemoteFilesDeps | undefined =
+    deps.files === undefined
+      ? undefined
+      : {
+          uploads: deps.files.uploads,
+          offers: deps.files.offers,
+          sessionIdForTerminal: (terminalId) => {
+            try {
+              return deps.sessionDeps?.()?.hub.sessionIdForTerminal(terminalId) ?? null
+            } catch {
+              log('[claude-watcher][remote] code=session_deps_failed')
+              return null
+            }
+          }
+        }
+
   const lifecycle = createRemoteLifecycle({
     profile,
     profilePort: deps.port ?? REMOTE_PORTS[profile],
@@ -131,6 +167,7 @@ export function wireRemote(deps: {
         onError,
         onDeviceChange: push,
         ...(deps.sessionDeps !== undefined ? { attach } : {}),
+        ...(files === undefined ? {} : { files }),
         log
       })
       server = created
@@ -177,6 +214,8 @@ export function wireRemote(deps: {
 
   return {
     applyStored,
-    stop: () => lifecycle.stop()
+    stop: () => lifecycle.stop(),
+    enabled: () => store.get().enabled,
+    paired: () => store.get().device !== null
   }
 }

@@ -1,7 +1,9 @@
 // A 48 x 48 dp round button holding one glyph or one icon image (PNG drawn white, tinted here like
 // `EmptyState`). The glyph or icon is decorative: `label` is the TalkBack name. `dot` is a small
 // status dot on the top-right corner (the workspace switcher: the top status in the other
-// workspaces), ringed in `surfLo`, the top bar's ground, so it stays apart from the icon.
+// workspaces), ringed in `surfLo`, the top bar's ground, so it stays apart from the icon. `badge` is
+// a count on the same corner (the Files icon: offers not yet downloaded), drawn only above 0;
+// decorative, so the `label` says the count.
 import { Image, Pressable, View, type ImageSourcePropType } from 'react-native'
 import type { Status } from './StatusMark'
 import { Text } from './Text'
@@ -15,6 +17,8 @@ export interface IconButtonProps {
   icon?: ImageSourcePropType
   /** A status dot on the corner; none when absent or null. */
   dot?: Status | null
+  /** A count on the corner; none when absent or 0. */
+  badge?: number
   label: string
   onPress: () => void
   tone?: keyof ColorRoles
@@ -32,6 +36,7 @@ export function IconButton({
   glyph,
   icon,
   dot = null,
+  badge = 0,
   label,
   onPress,
   tone = 'onVar',
@@ -85,6 +90,28 @@ export function IconButton({
             backgroundColor: c[DOT_ROLE[dot]]
           }}
         />
+      ) : null}
+      {badge > 0 ? (
+        <View
+          testID={testID === undefined ? undefined : `${testID}-badge`}
+          importantForAccessibility="no-hide-descendants"
+          style={{
+            position: 'absolute',
+            top: space.xs,
+            right: space.xs,
+            minWidth: size.badge,
+            height: size.badge,
+            paddingHorizontal: space.xs,
+            borderRadius: shape.full,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: c.primary
+          }}
+        >
+          <Text variant="labelSmall" tone="onPrimary">
+            {String(badge)}
+          </Text>
+        </View>
       ) : null}
     </Pressable>
   )

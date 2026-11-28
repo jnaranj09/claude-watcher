@@ -158,6 +158,7 @@ export function TerminalView({
         case 'rpc.result':
         case 'alert':
         case 'error':
+        case 'files.offers':
           break
       }
     })

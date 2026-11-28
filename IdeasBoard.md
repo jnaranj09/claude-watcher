@@ -84,6 +84,9 @@ allowed_efforts: [low_effort, medium_effort, high_effort, large_effort]
 - **Remove the memory-goal cleanup**: Remove the memory-goal cleanup (`sessionGoalStart.ts`, `memoryRegroupedAt`) once the owner's packaged profile has run it (its marker is set). `pending_review` `low_effort`
 - **Archive empty memory goals**: Archive memory goals with no open tasks once one workspace holds 100 memory goals. `pending_review` `medium_effort`
 - **Rank touched and planned tasks in the extraction scope**: Rank a session's `touchedBy` tasks, and a planner's planned-goal tasks, with its linked ones in the extraction scope (`scopeTasksForExtract`). `pending_review` `low_effort`
+- **One `createSessionMcp` helper for goals, memory and files**: The three app MCP servers (`goals/`, `memory/memoryLaunch.ts` `createMemoryMcp`, `files/filesMcp.ts` `createFilesMcp`) each build their own tokens, config files and endpoint the same way. A third copy is a maintainability rule-4 candidate: one helper that takes the server name, area, tools and reporter. `pending_review` `low_effort`
+- **Sweep the phone's shared-file cache at a cold start**: A file shared into the phone app is copied into `cache/shared/` and released after its upload settles; if the app is killed mid-upload the copy stays. Sweep that folder in the native module (`mobile/modules/remote-service`) when the app starts cold. `pending_review` `low_effort`
+- **Close the parent-folder swap race on a download**: A download opens the offered file with `O_NOFOLLOW` on its last path part and checks its size with `fstat`, but a PARENT folder swapped for a symlink between the offer store's re-check and the open is not caught (threat model T-P11). Record the file's dev+ino when it is offered and compare them after the open. `pending_review` `low_effort`
 
 ---
 

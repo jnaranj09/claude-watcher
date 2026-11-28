@@ -6,9 +6,21 @@ import androidx.core.content.ContextCompat
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.util.concurrent.atomic.AtomicReference
 
-/** The bridge to JS (spec §9): `start`, `stop`, `reconnect`, `send`, `currentState`, and the events `onFrame` and `onState`. */
+/**
+ * The bridge to JS (spec §9): `start`, `stop`, `reconnect`, `send`, `currentState`, and the events
+ * `onFrame` and `onState`; the file functions `takeSharedFiles`, `deleteCacheFile`,
+ * `saveToDownloads` and `openWith` (`FileBridge`).
+ */
 class RemoteServiceModule : Module() {
+  /**
+   * A share that reached the running activity (`onNewIntent` does not replace `activity.intent`).
+   * Set on the main thread, taken on the async queue: one swap, so a share is taken once.
+   */
+  private val newShare = AtomicReference<Intent?>(null)
+  private val takeLock = Any()
+
   private val context: Context
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
 
@@ -37,6 +49,9 @@ class RemoteServiceModule : Module() {
     OnActivityEntersForeground {
       RemoteConnection.reconnectNow()
     }
+    OnNewIntent { intent ->
+      if (FileBridge.isShare(intent)) newShare.set(intent)
+    }
 
     // False: Android refused the foreground service, so no socket is kept (the state events say
     // `stopped`); JS shows it as no answer.
@@ -59,6 +74,30 @@ class RemoteServiceModule : Module() {
     Function("currentState") {
       val (kind, value) = RemoteConnection.currentState()
       stateBody(kind, value)
+    }
+
+    // The share intent's streams, copied into `cacheDir/shared/` (over `FILE_MAX_BYTES`: no copy,
+    // the real size); the intent is cleared, so a second call (or a recreated activity) gets none.
+    // Async: a 50 MB copy on the JS thread would freeze the UI.
+    AsyncFunction("takeSharedFiles") {
+      // One take at a time: two calls must not both read the same intent before it is cleared.
+      synchronized(takeLock) {
+        val intent = newShare.getAndSet(null) ?: appContext.currentActivity?.intent
+        if (intent == null || !FileBridge.isShare(intent)) return@AsyncFunction emptyList<Map<String, Any?>>()
+        try {
+          FileBridge.takeShared(context, intent)
+        } finally {
+          FileBridge.clear(intent)
+          appContext.currentActivity?.intent?.let { if (FileBridge.isShare(it)) FileBridge.clear(it) }
+        }
+      }
+    }
+    Function("deleteCacheFile") { uri: String -> FileBridge.deleteCopy(context, uri) }
+    AsyncFunction("saveToDownloads") { cacheUri: String, name: String, mime: String ->
+      FileBridge.saveToDownloads(context, cacheUri, name, mime)
+    }
+    Function("openWith") { contentUri: String, mime: String ->
+      FileBridge.openWith(appContext.currentActivity, contentUri, mime)
     }
   }
 

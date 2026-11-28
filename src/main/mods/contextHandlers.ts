@@ -2,16 +2,17 @@
 // (the pastSessionOpen.ts precedent). Each argument is UNTRUSTED: parsed here, and it never
 // becomes a path. A file is a session id + an index into that session's report; a version is
 // a history id whose path a live report must still name. Open takes any absolute path but
-// refuses one that can run as a program (an execute bit or a launcher type: the system would
-// run it, not show it); History and Restore take only an absolute `.md` path
+// refuses one that can run as a program (an execute bit or a per-platform launcher type, see
+// `fs/runnable.ts`: the system would run it, not show it); History and Restore take only an absolute `.md` path
 // (`isInstructionPath`). A refusal is a code the renderer maps
 // to copy (`registerContextIpc` throws it). Never logs a path.
 //
 // Restore is the one write to an operator's file (spec Decisions; technical-taste §12): it keeps
 // the file as it is now first, never creates a folder, and writes only a path that is both in
 // the history and in a live report.
-import { basename, dirname, extname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { constants } from 'node:fs'
+import { isRunnable } from '../fs/runnable'
 import { open, realpath, stat } from 'node:fs/promises'
 import {
   FileRefSchema,
@@ -41,7 +42,7 @@ export interface ContextFs {
   isDirectory(path: string): Promise<boolean>
   /** Something is at the path (a symlink counts by its target). */
   exists(path: string): Promise<boolean>
-  /** The system would run it rather than show it: an execute bit, or a launcher type. */
+  /** The system would run it rather than show it: an execute bit or a per-platform launcher type (`fs/runnable.ts`). */
   isRunnable(path: string): Promise<boolean>
   /** Writes the file; never creates a folder. */
   writeFile(path: string, data: Buffer): Promise<void>
@@ -140,24 +141,6 @@ export function createContextHandlers(deps: {
   }
 }
 
-/** Types the system runs when opened, on any platform (Linux launchers, macOS, Windows). */
-const LAUNCHER_TYPES = new Set([
-  '.desktop',
-  '.appimage',
-  '.app',
-  '.command',
-  '.jar',
-  '.exe',
-  '.msi',
-  '.bat',
-  '.cmd',
-  '.com',
-  '.scr',
-  '.lnk',
-  '.ps1',
-  '.vbs'
-])
-
 /** The real filesystem behind `ContextFs`. */
 export const nodeContextFs: ContextFs = {
   readCurrent: (path, maxBytes) => nodeFileHistoryFs.readOperatorFile(path, maxBytes),
@@ -176,16 +159,7 @@ export const nodeContextFs: ContextFs = {
       return false // missing or dangling: a yes/no whose throw is its answer
     }
   },
-  async isRunnable(path) {
-    if (LAUNCHER_TYPES.has(extname(path).toLowerCase())) return true
-    if (process.platform === 'win32') return false
-    try {
-      // `stat` follows a symlink: the target's mode is what the system would run.
-      return ((await stat(path)).mode & 0o111) !== 0
-    } catch {
-      return true // unreadable: not known to be safe to hand to the system
-    }
-  },
+  isRunnable,
   async writeFile(path, data) {
     // Restore writes only an absolute `.md`: through a link only when the file it ends at is one
     // (a CLAUDE.md linked to AGENTS.md), never out to any other file. A missing file is created

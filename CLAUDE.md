@@ -45,7 +45,7 @@ need `build:dir` + `smoke` (proves node-pty survives packaging — load-bearing)
 ## Architecture
 
 - `src/main/` — main process. **node-pty runs HERE only.** `c9watch/` (reducer → enrich → ship;
-  historical name), `hooks/`, `pty/`, `kde/`, `lifecycle/`, `persistence/`, `api/`, `remote/` (phone server, no `electron`), `themes/`,
+  historical name), `hooks/`, `pty/`, `kde/`, `lifecycle/`, `persistence/`, `api/`, `remote/` (phone server, no `electron`), `files/` (phone file transfer), `themes/`,
   `mods/` (mod installs + host, Context), `ipc/` (trusted wrapper + every `register*Ipc`), `window/`
   (`createWindow`). `index.ts` = lifecycle + wiring only.
 - `src/main/hub/` — `SessionHub` + the session engine: main's session truth for the app's life,
@@ -102,7 +102,7 @@ Memory: `claude-watcher-memory.db` (`node:sqlite`, only via `memory/memoryDb.ts`
 workspace; MCP `/mcp/memory` (own tokens); the agent never deletes or pins. Recall in a running
 session: `watcher-memory` → `/mod/memory/*`. Saves (`memory/extract/`): headless `claude -p` from
 main (never a hook or node-pty); a value needs its quote in the transcript; never closes a task.
-Memory, transcript and prompt text and model output are sensitive. Auto memory: `claudeAutoMemory`.
+Memory, transcript and prompt text and model output are sensitive. Auto memory: `claudeAutoMemory`. Files (`src/main/files/`): a third MCP `/mcp/files` (own tokens, `send_to_phone`), plus `--add-dir <userData>/uploads`, while the phone remote is on.
 
 ## Workspaces
 
@@ -166,7 +166,7 @@ answered; only `index.ts` may import `ipcMain` (guard). Exception: electron-stor
 no RunAsNode / NODE_OPTIONS / `--inspect`, asar-only (`electron-builder.yml`). **Smoke channels
 exist only under `C9_SMOKE=1`** (`smoke/smokeIpc.ts`, SEC-8): `CH.ptyStart`/`ptyInput`/`ptyResize`/
 `smokeReport` go through `registerSmokeIpc`; `CH.smokeConfig` is always registered. **A session id is no credential** (on argv): hooks, `/mod/report`, `/mod/prompt` need its channel token in the path (`hooks/hookChannel.ts`; 401 without, 403 for another live session; T-D13).
-- **The remote server (`remote/`) is the one non-loopback listener:** only the `tailscale0` address in 100.64.0.0/10, `Origin` header 403, the paired device's token (sha256 only, 0600 file; revoke closes with 4401). Sensor: `remoteBind.guard`, `layers.guard`; T-P1–T-P5.
+- **The remote server (`remote/`) is the one non-loopback listener:** only the `tailscale0` address in 100.64.0.0/10, `Origin` header 403, the paired device's token (sha256 only, 0600 file; revoke closes with 4401). Its two file routes (`POST /v1/remote/files` upload, `GET /v1/remote/files/<offerId>` download) run the same `Origin` → 403, token → 401 first; `send_to_phone` never offers a file in userData outside `uploads/`. Sensor: `remoteBind.guard`, `layers.guard`; T-P1–T-P5, T-P10–T-P12.
 - **`CH.driveFakePhoneView` and `window.drive` exist only in the drive and e2e profiles** (`registerDriveIpc.ts`, guard `driveIpc.guard.test.ts`).
 
 ## No application menu (`appMenu/appMenu.ts`); focused-view keys (`lib/terminalFocus.ts`, R1/R27/R10)

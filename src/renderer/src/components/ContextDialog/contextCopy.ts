@@ -9,7 +9,13 @@ import type { ContextRefusalCode, ModSkipReason } from '../../../../shared/ipc/c
 import type { DropReason, IndexReason, MemoryRecallSkip } from '../../../../shared/schemas/memory'
 import { CONTEXT_REFUSAL_CODES } from '../../../../shared/schemas/contextIpc'
 import { BRIDGE_MOD_FAILED_COPY, STORE_WRITE_FAILED_COPY } from '../../lib/storageHealthCopy'
-import { CONTEXT_TERMS, FAVORITE_TERMS, HISTORY_TERMS, MEMORY_TERMS } from '../../copy/terms'
+import {
+  CONTEXT_TERMS,
+  FAVORITE_TERMS,
+  HISTORY_TERMS,
+  MEMORY_TERMS,
+  REMOTE_TERMS
+} from '../../copy/terms'
 
 export type ContextCategoryId =
   | 'instructions'
@@ -120,7 +126,7 @@ export function contextRefusal(err: unknown): ContextRefusalCode | null {
 }
 
 const SHARED: Partial<Record<ContextRefusalCode, string>> = {
-  file_missing: 'That file no longer exists.',
+  file_missing: REMOTE_TERMS.fileGone,
   version_not_found: HISTORY_TERMS.versionGone,
   store_write_failed: STORE_WRITE_FAILED_COPY
 }

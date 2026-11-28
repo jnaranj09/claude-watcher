@@ -774,4 +774,72 @@ describe('composeClaudeCommand', () => {
       )
     })
   })
+
+  // The uploads folder (spec 2026-11-27 file transfer §1): `--add-dir <dir>…` after
+  // `--allowedTools`, on both forms; absent or empty composes byte-identically to before.
+  describe('the uploads folder (--add-dir)', () => {
+    it.each([true, false])(
+      'composes a quoted --add-dir after --allowedTools (resume: %s)',
+      (resume) => {
+        const cmd = composeClaudeCommand({
+          ...spec({ resume, mcpConfigPaths: ['f.json'], allowedTools: 'x,y' }),
+          addDirs: ['/u/uploads']
+        })
+        expect(cmd.endsWith(` --allowedTools 'x,y' --add-dir '/u/uploads'`)).toBe(true)
+      }
+    )
+
+    it('comes before the template flags and the prompt on a new session', () => {
+      const cmd = composeClaudeCommand({
+        ...spec({ model: 'opus', initialPrompt: 'go' }),
+        addDirs: ['/u/uploads']
+      })
+      expect(cmd).toBe(
+        `'${BIN}' --session-id '${SID}' -n 'x' --add-dir '/u/uploads' --model 'opus' -- 'go'`
+      )
+    })
+
+    it.each([true, false])('absent or empty composes byte-identically (resume: %s)', (resume) => {
+      const base = spec({ resume, appendSystemPrompt: 'b', allowedTools: 't' })
+      const before = composeClaudeCommand(base)
+      expect(composeClaudeCommand({ ...base, addDirs: [] })).toBe(before)
+      expect(composeClaudeCommand({ ...base, addDirs: [''] })).toBe(before)
+      expect(before).not.toContain('--add-dir')
+    })
+
+    it.each([true, false])(
+      'hands claude a spaced or quoted folder as ONE argument under a real shell (resume: %s)',
+      (resume) => {
+        const dir = mkdtempSync(join(tmpdir(), 'c9-adddir-'))
+        try {
+          const stub = join(dir, 'claude-stub.sh')
+          writeFileSync(stub, '#!/bin/sh\nfor a in "$@"; do printf "%s\\0" "$a"; done\n')
+          chmodSync(stub, 0o755)
+          const marker = join(dir, 'pwned')
+          const hostile = `/home/me/Application Support/it's $(touch '${marker}')/uploads`
+          const cmd = composeClaudeCommand({
+            ...spec({ resume, claudeCommand: stub, allowedTools: 'x' }),
+            addDirs: ['/u/uploads', hostile]
+          })
+          const argv = execFileSync('/bin/sh', ['-l', '-c', cmd], { encoding: 'utf8' })
+            .split('\0')
+            .slice(0, -1)
+          expect(argv).toEqual([
+            resume ? '--resume' : '--session-id',
+            SID,
+            '-n',
+            'x',
+            '--allowedTools',
+            'x',
+            '--add-dir',
+            '/u/uploads',
+            hostile
+          ])
+          expect(existsSync(marker)).toBe(false)
+        } finally {
+          rmSync(dir, { recursive: true, force: true })
+        }
+      }
+    )
+  })
 })

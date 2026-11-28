@@ -20,3 +20,8 @@ export const CLOSE_REVOKED = 4401
 /** The WebSocket upgrade path and the pairing path. */
 export const REMOTE_WS_PATH = '/v1/remote'
 export const REMOTE_PAIR_PATH = '/v1/remote/pair'
+/** Every request's deadline to arrive in full (Node's own `requestTimeout` default). The server
+ *  enforces it per request, so an authenticated file route can get longer. */
+export const REMOTE_REQUEST_TIMEOUT_MS = 300_000
+/** An authenticated file route's deadline: a 50 MB upload on a slow link must not be cut at 300 s. */
+export const REMOTE_FILE_TIMEOUT_MS = 30 * 60 * 1000

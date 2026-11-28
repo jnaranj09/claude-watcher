@@ -1,17 +1,27 @@
 // The phone app's root: one connection client for every screen, the board wired to it, and the
 // screen the connection state and the route pick (pairing, the removed/update screens, the session
-// list, a terminal). The socket itself lives in native code (`modules/remote-service`).
+// list, a terminal, the share screen). The socket itself lives in native code
+// (`modules/remote-service`).
 import Constants from 'expo-constants'
 import { useEffect, useState } from 'react'
 import { AppState, Linking, StatusBar, useColorScheme, View } from 'react-native'
-import { createRemoteNative, requestNotificationPermission } from './modules/remote-service'
+import {
+  createFilesNative,
+  createRemoteNative,
+  requestNotificationPermission
+} from './modules/remote-service'
 import { createClient } from './src/connection/client'
+import { releasePickedCopy } from './src/connection/files'
 import { useConnectionStore } from './src/connection/state'
 import { clearPairing, loadPairing } from './src/connection/tokenStore'
 import { bindBoard } from './src/screens/boardBinding'
 import { ClientProvider } from './src/screens/ClientContext'
+import { setCopyReleaser } from './src/screens/composeModel'
+import { setFilesNative } from './src/screens/offersStore'
 import { PairingScreen } from './src/screens/PairingScreen'
 import { SessionListScreen } from './src/screens/SessionListScreen'
+import { ShareScreen } from './src/screens/ShareScreen'
+import { takeShares, watchShareRoute } from './src/screens/shareFlow'
 import { StateScreen } from './src/screens/StateScreen'
 import { TerminalScreen } from './src/screens/TerminalScreen'
 import { connectionView } from './src/screens/connectionNotice'
@@ -33,6 +43,14 @@ export function App(): React.JSX.Element {
   const page = connectionView(state, null, null)
 
   useEffect(() => {
+    // The Files sheet's save to Downloads and Open, the share intent, and the clean-up of each
+    // uploaded file's cache copy (one native module for the app's life).
+    const filesNative = createFilesNative()
+    setFilesNative(filesNative)
+    setCopyReleaser((uri) => void releasePickedCopy(uri, filesNative))
+    const unwatchShare = watchShareRoute()
+    // A file another app shared: on start, and below each time the app is back in the foreground.
+    void takeShares(filesNative)
     const unbind = bindBoard(client)
     void loadPairing().then((pairing) => {
       if (pairing === null) client.disconnect()
@@ -44,7 +62,9 @@ export function App(): React.JSX.Element {
     // Back in the foreground: native reconnects at once when it has a socket; `resume` also starts
     // it again after a refused foreground service (step 8b review).
     const appState = AppState.addEventListener('change', (next) => {
-      if (next === 'active') client.resume()
+      if (next !== 'active') return
+      client.resume()
+      void takeShares(filesNative)
     })
     // An alert's tap: `claudewatcher://terminal/<terminalId>`.
     const openLink = (url: string | null | undefined): void => {
@@ -55,6 +75,7 @@ export function App(): React.JSX.Element {
     const link = Linking.addEventListener('url', ({ url }) => openLink(url))
     return () => {
       unbind()
+      unwatchShare()
       appState.remove()
       link.remove()
       client.dispose()
@@ -72,6 +93,7 @@ export function App(): React.JSX.Element {
     screen = <StateScreen view={page} onPairAgain={() => client.disconnect()} />
   else if (route.name === 'terminal')
     screen = <TerminalScreen key={route.terminalId} terminalId={route.terminalId} />
+  else if (route.name === 'share') screen = <ShareScreen files={route.files} />
   else screen = <SessionListScreen />
 
   return (

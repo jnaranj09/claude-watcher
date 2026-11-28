@@ -9,9 +9,10 @@
 // Pure shared module: the phone app imports it too.
 import { z } from 'zod'
 import { EnrichedSessionUpdatedSchema } from '../schemas/watchDelta'
+import { FileOfferSchema, OFFERS_FRAME_MAX } from './files'
 
 /** Checked in `hello`. A different version is `welcome {ok:false, code:'version_mismatch'}`. */
-export const PROTOCOL_VERSION = 2
+export const PROTOCOL_VERSION = 3
 
 /** The close code main sends right after `welcome {ok:false, code:'version_mismatch'}`. */
 export const CLOSE_VERSION = 1008
@@ -197,6 +198,13 @@ export const MainFrameSchema = z.union([
       body: z.string()
     })
     .strict(),
-  z.object({ type: z.literal('error'), code: CodeSchema, path: z.string().optional() }).strict()
+  z.object({ type: z.literal('error'), code: CodeSchema, path: z.string().optional() }).strict(),
+  // The whole offer list (files claude offered), sent after `welcome` and on every change.
+  z
+    .object({
+      type: z.literal('files.offers'),
+      offers: z.array(FileOfferSchema).max(OFFERS_FRAME_MAX)
+    })
+    .strict()
 ])
 export type MainFrame = z.infer<typeof MainFrameSchema>

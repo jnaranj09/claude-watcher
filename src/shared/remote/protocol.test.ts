@@ -24,7 +24,7 @@ const SESSION = {
 }
 
 describe('protocol: phone frames', () => {
-  it('the version is 2', () => expect(PROTOCOL_VERSION).toBe(2))
+  it('the version is 3', () => expect(PROTOCOL_VERSION).toBe(3))
 
   it.each([
     { type: 'hello', protocolVersion: 1, appVersion: '0.1.0' },
@@ -133,5 +133,46 @@ describe('protocol: the board', () => {
         projectPath: ''
       }).success
     ).toBe(true)
+  })
+})
+
+describe('protocol: files.offers frame', () => {
+  it('accepts the offer list, empty or not', () => {
+    expect(MainFrameSchema.safeParse({ type: 'files.offers', offers: [] }).success).toBe(true)
+    expect(
+      MainFrameSchema.safeParse({
+        type: 'files.offers',
+        offers: [
+          {
+            id: 'b'.repeat(32),
+            terminalId: 't1',
+            name: 'a.txt',
+            size: 1,
+            offeredAt: 1,
+            state: 'open'
+          }
+        ]
+      }).success
+    ).toBe(true)
+  })
+
+  it('refuses an extra key and more than 500 offers', () => {
+    expect(MainFrameSchema.safeParse({ type: 'files.offers', offers: [], extra: 1 }).success).toBe(
+      false
+    )
+    const offer = {
+      id: 'b'.repeat(32),
+      terminalId: 't1',
+      name: 'a',
+      size: 1,
+      offeredAt: 1,
+      state: 'open'
+    }
+    expect(
+      MainFrameSchema.safeParse({
+        type: 'files.offers',
+        offers: Array.from({ length: 501 }, () => offer)
+      }).success
+    ).toBe(false)
   })
 })

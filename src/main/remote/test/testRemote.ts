@@ -78,6 +78,8 @@ export async function startTestRemote(opts: {
   commands?: RemoteSessionDeps['commands']
   /** The session's log lines (default: dropped). */
   log?: (message: string) => void
+  /** The offer list the session pushes (default: none, no `files.offers` frames). */
+  offers?: RemoteSessionDeps['offers']
 }): Promise<TestRemote> {
   const dir = mkdtempSync(join(tmpdir(), 'test-remote-'))
   const store = createRemoteStore({ dir, log: () => undefined })
@@ -99,6 +101,7 @@ export async function startTestRemote(opts: {
       context: opts.context,
       appVersion: 'test',
       log: opts.log ?? (() => undefined),
+      ...(opts.offers !== undefined ? { offers: opts.offers } : {}),
       ...(opts.pollMs !== undefined ? { pollMs: opts.pollMs } : {})
     })
   })

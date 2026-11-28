@@ -4,12 +4,14 @@
 // MCP token and `--mcp-config` file (goals/), and for a planner its proposal (goals/proposals.ts),
 // and with memory on its memory token, config file and activity record, what its conversation
 // window was already told by recall (`memoryRecall.ts`), the origin of the items and commands it
-// saved, and its save state (memory/). All of it follows the card when a `/clear` re-keys it (the
-// save state AFTER the old id's end: `memorySavePoints.ts`). When the card is removed, the rename,
-// the setup, the hook channel token and its file, the tokens, the proposal, the files, the activity and the recall window go; the
-// task links and the memory items stay (spec 2026-10-19 goals: a link to a gone session is hidden,
-// not dropped; spec 2026-11-11 memory: an item outlives its session). A seam moved out of
-// sessionEngine.ts so the pairing is tested.
+// saved, and its save state (memory/), and with the phone remote on its files token, config file,
+// open offers and uploads folder (files/). All of it follows the card when a `/clear` re-keys it
+// (the save state AFTER the old id's end: `memorySavePoints.ts`). When the card is removed, the
+// rename, the setup, the hook channel token and its file, the tokens, the proposal, the files
+// token, config file and offers (not the uploads, which an archive keeps), the activity and the
+// recall window go; the task links and the memory items stay (spec 2026-10-19 goals: a link to a
+// gone session is hidden, not dropped; spec 2026-11-11 memory: an item outlives its session). A
+// seam moved out of sessionEngine.ts so the pairing is tested.
 import type { HookChannel } from '../hooks/hookChannel'
 import type { HookSettingsFiles } from '../hooks/hookSettingsFile'
 import type { PendingTitles } from '../hooks/pendingTitles'
@@ -26,6 +28,8 @@ import type { MemoryRecall } from '../memory/memoryRecall'
 import { memoryStep } from '../memory/memoryLaunch'
 import type { MemoryStore } from '../memory/memoryStore'
 import type { MemoryGrant } from '../memory/memoryTools'
+import type { FilesGrant } from '../files/filesTools'
+import type { OfferStore, UploadStore } from '../files/types'
 
 interface CardStateDeps {
   pendingTitles: Pick<PendingTitles, 'rebind' | 'forget'>
@@ -50,6 +54,16 @@ interface CardStateDeps {
   memoryCommands: Pick<MemoryCommands, 'rebindSession'> | null
   /** The extractor (`extract/extractor.ts`): its save state and jobs follow the card. */
   memoryExtract: Pick<Extractor, 'rebind'> | null
+  /** What the file transfer keeps per card: the files server's token and config file
+   *  (`files/filesMcp.ts`), the open offers and the uploads folder's index. Absent = the phone
+   *  remote's files are off. A drop leaves the uploads: an archived session keeps them, and
+   *  only a delete removes them (`files/filesDeleted.ts`). */
+  files?: {
+    tokens: Pick<SessionTokens<FilesGrant>, 'rebind' | 'revoke'>
+    configs: Pick<McpConfigs, 'rebind' | 'remove'>
+    offers: Pick<OfferStore, 'rebind' | 'drop'>
+    uploads: Pick<UploadStore, 'rebind'>
+  }
   /** Code-only log sink (a memory failure here never stops the card's own step). */
   log: (line: string) => void
 }
@@ -62,7 +76,8 @@ export function moveCardState(deps: CardStateDeps, oldId: string, newId: string)
   deps.hookChannel.rebind(oldId, newId)
   deps.hookSettingsFiles.rebind(oldId, newId)
   // The same claude keeps its loaded MCP configs: its tokens and files now belong to the new id,
-  // and its tasks follow, so the card line, `mark_task_done` and the memory tools keep working.
+  // and its tasks follow, so the card line, `mark_task_done`, the memory tools and `send_to_phone`
+  // keep working.
   deps.goals?.rebindSession(oldId, newId)
   deps.tokens.rebind(oldId, newId)
   // A planner's proposal waits in the sheet under the planner's id: it follows too.
@@ -72,6 +87,12 @@ export function moveCardState(deps: CardStateDeps, oldId: string, newId: string)
   deps.memoryConfigs.rebind(oldId, newId)
   deps.memoryActivity.rebind(oldId, newId)
   deps.memoryRecall.rebind(oldId, newId)
+  if (deps.files !== undefined) {
+    deps.files.tokens.rebind(oldId, newId)
+    deps.files.configs.rebind(oldId, newId)
+    deps.files.offers.rebind(oldId, newId)
+    deps.files.uploads.rebind(oldId, newId)
+  }
   // Its save state and a queued or running save follow (the old id's end already ran: the kept
   // `SessionEnd` of a `/clear` came before the adoption that calls this). Then the items and
   // commands it saved name the new id. Last, and guarded: a database write that fails is logged
@@ -99,4 +120,9 @@ export function dropCardState(deps: CardStateDeps, sessionId: string): void {
   deps.memoryConfigs.remove(sessionId)
   deps.memoryActivity.forget(sessionId)
   deps.memoryRecall.forget(sessionId)
+  if (deps.files !== undefined) {
+    deps.files.tokens.revoke(sessionId)
+    deps.files.configs.remove(sessionId)
+    deps.files.offers.drop(sessionId)
+  }
 }

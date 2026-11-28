@@ -269,4 +269,60 @@ describe('claudeSpawnCommand', () => {
       ])
     })
   })
+
+  // The files feature (spec 2026-11-27 file transfer): asked for this spawn's minted id and the id
+  // a Reopen replaces, after goals and before memory; its config goes third, its tool after the
+  // others', and the uploads folder becomes `--add-dir` on both forms.
+  describe('the files part', () => {
+    const PREV = 'aaaaaaaa-0000-4000-8000-000000000000'
+    const MEMORY = {
+      appendPrompt: null,
+      mcpConfigPath: '/data/mcp/m.json',
+      allowedTools: 'mcp__claude-watcher-memory__memory_search',
+      pluginDir: null,
+      env: { CLAUDE_WATCHER_MEMORY: '1' }
+    }
+    const FILES = {
+      mcpConfigPath: '/data/mcp/f.json',
+      allowedTools: 'mcp__claude-watcher-files__send_to_phone',
+      addDirs: ['/data/uploads']
+    }
+
+    it.each([true, false])(
+      'its config goes third, its tool last and the uploads folder to --add-dir (resume: %s)',
+      (resume) => {
+        const calls: string[] = []
+        const d = deps({
+          goalSpawnExtras: () => {
+            calls.push('goals')
+            return NO_GOAL
+          },
+          memorySpawnExtras: () => {
+            calls.push('memory')
+            return MEMORY
+          },
+          filesSpawnExtras: (sessionId, previousSessionId) => {
+            calls.push(`files ${sessionId} ${previousSessionId ?? 'none'}`)
+            return FILES
+          }
+        })
+        const out = claudeSpawnCommand(d, request({ resume, previousSessionId: PREV }))
+        expect(calls).toEqual(['goals', `files ${SID} ${PREV}`, 'memory'])
+        expect(out.args[2]).toContain(
+          ` --mcp-config '/data/mcp/m.json' '/data/mcp/f.json' --allowedTools 'mcp__claude-watcher-memory__memory_search,mcp__claude-watcher-files__send_to_phone' --add-dir '/data/uploads'`
+        )
+      }
+    )
+
+    it('a files part that adds nothing composes the same command as no files part at all', () => {
+      const without = claudeSpawnCommand(deps(), request())
+      const off = claudeSpawnCommand(
+        deps({
+          filesSpawnExtras: () => ({ mcpConfigPath: null, allowedTools: null, addDirs: [] })
+        }),
+        request()
+      )
+      expect(off).toEqual(without)
+    })
+  })
 })

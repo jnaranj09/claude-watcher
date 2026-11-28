@@ -9,7 +9,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import fc from 'fast-check'
 import { makeFakeContext } from '../api/testSupport'
-import { PhoneFrameSchema } from '../../shared/remote/protocol'
+import { PhoneFrameSchema, PROTOCOL_VERSION } from '../../shared/remote/protocol'
 import { createRemoteSessions, parseFrame } from './remoteSession'
 import { makeFakeHub, makeFakeSocket, makeFakeTerminals } from './test/testRemote'
 import { remoteCommands } from './commands'
@@ -66,7 +66,9 @@ function greeted(): {
   })
   const socket = makeFakeSocket()
   attach(socket, { id: 'dev', name: 'Pixel' })
-  socket.deliver(JSON.stringify({ type: 'hello', protocolVersion: 2, appVersion: 'x' }))
+  socket.deliver(
+    JSON.stringify({ type: 'hello', protocolVersion: PROTOCOL_VERSION, appVersion: 'x' })
+  )
   socket.sent.length = 0
   return { socket, input }
 }

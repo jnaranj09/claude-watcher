@@ -127,6 +127,12 @@ useEffect(() => {
   `linkHandler` xterm uses `confirm()` + `window.open()`. **`createLinkClickGuard`** takes the
   gesture mousedown/mouseup in the CAPTURE phase so claude's mouse reporting doesn't open it twice.
   Main denies all `window.open` and navigation (`installLinkGuards`). Never log a URL.
+  **File paths are links too** (`terminal/pathLinks.ts`): an xterm link provider finds path-looking
+  tokens on a line, asks main which are existing files (`CH.pathCheck`, one call per line) and
+  underlines only those; the same Ctrl/Cmd+click sends the text it saw (`CH.pathOpen`). Main
+  resolves it against its own record of the terminal's folder (`links/filePaths.ts`), opens it with
+  the OS default app, and shows a runnable file in its folder instead (`fs/runnable.ts`, T-D16).
+  Never log a path.
 - **WebGL is ON** (canvas/dom fallback). The smoke gate requires `webglActive`. It was off
   2026-08-03→09-22 after `amdgpu` shader faults in our GPU process blanked every terminal; host now
   renders on the NVIDIA dGPU. **If terminals blank again: `journalctl -k | grep -E "amdgpu|NVRM"`**

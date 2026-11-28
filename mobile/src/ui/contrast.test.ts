@@ -74,7 +74,8 @@ const PAIRS: Pair[] = [
   { fg: 'on', bg: 'surfHi', min: TEXT, use: 'text in the banner card' },
   { fg: 'onVar', bg: 'surfHi', min: TEXT, use: 'detail in the banner card' },
   { fg: 'error', bg: 'errorCtr', min: LARGE, use: 'the ring of the error banner icon' },
-  { fg: 'on', bg: 'kbdBg', min: TEXT, use: 'text on the key strip' }
+  { fg: 'on', bg: 'kbdBg', min: TEXT, use: 'text on the key strip' },
+  { fg: 'primary', bg: 'outlineVar', min: LARGE, use: 'the progress bar fill on its track' }
 ]
 
 describe.each([

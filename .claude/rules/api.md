@@ -17,7 +17,9 @@ STATE — never prompts, assistant prose or tool input. Config (workspaces, temp
 - A second, separate remote server (`src/main/remote/`: Tailscale address only, device token) is
   allowed; HTTP `/v1` rules below are unchanged. Its commands are their own list, `remoteCommands`
   (`remote/commands/`), built with `defineCommand`; `apiCommands` never changes for the phone.
-  Sensor: `src/main/remote/commands/index.test.ts`.
+  Sensor: `src/main/remote/commands/index.test.ts`. Its two file routes (`POST /v1/remote/files`
+  upload, `GET /v1/remote/files/<offerId>` download; `remote/remoteFiles.ts`) are plain HTTP on
+  that server, behind the same `Origin` check and device token; they are not `/v1` API commands.
 
 ## Canonical command
 
@@ -155,6 +157,6 @@ already opened in claude once.
 - Don't accept caller prose (no free-text `prompt` field — that is RCE behind one token).
 - Don't run a regex before the length check; don't anchor by hand (`compileParamPattern` compiles
   standalone first — `a)|(.*` escapes naive anchors).
-- Don't add a third listener to this API (the MCP paths `/mcp/goals` and `/mcp/memory` and the memory mod's `/mod/memory/*` live on the :9279 hook listener, not here); don't bind `0.0.0.0` or make the host a setting; don't add CORS.
+- Don't add a third listener to this API (the MCP paths `/mcp/goals`, `/mcp/memory` and `/mcp/files` and the memory mod's `/mod/memory/*` live on the :9279 hook listener, not here); don't bind `0.0.0.0` or make the host a setting; don't add CORS.
 - Don't widen `ApiSession` with content; don't drop `.strict()` from `api.ts` schemas.
 - Don't return an unvalidated 200; don't pass `writeError` a runtime value.

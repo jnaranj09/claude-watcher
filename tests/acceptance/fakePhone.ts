@@ -4,7 +4,13 @@
 import { expect, type Page } from '@playwright/test'
 import { WebSocket } from 'ws'
 import { REMOTE_PORTS } from '../../src/main/profile'
-import { MainFrameSchema, type MainFrame, type PhoneFrame } from '../../src/shared/remote/protocol'
+import type { FileOffer } from '../../src/shared/remote/files'
+import {
+  MainFrameSchema,
+  PROTOCOL_VERSION,
+  type MainFrame,
+  type PhoneFrame
+} from '../../src/shared/remote/protocol'
 
 /** Settings -> Phone: turn `Phone access` on and wait until the server listens. */
 export async function turnPhoneAccessOn(page: Page): Promise<void> {
@@ -17,10 +23,13 @@ export async function turnPhoneAccessOn(page: Page): Promise<void> {
   })
 }
 
-const REMOTE = `127.0.0.1:${REMOTE_PORTS.e2e}`
+/** The e2e profile's remote server (`host:port`): the socket, and the file routes over HTTP. */
+export const REMOTE = `127.0.0.1:${REMOTE_PORTS.e2e}`
 
 /** A paired phone: every main frame it gets is kept, and `waitFor` resolves on the first match. */
 export interface FakePhone {
+  /** The device token the pairing gave: the file routes' bearer. */
+  token: string
   send: (frame: PhoneFrame) => void
   /** How many frames have arrived so far: pass it to `waitFor` to look only at later ones. */
   mark: () => number
@@ -58,7 +67,7 @@ export async function pairedPhone(page: Page, frames: MainFrame[]): Promise<Fake
     ws.on('error', reject)
   })
   const send = (frame: PhoneFrame): void => ws.send(JSON.stringify(frame))
-  send({ type: 'hello', protocolVersion: 2, appVersion: 'acceptance' })
+  send({ type: 'hello', protocolVersion: PROTOCOL_VERSION, appVersion: 'acceptance' })
   let nextId = 0
   const wait = (
     match: (frame: MainFrame) => boolean,
@@ -78,6 +87,7 @@ export async function pairedPhone(page: Page, frames: MainFrame[]): Promise<Fake
       check()
     })
   return {
+    token,
     send,
     rpc: (command, body) => {
       const id = `a${++nextId}`
@@ -95,4 +105,16 @@ export async function pairedPhone(page: Page, frames: MainFrame[]): Promise<Fake
 export function terminalIdOf(frame: MainFrame, sessionId: string): string {
   if (frame.type !== 'state.snapshot') return ''
   return frame.sessions.find((x) => x.id === sessionId)?.terminalId ?? ''
+}
+
+/** The terminal id a `session.updated` delta gives the session ('' when it is another frame). */
+export function terminalIdOfDelta(frame: MainFrame, sessionId: string): string {
+  if (frame.type !== 'state.delta' || frame.delta.type !== 'session.updated') return ''
+  return frame.delta.id === sessionId ? frame.delta.terminalId : ''
+}
+
+/** The offer named `name` in a `files.offers` frame, or undefined. */
+export function offerNamed(frame: MainFrame, name: string): FileOffer | undefined {
+  if (frame.type !== 'files.offers') return undefined
+  return frame.offers.find((o) => o.name === name)
 }

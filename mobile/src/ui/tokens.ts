@@ -97,6 +97,10 @@ export const size = {
   /** The switcher's corner dot: `dot` plus a 2 dp ring each side. */
   cornerDot: 12,
   cardAccent: 4,
+  /** An upload's progress bar. */
+  progressBar: 4,
+  /** A recent photo in the attach sheet. */
+  photoTile: 72,
   hairline: 1,
   outlineFocus: 2
 } as const

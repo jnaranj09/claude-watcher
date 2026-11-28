@@ -1,10 +1,10 @@
 // The command and env of ONE claude spawn, after the registrar resolved claude and built the base
 // env (`rawClaudeSpawn`, ipc/registerLaunchIpc.ts). It lives here, not inline in the registrar,
 // because the registrar is only reachable through Electron's ipc: a test can reach this, so the
-// mod folders, the goals and memory parts and the order they are asked in each have a test.
-// Order: the hook channel token (a Reopen's old one revoked first), then the bridge mod (its env
-// var goes into `env`), then the Reopen carry of the memory goal and the planner record (both
-// before goals), then goals (links the tasks to the minted id), then memory (inside
+// mod folders, the goals, files and memory parts and the order they are asked in each have a
+// test. Order: the hook channel token (a Reopen's old one revoked first), then the bridge mod (its
+// env var goes into `env`), then the Reopen carry of the memory goal and the planner record (both
+// before goals), then goals (links the tasks to the minted id), then files, then memory (inside
 // `spawnExtras`), then the hook settings file.
 import type { ClaudeVersion } from '../../shared/launch/claudeVersion'
 import type { ModSkipReason } from '../../shared/schemas/contextIpc'
@@ -13,6 +13,7 @@ import type { GoalLaunch, GoalSpawnExtras } from '../goals/goalLaunch'
 import type { HookChannel } from '../hooks/hookChannel'
 import type { HookSettingsFiles } from '../hooks/hookSettingsFile'
 import type { MemorySpawnExtras } from '../memory/memoryLaunch'
+import type { FilesSpawnExtras } from '../files/filesLaunch'
 import { applyBridgeMod } from '../mods/bridgeModSpawn'
 import { composeClaudeCommand, loginShellRun } from './claudeBin'
 import type { ClaudeLaunchFlags } from './launchSession'
@@ -57,6 +58,10 @@ export interface ClaudeSpawnDeps {
     },
     previousSessionId: string | null
   ) => MemorySpawnExtras
+  /** The files part (`files/filesLaunch.ts` `filesSpawnExtras`): the uploads folder for
+   *  `--add-dir`, and the files server's config and tool. Absent: no files part, and the command
+   *  is what it was before files existed. */
+  filesSpawnExtras?: (sessionId: string, previousSessionId: string | null) => FilesSpawnExtras
   /** A resume spawn: memory records where the transcript ends now when the session has no save
    *  row (`Extractor.resumed`), so its history is never saved. Never throws. */
   memoryResumed: (sessionId: string, workspaceId: string) => void
@@ -82,6 +87,17 @@ export interface ClaudeSpawnRequest {
   /** The base child env (`buildPtyEnv`, claude's folder first in PATH). The bridge mod's var is
    *  written into it. */
   env: Record<string, string>
+}
+
+/** The files part of this spawn, or undefined when the app gives none. Its own function because
+ *  inlining the optional call adds a branch to `claudeSpawnCommand`, which sits at ESLint's
+ *  `complexity: 10`: keep it out of line. */
+function filesPart(
+  deps: Pick<ClaudeSpawnDeps, 'filesSpawnExtras'>,
+  sessionId: string,
+  previousSessionId: string | null
+): FilesSpawnExtras | undefined {
+  return deps.filesSpawnExtras?.(sessionId, previousSessionId)
 }
 
 export function claudeSpawnCommand(
@@ -133,11 +149,14 @@ export function claudeSpawnCommand(
     request.resume,
     previousSessionId
   )
+  // Files: the uploads folder while the phone remote feature is on, and `send_to_phone` while the
+  // hook listener is ours too (a Reopen's old token and config file go first).
+  const files = filesPart(deps, sessionId, previousSessionId)
   // Memory: the memory tools for this launch with either the folder's index (no recall) or the
   // `watcher-memory` mod folder and its config var (recall: the mod sends the index as a section,
   // so the command carries none), or nothing at all (memory off, hook port not ours, database
-  // closed, a failure). Joined with goals, with the child env and the operator's choice for
-  // claude's own auto memory, in pty/spawnExtras.ts.
+  // closed, a failure). Joined with goals and files, with the child env and the operator's choice
+  // for claude's own auto memory, in pty/spawnExtras.ts.
   const extras = spawnExtras({
     goal,
     // A resume tells memory so (P3-C28): the conversation keeps the system prompt of its first
@@ -152,6 +171,7 @@ export function claudeSpawnCommand(
         previousSessionId
       )
     },
+    files,
     launch: request.launch,
     activeWorkspaceId: deps.activeWorkspaceId,
     autoMemory: deps.claudeAutoMemory(),
@@ -171,8 +191,9 @@ export function claudeSpawnCommand(
   // WITHOUT touching the operator's project, and `--append-system-prompt` injects the
   // deterministic-attention question-format nudge (DA-4; probe-verified GO), plus the task
   // block of a session started from goal tasks and, for a session without recall, the memory
-  // index, with each server's `--mcp-config` file and tools, and one `--plugin-dir` per mod
-  // (the bridge mod first, then `watcher-memory` when the session gets recall).
+  // index, with each server's `--mcp-config` file and tools, one `--plugin-dir` per mod
+  // (the bridge mod first, then `watcher-memory` when the session gets recall), and the uploads
+  // folder as `--add-dir` while the phone remote feature is on.
   // Run by `loginShellRun`: a non-POSIX login shell (fish) never parses it.
   const run = loginShellRun(
     deps.shell,

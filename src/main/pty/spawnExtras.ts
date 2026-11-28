@@ -1,10 +1,11 @@
-// What one spawn adds to the claude command and its env from goals (`goals/goalLaunch.ts`) and
-// memory (`memory/memoryLaunch.ts`) together. claude takes ONE `--append-system-prompt`, and one
-// `--mcp-config` flag followed by a file per server (probed on claude 2.1.322: both servers
-// connect), so the two are joined here: the question nudge, the task block, then the memory index
-// (which leaves out the tasks the block lists);
-// the goals file first; one comma-joined `--allowedTools`; the mod folders, the bridge mod's
-// first, then the memory mod's (a session given it), one `--plugin-dir` each. The child env is the
+// What one spawn adds to the claude command and its env from goals (`goals/goalLaunch.ts`),
+// memory (`memory/memoryLaunch.ts`) and files (`files/filesLaunch.ts`) together. claude takes ONE
+// `--append-system-prompt`, and one `--mcp-config` flag followed by a file per server (probed on
+// claude 2.1.322: both servers connect), so they are joined here: the question nudge, the task
+// block, then the memory index (which leaves out the tasks the block lists); the goals file first,
+// then memory's, then files'; one comma-joined `--allowedTools` in the same order; the mod
+// folders, the bridge mod's first, then the memory mod's (a session given it), one `--plugin-dir`
+// each; the files part's `--add-dir` folders (the uploads folder). The child env is the
 // base env plus memory's (`CLAUDE_WATCHER_MEMORY`, only while memory is on, and
 // `CLAUDE_WATCHER_MEMORY_CONFIG` for a session given the memory mod) plus what the `Claude's auto
 // memory` setting asks for (`AUTO_MEMORY_ENV`), which does not depend on memory being on.
@@ -15,10 +16,11 @@ import { QUESTION_FORMAT_PROMPT, type ClaudeCommandSpec } from './claudeBin'
 import { joinSystemPrompt } from '../goals/goalPrompt'
 import type { GoalSpawnExtras } from '../goals/goalLaunch'
 import type { MemorySpawnExtras } from '../memory/memoryLaunch'
+import type { FilesSpawnExtras } from '../files/filesLaunch'
 
 type SpawnCommandFields = Pick<
   ClaudeCommandSpec,
-  'appendSystemPrompt' | 'mcpConfigPaths' | 'allowedTools' | 'pluginDirs'
+  'appendSystemPrompt' | 'mcpConfigPaths' | 'allowedTools' | 'pluginDirs' | 'addDirs'
 >
 
 /** claude's own auto memory, per launch (`settings.claudeAutoMemory`). claude reads
@@ -35,10 +37,15 @@ const AUTO_MEMORY_ENV: Readonly<Record<ClaudeAutoMemory, Readonly<Record<string,
 function spawnCommandFields(
   goal: GoalSpawnExtras,
   memory: MemorySpawnExtras,
+  files: FilesSpawnExtras | undefined,
   bridgePluginDir: string | null
 ): SpawnCommandFields {
-  const paths = [goal.mcpConfigPath, memory.mcpConfigPath].filter((p): p is string => p !== null)
-  const tools = [goal.allowedTools, memory.allowedTools].filter((t): t is string => t !== null)
+  const paths = [goal.mcpConfigPath, memory.mcpConfigPath, files?.mcpConfigPath ?? null].filter(
+    (p): p is string => p !== null
+  )
+  const tools = [goal.allowedTools, memory.allowedTools, files?.allowedTools ?? null].filter(
+    (t): t is string => t !== null
+  )
   return {
     appendSystemPrompt: joinSystemPrompt(
       QUESTION_FORMAT_PROMPT,
@@ -47,13 +54,15 @@ function spawnCommandFields(
     ),
     mcpConfigPaths: paths,
     allowedTools: tools.length === 0 ? null : tools.join(','),
-    pluginDirs: [bridgePluginDir, memory.pluginDir].filter((d): d is string => d !== null)
+    pluginDirs: [bridgePluginDir, memory.pluginDir].filter((d): d is string => d !== null),
+    // Only with a files part: a spawn without one keeps the fields it had before files existed.
+    ...(files === undefined ? {} : { addDirs: files.addDirs })
   }
 }
 
 /** Asks memory for the launch's folder and workspace (main's active one when the launch names
  *  none), leaving out of its index the tasks the goal block already lists, then joins it with
- *  goals. `env` is not changed: the result holds a new one, with the
+ *  goals and the files part. `env` is not changed: the result holds a new one, with the
  *  auto memory choice last (it is the operator's setting, so nothing before it wins). */
 export function spawnExtras(input: {
   goal: GoalSpawnExtras
@@ -69,6 +78,8 @@ export function spawnExtras(input: {
   env: Readonly<Record<string, string>>
   /** The bridge mod's folder (`applyBridgeMod`), or null when the spawn skips the mod. */
   bridgePluginDir: string | null
+  /** The files part (`filesSpawnExtras`), or absent when the app gives none. */
+  files?: FilesSpawnExtras | undefined
 }): { fields: SpawnCommandFields; env: Record<string, string> } {
   const { goal, launch } = input
   const memory = input.memory({
@@ -77,7 +88,7 @@ export function spawnExtras(input: {
     excludeTaskIds: goal.taskIds
   })
   return {
-    fields: spawnCommandFields(goal, memory, input.bridgePluginDir),
+    fields: spawnCommandFields(goal, memory, input.files, input.bridgePluginDir),
     env: { ...input.env, ...memory.env, ...AUTO_MEMORY_ENV[input.autoMemory] }
   }
 }

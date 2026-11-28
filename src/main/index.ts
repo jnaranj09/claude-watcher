@@ -1,8 +1,9 @@
 import { app, shell, BrowserWindow, ipcMain, nativeTheme, Menu } from 'electron'
 import { join } from 'path'
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { spawn } from 'node:child_process'
-import { mkdirSync, statSync } from 'node:fs'
+import { accessSync, mkdirSync, realpathSync, statSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { electronApp, is } from '@electron-toolkit/utils'
 import type { IPty } from 'node-pty'
 import icon from '../../resources/icon.png?asset'
@@ -77,6 +78,17 @@ import {
   memoryStep
 } from './memory/memoryLaunch'
 import { createAppExtractor } from './memory/extract/appExtractor'
+// The file transfer (spec 2026-11-27): the upload and offer stores, the files MCP server
+// (`send_to_phone`), its launch part and the delete hook, and the terminal's Ctrl+click on a path.
+import { createUploadStore } from './files/uploadStore'
+import { createOfferStore } from './files/offerStore'
+import { createFilesMcp } from './files/filesMcp'
+import { filesSpawnExtras } from './files/filesLaunch'
+import { markSessionsDeletedInFiles } from './files/filesDeleted'
+import type { OfferStore, UploadStore } from './files/types'
+import { isRunnable } from './fs/runnable'
+import { registerFilePathIpc } from './ipc/registerFilePathIpc'
+import { isExistingFile, terminalFolder } from './links/filePaths'
 import { memoryCascadeStep } from './memory/extract/extractWiring'
 import { readTranscriptSlice, transcriptFsOnDisk } from './memory/extract/transcriptReader'
 import { buildPtyEnv } from './pty/ptyEnv'
@@ -90,7 +102,7 @@ import { createMcpTools } from './goals/mcp/mcpTools'
 import { createMcpEndpoint } from './mcp/mcpEndpoint'
 import { createProposals } from './goals/proposals'
 import { createGoalsFileExporter, nodeGoalsFileFs, type GoalsFileExporter } from './goals/goalsFile'
-import { GOALS_MCP_URL, MEMORY_MCP_URL } from './hooks/hookContract'
+import { FILES_MCP_URL, GOALS_MCP_URL, MEMORY_MCP_URL } from './hooks/hookContract'
 import type { TagRuleRef } from './persistence/tags'
 import type { RulesSnapshot } from './rules/evaluateRules'
 import type { LaunchService } from './pty/launchSession'
@@ -583,6 +595,22 @@ const memoryMcp = createMemoryMcp({
   now: () => Date.now(),
   log: (line) => console.warn(line)
 })
+// The file transfer's stores (spec 2026-11-27), built in the ready block before the past-sessions
+// store (its delete hooks reach the uploads) and the hub. Null under SMOKE (smoke shares userData;
+// the upload store sweeps it) and before app-ready.
+let uploadStore: UploadStore | null = null
+let offerStore: OfferStore | null = null
+// The files server (`/mcp/files` on the hook listener, files/filesMcp.ts): its tokens are its own,
+// its config files share the goals server's folder, and every lookup is read when the tool runs.
+const filesMcp = createFilesMcp({
+  dir: () => app.getPath('userData'),
+  report: storageHealth.reporterFor('remote'),
+  offers: () => offerStore,
+  folderOf: (id) => hub?.getSession(id)?.projectPath ?? null,
+  terminalIdFor: (id) => hub?.terminalIdFor(id) ?? null,
+  phonePaired: () => remote?.paired() ?? false,
+  log: (line) => console.warn(line)
+})
 // One run's `claude --version` reads (R37): the launch gate reads through it; a memory save reuses
 // its answer instead of a second blocking login-shell probe on main.
 const claudeVersionReads = createVersionReads(() => readClaudeVersionRaw(SHELL))
@@ -642,9 +670,23 @@ const markMemorySessionsDeleted = (sessionIds: readonly string[]): void =>
     sessionIds,
     (line) => console.warn(line)
   )
-const pastSessionsMemory = {
-  onRemove: (sessionId: string): void => markMemorySessionsDeleted([sessionId]),
-  onDropped: markMemorySessionsDeleted
+/** A deleted session's uploads folder goes with it (files/filesDeleted.ts); an archive keeps it. */
+const markFilesSessionsDeleted = (sessionIds: readonly string[]): void =>
+  markSessionsDeletedInFiles(
+    () => uploadStore,
+    sessionIds,
+    (line) => console.warn(line)
+  )
+/** The past-sessions store's delete hooks: memory marks, the uploads go. */
+const pastSessionsDeleteHooks = {
+  onRemove: (sessionId: string): void => {
+    markMemorySessionsDeleted([sessionId])
+    markFilesSessionsDeleted([sessionId])
+  },
+  onDropped: (sessionIds: readonly string[]): void => {
+    markMemorySessionsDeleted(sessionIds)
+    markFilesSessionsDeleted(sessionIds)
+  }
 }
 /** The memory push: any change, whoever made it, tells every window to list again. */
 function pushMemoryChanged(): void {
@@ -756,7 +798,11 @@ function buildSessionHub(): SessionHub {
     memoryActivity,
     getMemoryStore: memoryStore,
     getMemoryCommands: () => memory?.commands ?? null,
-    extractor
+    extractor,
+    filesMcp,
+    ...(uploadStore === null || offerStore === null
+      ? {}
+      : { filesStores: { offers: offerStore, uploads: uploadStore } })
   })
 }
 
@@ -1217,6 +1263,24 @@ app
       removeLegacyHookSettings(app.getPath('userData'), (line) => console.warn(line))
     }
 
+    // The file transfer's stores — before the past-sessions store (a load that drops records
+    // removes their uploads) and the hub. Not under SMOKE (the upload store sweeps userData).
+    if (!SMOKE) {
+      uploadStore = createUploadStore({
+        dir: app.getPath('userData'),
+        now: () => Date.now(),
+        report: storageHealth.reporterFor('uploads'),
+        log: (line) => console.warn(line)
+      })
+      offerStore = createOfferStore({
+        now: () => Date.now(),
+        random: () => randomBytes(16).toString('hex'),
+        userData: app.getPath('userData'),
+        // The native realpath: it returns the on-disk case the fence compares (offerStore.ts).
+        fs: { realpath: realpathSync.native, stat: statSync, access: accessSync }
+      })
+    }
+
     // Memory — after tags and goals (its filters name them). Not under SMOKE (memoryStartup.ts).
     memory = openMemory({
       smoke: SMOKE,
@@ -1270,7 +1334,7 @@ app
             hasTranscript: archiveHasTranscript,
             report: storageHealth.reporterFor('past_sessions'),
             reportMemory: storageHealth.reporterFor('past_sessions_memory'),
-            ...pastSessionsMemory
+            ...pastSessionsDeleteHooks
           })
     } catch {
       // Code ONLY — never the error: a SyntaxError message quotes file content, and a record
@@ -1282,7 +1346,7 @@ app
       pastSessionsStore = createPastSessionsStore({
         workspaceExists,
         hasTranscript: archiveHasTranscript,
-        ...pastSessionsMemory
+        ...pastSessionsDeleteHooks
       })
     }
     registerPastSessionsIpc()
@@ -1413,6 +1477,25 @@ app
           launch,
           previousSessionId
         ),
+      // Files: the uploads folder while the phone remote is on, the files server while the hook
+      // listener is ours too (files/filesLaunch.ts). No upload store (SMOKE): the switch is off.
+      filesSpawnExtras: (sessionId, previousSessionId) =>
+        filesSpawnExtras(
+          {
+            enabled: () => remote?.enabled() ?? false,
+            hookListening: () => serverHealth.hookListening(),
+            tokens: filesMcp.tokens,
+            configs: filesMcp.configs,
+            url: FILES_MCP_URL,
+            uploadsRoot: () => {
+              if (uploadStore === null) throw new Error('upload store not initialized')
+              return uploadStore.root()
+            },
+            log: (line) => console.warn(line)
+          },
+          sessionId,
+          previousSessionId
+        ),
       // A Reopen carries the memory goal and the planner record; a planner spawn records its goal.
       carrySessionGoal: (prev, next) =>
         memoryStep(
@@ -1441,6 +1524,26 @@ app
     })
     launchService = launch.launchService
     shellCompanions = launch.shellCompanions
+
+    // Ctrl+click on a path in a terminal (links/filePaths.ts): main resolves it against its own
+    // record of the terminal's folder; a runnable file is shown in its folder, never opened.
+    registerFilePathIpc(ipc, {
+      folderOf: (terminalId) =>
+        terminalFolder(
+          {
+            sessionIdForTerminal: (t) => hub?.sessionIdForTerminal(t) ?? null,
+            projectPathOf: (id) => hub?.getSession(id)?.projectPath ?? null,
+            cwdFor: (t) => shellCompanions?.cwdFor(t) ?? null
+          },
+          terminalId
+        ),
+      home: homedir(),
+      isFile: isExistingFile,
+      isRunnable: (path) => isRunnable(path),
+      openPath: (path) => shell.openPath(path),
+      showItemInFolder: (path) => shell.showItemInFolder(path),
+      log: (line) => console.warn(line)
+    })
 
     // Story 4.2 (FR-14) — register the quit-guard IPC ONCE (app:request-quit, quit:confirm,
     // quit:cancel). Single-registration mirrors the established pattern above.
@@ -1529,6 +1632,10 @@ app
       push: pushRemoteState,
       report: storageHealth.reporterFor('remote'),
       smoke: SMOKE,
+      // The file routes and the offer list (spec 2026-11-27); none under SMOKE.
+      ...(uploadStore === null || offerStore === null
+        ? {}
+        : { files: { uploads: uploadStore, offers: offerStore } }),
       // Read when the first phone connects: the hub, the manager and the stores exist by then.
       sessionDeps: () =>
         hub === null || terminalManager === null

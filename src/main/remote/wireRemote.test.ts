@@ -165,6 +165,46 @@ describe('wireRemote', () => {
     call(CH.remoteRevoke) // no device, no server: nothing to do, no throw
   })
 
+  it('enabled() reads the stored switch, not whether the server listens', async () => {
+    writeFileSync(
+      join(dir, REMOTE_FILENAME),
+      JSON.stringify({ version: 1, enabled: true, port: null, device: null })
+    )
+    const w = wire()
+    // stored on, nothing applied yet: still on
+    expect(w.enabled()).toBe(true)
+    call(CH.remoteSetEnabled, { enabled: false })
+    expect(w.enabled()).toBe(false)
+    call(CH.remoteSetEnabled, { enabled: true })
+    await listening()
+    expect(w.enabled()).toBe(true)
+  })
+
+  it('paired() is true while a device is stored, false after a revoke', async () => {
+    const w = wire()
+    expect(w.paired()).toBe(false)
+    call(CH.remoteSetEnabled, { enabled: true })
+    await listening()
+    const offer = call(CH.remotePairStart) as { port: number; code: string }
+    await post(offer.port, '/v1/remote/pair', { code: offer.code, deviceName: 'Pixel' })
+    expect(w.paired()).toBe(true)
+    // the switch off keeps the device: still paired
+    call(CH.remoteSetEnabled, { enabled: false })
+    expect(w.paired()).toBe(true)
+    call(CH.remoteRevoke)
+    expect(w.paired()).toBe(false)
+  })
+
+  it('under SMOKE both getters are false', () => {
+    writeFileSync(
+      join(dir, REMOTE_FILENAME),
+      JSON.stringify({ version: 1, enabled: true, port: null, device: null })
+    )
+    const w = wire({ smoke: true })
+    expect(w.enabled()).toBe(false)
+    expect(w.paired()).toBe(false)
+  })
+
   it('a switch the disk refuses throws and changes nothing', () => {
     wire()
     rmSync(dir, { recursive: true, force: true })

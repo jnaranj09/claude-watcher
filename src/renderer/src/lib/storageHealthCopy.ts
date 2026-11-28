@@ -17,7 +17,8 @@ const STORE_LABEL: Record<StoreName, string> = {
   file_history: 'file history',
   goals_file: 'GOALS.md',
   memory: 'memory',
-  remote: 'phone access'
+  remote: 'phone access',
+  uploads: 'phone uploads'
 }
 
 /** Memory is one SQLite file: a refused write is rolled back (not kept in memory until the app

@@ -83,8 +83,10 @@ watcher-bridge` right after `--settings` (new and `--resume`), and the env gets
   applies). Context (`ContextDialog`) shows it, `mods/fileHistory.ts` keeps file
   versions (the newest 10 a file, 5 MiB and 200 files in all; past them the file seen longest ago goes), and Restore is the one operator-started write to an operator file (technical-taste
   §5). A goal's `GOALS.md` is the other write into a project: the operator switches it on, then
-  every change rewrites it, a session's `create_task` / `mark_task_done` included. Open in editor takes any absolute path, but never a program (an execute bit or a
-  launcher type: `file_runnable`); History and Restore take only an absolute `.md` path
+  every change rewrites it, a session's `create_task` / `mark_task_done` included. Open in editor takes any absolute path, but never a program (`file_runnable`: an execute bit
+  outside Windows, a `LAUNCHER_TYPES` type on every platform, or a type the Windows or macOS list
+  names for that platform; one check, `src/main/fs/runnable.ts`, which a terminal's Ctrl+click
+  also uses); History and Restore take only an absolute `.md` path
   (`isInstructionPath`), and through a link only when the file it ends at is one too (opened
   no-follow, non-blocking, a regular file: `mods/contextHandlers.ts`, `mods/fileHistory.ts`). A second mod, `src/mod/watcher-memory` (memory phase 3), ships and
   installs the same way into `<userData>/mods/watcher-memory` (`mods/startMods.ts`
@@ -214,6 +216,15 @@ watcher-bridge` right after `--settings` (new and `--resume`), and the env gets
   checks, launches one hidden session per row, then clears it (a refusal keeps it). A planner
   resumed (Past sessions, or the dead pane's Resume) has no goal launch and comes back without its
   tools (known limit); a dead-pane Reopen keeps it.
+- **Files (spec 2026-11-27 file transfer):** every actual spawn calls `filesSpawnExtras`
+  (`files/filesLaunch.ts`). While the phone remote's stored switch is on (paired or not), the
+  session gets `--add-dir <userData>/uploads`; while the hook port is ours too (SEC-6), also its
+  own bearer token, a `--mcp-config` file for `claude-watcher-files` and `send_to_phone` in
+  `--allowedTools`. Fixed at launch: turning the remote on reaches the next spawn only. The tool
+  checks the pairing when called (`no_phone`), resolves a relative path against the session's
+  folder, and never offers a file inside `<userData>` but outside `uploads/` (`not_allowed`,
+  `files/offerStore.ts`). A files failure never fails a launch (`code=files_launch_failed`).
+  Sensor: `src/main/files/filesLaunch.test.ts`, `src/main/files/filesTools.test.ts`.
 - **Memory (spec 2026-11-11 and its phase 2 addendum):** every actual spawn (new, resume,
   Reopen) calls `memorySpawnExtras` (`memory/memoryLaunch.ts`), all or nothing: with `settings.memoryEnabled`
   (read at each spawn), the hook port ours (SEC-6) and the database open, the session gets its
@@ -580,7 +591,12 @@ watcher-bridge` right after `--settings` (new and `--resume`), and the env gets
   log — has cwd + name). Only the terminal's OWN outermost claude counts (R18) — a nested
   `claude -p` from the Bash tool is never proof; ambiguous → cwd heuristic fallback (cwd +
   single match + alive + 5-min window). Logs: `hook_sessionend_pty_alive`,
-  `hook_session_id_rebound proof=pid|cwd`, `hook_rebind_window_expired`.
+  `hook_session_id_rebound proof=pid|cwd`, `hook_rebind_window_expired`. The card's state moves
+  with it (`window/cardState.ts` `moveCardState`): rename, setup, hook channel token and file, the
+  goals and memory tokens and files, and, with the phone remote's files given, the files server's
+  token and config file, the open offers and the uploads folder's index (`files/`). A removed card
+  drops the files token, file and offers but keeps its uploads; only a delete removes them
+  (`files/filesDeleted.ts`, from the past-sessions delete hooks).
   **Agent view (←) parks the conversation** into a background job outside the pty: the
   terminal's record gets `parkedJobId`, the job's record (`kind:"bg"`, `jobId`) holds the current
   id; the records source lists a parked terminal by the job's id only (spec

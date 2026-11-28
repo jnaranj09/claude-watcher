@@ -924,10 +924,22 @@ const themesApi = {
 export type ThemesApi = typeof themesApi
 
 // External links — the terminal's links reach the OS default browser ONLY through main, which
-// gates the scheme (http/https) and calls shell.openExternal. CH.* consts only.
+// gates the scheme (http/https) and calls shell.openExternal. File paths go as text + terminal id;
+// main resolves and checks them. CH.* consts only.
 const linksApi = {
   openExternal(url: string): Promise<void> {
     return ipcRenderer.invoke(CH.linkOpenExternal, { url })
+  },
+  /** Indexes of the candidates that are existing files, resolved by main against the terminal's folder. */
+  checkPaths(terminalId: string, candidates: string[]): Promise<number[]> {
+    return ipcRenderer.invoke(CH.pathCheck, { terminalId, candidates })
+  },
+  /** Opens the file (or shows a runnable one in its folder); the answer is a value, not a throw. */
+  openPath(
+    terminalId: string,
+    text: string
+  ): Promise<{ ok: true; how: 'opened' | 'shown' } | { ok: false; code: 'file_not_found' }> {
+    return ipcRenderer.invoke(CH.pathOpen, { terminalId, text })
   }
 }
 
@@ -1073,7 +1085,7 @@ if (process.contextIsolated) {
     contextBridge.exposeInMainWorld('api', apiApi)
     // Custom themes — the theme bridge (themes:list / theme:reload / themes:open-folder / theme:applied).
     contextBridge.exposeInMainWorld('themes', themesApi)
-    // External links — the OS-browser bridge (link:open-external).
+    // External links and file paths (link:open-external / path:check / path:open).
     contextBridge.exposeInMainWorld('links', linksApi)
     // Server health — the hook/API listener state (server-health:get / server-health:changed).
     contextBridge.exposeInMainWorld('serverHealth', serverHealthApi)

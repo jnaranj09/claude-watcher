@@ -14,7 +14,7 @@ import { shape, size, space, type ColorRoles } from './tokens'
 
 export type BarAction = Pick<
   IconButtonProps,
-  'glyph' | 'icon' | 'dot' | 'label' | 'onPress' | 'testID'
+  'glyph' | 'icon' | 'dot' | 'badge' | 'label' | 'onPress' | 'testID'
 >
 
 export interface TopBarProps {
