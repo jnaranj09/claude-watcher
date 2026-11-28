@@ -75,10 +75,14 @@ export function Dialog({
           <Text variant="titleLarge" accessibilityRole="header">
             {title}
           </Text>
+          {/* The ScrollView clips its children. A field's width is a fractional px count, and
+              Android rounding cut the last column of its right border. The inset (cancelled by
+              the negative margin, so content still lines up with the title) keeps the border
+              and its 2 dp error/focus outline inside the clip. */}
           <ScrollView
             keyboardShouldPersistTaps="handled"
-            style={{ flexGrow: 0 }}
-            contentContainerStyle={{ gap: space.md }}
+            style={{ flexGrow: 0, marginHorizontal: -size.outlineFocus }}
+            contentContainerStyle={{ gap: space.md, paddingHorizontal: size.outlineFocus }}
           >
             {children}
           </ScrollView>

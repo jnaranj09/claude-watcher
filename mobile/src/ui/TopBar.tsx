@@ -4,13 +4,16 @@
 // card hanging from the top edge, the launch sheet upside down (owner pick): full width, the sheet's
 // `surfLo` ground, only the bottom corners rounded (`shape.xl`). It holds the status bar inset
 // (edge-to-edge), so the card starts at the very top of the screen.
+// `onTitlePress` makes the title a second touch target for the leading action (the workspace name
+// opens the switcher like its icon). TalkBack skips it: the leading IconButton already names that
+// action, and the title stays a plain header.
 import type { ReactNode } from 'react'
-import { View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { IconButton, type IconButtonProps } from './IconButton'
 import { Text } from './Text'
-import { useColors } from './theme'
+import { useColors, withAlpha } from './theme'
 import { useSafeAreaInsets } from './insets'
-import { shape, size, space, type ColorRoles } from './tokens'
+import { shape, size, space, stateLayer, touch, type ColorRoles } from './tokens'
 
 export type BarAction = Pick<
   IconButtonProps,
@@ -25,6 +28,8 @@ export interface TopBarProps {
   trailing?: BarAction[]
   /** Something that is not a button, before the trailing buttons (the Connected pill). */
   trailingNode?: ReactNode
+  /** Makes the title tappable too, for the same action as `leading` (the workspace switcher). */
+  onTitlePress?: () => void
   /** The terminal's 56 dp bar. */
   small?: boolean
 }
@@ -36,6 +41,7 @@ export function TopBar({
   leading,
   trailing = [],
   trailingNode,
+  onTitlePress,
   small = false
 }: TopBarProps): React.JSX.Element {
   const c = useColors()
@@ -75,7 +81,28 @@ export function TopBar({
         }}
       >
         {leading !== undefined ? <IconButton {...leading} /> : <View style={{ width: space.lg }} />}
-        <View style={{ flex: 1, minWidth: 0 }}>{titleBlock}</View>
+        {onTitlePress !== undefined ? (
+          <Pressable
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
+            onPress={onTitlePress}
+            testID="top-bar-title"
+            style={({ pressed }) => ({
+              flex: 1,
+              minWidth: 0,
+              minHeight: touch.min,
+              justifyContent: 'center',
+              paddingHorizontal: space.sm,
+              marginHorizontal: -space.sm,
+              borderRadius: shape.sm,
+              backgroundColor: pressed ? withAlpha(c.on, stateLayer.pressed) : 'transparent'
+            })}
+          >
+            {titleBlock}
+          </Pressable>
+        ) : (
+          <View style={{ flex: 1, minWidth: 0 }}>{titleBlock}</View>
+        )}
         {trailingNode}
         {trailing.map((action) => (
           <IconButton key={action.label} {...action} />

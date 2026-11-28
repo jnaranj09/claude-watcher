@@ -1,7 +1,7 @@
 // The session list, "B" (owner, device pass D6): one scrolling list under a heading per board column
 // with its count, no tabs. Needs you sessions are large gold cards that show the pending command;
-// Working and Idle are compact rows. One workspace at a time: the layers icon on the left opens the
-// switcher (a sheet), and its corner dot shows the top status in the OTHER workspaces (gold Needs
+// Working and Idle are compact rows. One workspace at a time: the layers icon on the left, or the
+// workspace name beside it, opens the switcher (a sheet), and its corner dot shows the top status in the OTHER workspaces (gold Needs
 // you, blue Working, grey Idle); each sheet row shows its workspace's count pills.
 // Connected is a pill in the bar. While the desktop does not answer the body shows no sessions, only
 // `Sessions show here when the desktop answers.` under the banner card: a status is never shown as
@@ -144,6 +144,7 @@ export function SessionListScreen(): React.JSX.Element {
           testID: 'workspace-switcher',
           onPress: () => setWorkspaceSheet(true)
         }}
+        onTitlePress={() => setWorkspaceSheet(true)}
         {...(connected ? { trailingNode: <ConnectedPill label={WORDS.connected} /> } : {})}
         trailing={[{ icon: addPng, label: WORDS.newSession, onPress: () => setLaunchSheet(true) }]}
       />

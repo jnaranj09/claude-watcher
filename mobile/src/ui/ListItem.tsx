@@ -34,7 +34,7 @@ export interface ListItemProps {
 
 export function ListItem({
   title,
-  supporting,
+  supporting: supportingText,
   supportingMono = false,
   supportingTone = 'onVar',
   meta,
@@ -48,6 +48,9 @@ export function ListItem({
   testID
 }: ListItemProps): React.JSX.Element {
   const c = useColors()
+  // An empty text is no line: a blank second line pushed the title above the icon (the launch
+  // sheet's Folder row before a folder is picked).
+  const supporting = supportingText === '' ? undefined : supportingText
   return (
     <Pressable
       accessibilityRole="button"

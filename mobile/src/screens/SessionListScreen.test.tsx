@@ -1,6 +1,6 @@
 // The session list, "B" (owner, device pass D6): one scrolling list, no tabs. Needs you sessions are
 // the large cards, Working and Idle are rows under headings, the workspace switcher is the bar's
-// leading icon.
+// leading icon (and its name beside it).
 // While the desktop does not answer the body says so instead of showing sessions.
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
