@@ -3,7 +3,9 @@
 // holds only how the phone reaches it.
 //
 //   Close code 4401, or 401 on upgrade while it holds a token   → revoked
-//   welcome {ok:false, code:'version_mismatch'}                  → versionMismatch
+//   welcome {ok:false, code:'version_mismatch'}                  → versionMismatch, and which app
+//     to update (`updateApp`): the desktop's `protocolVersion` in the frame above the phone's is
+//     `phone`; below it, or no version in the frame (a desktop from before it sent one), `desktop`
 //   403, 404 or another HTTP error on upgrade                    → refused
 //   An address OkHttp refuses to build a request for (`badUrl`)   → badAddress
 //   No TCP connection, or no answer within the RPC timeout       → noAnswer
@@ -15,7 +17,7 @@
 // mismatch) is `versionMismatch`; an address OkHttp refuses (`badUrl`, native gave up) is `badAddress` (blocking, like `revoked`); a retry after `noAnswer` or `refused` keeps that state on screen
 // (no flicker to `connecting`) until the desktop answers.
 import { create } from 'zustand'
-import type { MainFrame } from '@shared/remote/protocol'
+import { PROTOCOL_VERSION, type MainFrame } from '@shared/remote/protocol'
 import { CLOSE_REVOKED, CLOSE_VERSION_MISMATCH } from './constants'
 import type { NativeStateEvent } from './transport'
 
@@ -37,6 +39,16 @@ export interface ConnectionSnapshot {
   lastContactAt: number | null
   /** When the operator last pressed `Try again` (ms, injected clock); null before any. */
   lastTriedAt?: number | null
+  /** On `versionMismatch`, the older side, the app to update; null when the phone cannot tell
+   *  (a 1008 close with no `welcome` frame). */
+  updateApp?: UpdateApp | null
+}
+
+export type UpdateApp = 'phone' | 'desktop'
+
+/** The older side of a version mismatch: the desktop's version comes in its `welcome` frame. */
+function olderSide(desktopProtocol: number | undefined): UpdateApp {
+  return desktopProtocol !== undefined && desktopProtocol > PROTOCOL_VERSION ? 'phone' : 'desktop'
 }
 
 export type ConnectionInput =
@@ -51,7 +63,8 @@ export type ConnectionInput =
 export const INITIAL_CONNECTION: Required<ConnectionSnapshot> = {
   state: 'notPaired',
   lastContactAt: null,
-  lastTriedAt: null
+  lastTriedAt: null,
+  updateApp: null
 }
 
 /** States native stops reconnecting in: the phone must act (pair again, update). */
@@ -77,7 +90,11 @@ function transport(
       return { ...prev, state: 'connecting', lastContactAt: now }
     case 'closed':
       if (event.code === CLOSE_REVOKED) return { ...prev, state: 'revoked' }
-      if (event.code === CLOSE_VERSION_MISMATCH) return { ...prev, state: 'versionMismatch' }
+      // The `welcome` before it said which app to update; a 1008 with no such frame cannot tell.
+      if (event.code === CLOSE_VERSION_MISMATCH)
+        return prev.state === 'versionMismatch'
+          ? prev
+          : { ...prev, state: 'versionMismatch', updateApp: null }
       return prev.state === 'revoked' || prev.state === 'versionMismatch'
         ? prev
         : { ...prev, state: 'noAnswer' }
@@ -110,7 +127,7 @@ export function reduce(
       if (frame.type === 'welcome') {
         return frame.ok
           ? { ...prev, state: 'connected', lastContactAt: now }
-          : { ...prev, state: 'versionMismatch' }
+          : { ...prev, state: 'versionMismatch', updateApp: olderSide(frame.protocolVersion) }
       }
       return prev.state === 'connected' ? { ...prev, lastContactAt: now } : prev
     }
@@ -130,7 +147,12 @@ export const useConnectionStore = create<ConnectionStore>((set) => ({
   apply: (input, now) =>
     set((s) =>
       reduce(
-        { state: s.state, lastContactAt: s.lastContactAt, lastTriedAt: s.lastTriedAt },
+        {
+          state: s.state,
+          lastContactAt: s.lastContactAt,
+          lastTriedAt: s.lastTriedAt,
+          updateApp: s.updateApp
+        },
         input,
         now
       )

@@ -11,7 +11,11 @@ import { z } from 'zod'
 import { EnrichedSessionUpdatedSchema } from '../schemas/watchDelta'
 import { FileOfferSchema, OFFERS_FRAME_MAX } from './files'
 
-/** Checked in `hello`. A different version is `welcome {ok:false, code:'version_mismatch'}`. */
+/**
+ * Checked in `hello`. A different version is `welcome {ok:false, code:'version_mismatch'}` carrying
+ * the desktop's own `protocolVersion` and `appVersion`, so the phone can tell which side is older
+ * and which app to update.
+ */
 export const PROTOCOL_VERSION = 3
 
 /** The close code main sends right after `welcome {ok:false, code:'version_mismatch'}`. */
@@ -135,11 +139,15 @@ export const MainFrameSchema = z.union([
       appVersion: z.string()
     })
     .strict(),
+  // `protocolVersion` and `appVersion` are the desktop's. Optional: a desktop from before they
+  // were added sends the bare frame, and the phone reads that as "the desktop is older".
   z
     .object({
       type: z.literal('welcome'),
       ok: z.literal(false),
-      code: z.literal('version_mismatch')
+      code: z.literal('version_mismatch'),
+      protocolVersion: z.number().int().optional(),
+      appVersion: z.string().max(64).optional()
     })
     .strict(),
   z.object({ type: z.literal('state.snapshot'), sessions: z.array(RemoteSessionSchema) }).strict(),

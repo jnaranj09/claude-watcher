@@ -38,6 +38,11 @@ export interface FilesNative {
    * chooser itself says "No apps can perform this action".
    */
   openWith(contentUri: string, mime: string): boolean
+  /**
+   * Whether a file this app saved to Downloads is still there (the operator can delete it from a
+   * file manager). True when native cannot tell, so Open still tries.
+   */
+  exists(contentUri: string): boolean
 }
 
 /** The native list, or `[]` when it does not parse. */

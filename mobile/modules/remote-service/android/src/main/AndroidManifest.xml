@@ -3,6 +3,9 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <!-- Open on a downloaded APK hands it to Android's package installer, which refuses an app that
+       does not declare this. Android still asks the operator once to allow installs from it. -->
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
   <application>
     <!-- No wake lock: the service only keeps the process, and so the socket, alive. -->

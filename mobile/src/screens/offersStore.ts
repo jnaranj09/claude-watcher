@@ -2,12 +2,15 @@
 // the last `files.offers` frame (each frame REPLACES the list; `boardBinding.ts` feeds it), and
 // `downloads` is what this phone did with each offer: running, saved to Downloads (with its
 // `content://` URI and the type it was saved as, for Open) or failed. View-state in the phone's
-// memory only. Downloads run outside any screen, so closing the sheet does not stop them; a cancel,
-// or the offer leaving the list, aborts one.
+// memory, except the saved rows: `persistSaved` writes them to `savedFiles.ts` and `hydrateSaved`
+// brings them back on start, so Open survives an app restart or update. Downloads run outside any
+// screen, so closing the sheet does not stop them; a cancel, or the offer leaving the list, aborts
+// one.
 import { create } from 'zustand'
 import type { FileOffer } from '@shared/remote/files'
 import type { DownloadResult } from '../connection/files'
 import type { FilesNative } from '../connection/filesNative'
+import type { SavedRecord } from '../connection/savedFiles'
 import { WORDS } from '../copy'
 import { mb } from './composeModel'
 
@@ -21,8 +24,8 @@ export interface Download {
   contentUri?: string
   /** The type it was saved as, once saved (Open passes it to the chooser). */
   mime?: string
-  /** Why it failed, once failed. */
-  code?: DownloadFailCode
+  /** Why it failed, once failed; `removed`: it was saved, then deleted from Downloads. */
+  code?: DownloadFailCode | 'removed'
 }
 
 interface OffersState {
@@ -91,6 +94,43 @@ export function applyOffers(offers: FileOffer[]): void {
  *  saved is kept, so `Open` comes back with the offer. */
 export function clearOffers(): void {
   useOffersStore.setState({ offers: [] })
+}
+
+/** The saved rows, as `savedFiles.ts` stores them. */
+function savedRecord(downloads: Record<string, Download>): SavedRecord {
+  const record: SavedRecord = {}
+  for (const [id, d] of Object.entries(downloads)) {
+    if (d.state === 'saved' && d.contentUri !== undefined)
+      record[id] = { contentUri: d.contentUri, mime: d.mime ?? 'application/octet-stream' }
+  }
+  return record
+}
+
+/** On start: the files saved before the app restarted come back as saved rows. A row this run
+ *  already has wins. An entry whose offer the desktop no longer lists is dropped by the next
+ *  `files.offers` frame, as any row is. */
+export function hydrateSaved(record: SavedRecord): void {
+  useOffersStore.setState((s) => {
+    const downloads = { ...s.downloads }
+    for (const [id, saved] of Object.entries(record)) {
+      downloads[id] ??= { state: 'saved', progress: 1, ...saved }
+    }
+    return { downloads }
+  })
+}
+
+/** Writes the saved rows each time they change (a save, a removed file, a pruned offer). Start it
+ *  after `hydrateSaved`, so an early change never overwrites the record before it was read.
+ *  Returns the unsubscribe. */
+export function persistSaved(write: (record: SavedRecord) => void): () => void {
+  let last = JSON.stringify(savedRecord(useOffersStore.getState().downloads))
+  return useOffersStore.subscribe((s) => {
+    const record = savedRecord(s.downloads)
+    const text = JSON.stringify(record)
+    if (text === last) return
+    last = text
+    write(record)
+  })
 }
 
 /** The native module, set once by `App.tsx` (`createFilesNative()`); null in tests and until set. */
@@ -163,11 +203,26 @@ export function cancelDownload(offerId: string): void {
   setDownload(offerId, null)
 }
 
+/** How long the `removed` line shows before the row is a plain `Download` row again. */
+export const REMOVED_LINE_MS = 5000
+
 /** Open: hands the saved file to Android's chooser. False when nothing is saved, or the chooser
- *  did not start (or threw). */
+ *  did not start (or threw): the row shows `Could not open the file.`. A file deleted from
+ *  Downloads since is not opened: its row turns failed (`removed`), which shows its own line and
+ *  `Download` again, so this returns true; the line goes after `REMOVED_LINE_MS`. */
 export function openSaved(offerId: string, native: FilesNative | null): boolean {
   const saved = useOffersStore.getState().downloads[offerId]
   if (native === null || saved?.state !== 'saved' || saved.contentUri === undefined) return false
+  if (!stillSaved(native, saved.contentUri)) {
+    const removed: Download = { state: 'failed', progress: 0, code: 'removed' }
+    setDownload(offerId, removed)
+    // The line is a notice, not a lasting error: it goes after a few seconds, unless something
+    // changed the row meanwhile (a new Download).
+    setTimeout(() => {
+      if (useOffersStore.getState().downloads[offerId] === removed) setDownload(offerId, null)
+    }, REMOVED_LINE_MS)
+    return true
+  }
   try {
     return native.openWith(saved.contentUri, saved.mime ?? 'application/octet-stream')
   } catch {
@@ -175,9 +230,20 @@ export function openSaved(offerId: string, native: FilesNative | null): boolean 
   }
 }
 
+/** Whether the saved file is still in Downloads; true when native cannot tell, so Open tries. */
+function stillSaved(native: FilesNative, contentUri: string): boolean {
+  try {
+    return native.exists(contentUri)
+  } catch {
+    console.warn('[files] code=exists_check_failed')
+    return true
+  }
+}
+
 /** The one line a failed download shows; null for any other row. */
 export function downloadLine(download: Download | undefined): string | null {
   if (download?.state !== 'failed') return null
+  if (download.code === 'removed') return WORDS.fileRemoved
   return download.code === 'file_gone' ? WORDS.fileGone : WORDS.downloadFailed
 }
 

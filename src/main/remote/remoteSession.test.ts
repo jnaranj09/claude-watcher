@@ -96,7 +96,9 @@ describe('hello', () => {
     expect(await rig.next('welcome')).toEqual({
       type: 'welcome',
       ok: false,
-      code: 'version_mismatch'
+      code: 'version_mismatch',
+      protocolVersion: PROTOCOL_VERSION,
+      appVersion: 'test'
     })
     expect(await rig.closed).toBe(1008)
   })

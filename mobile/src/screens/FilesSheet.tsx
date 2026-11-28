@@ -1,10 +1,12 @@
 // Files from Claude, mockup G (owner pick): the terminal's top-bar Files icon opens this sheet, one
 // row per file claude offered in this terminal: its name, then its size and age with `Download`; a
 // progress bar with the percent and a ✕ while it runs; `Saved to Downloads` with `Open` after (kept
-// once the offer expires, so the saved file stays reachable). An expired offer that was never saved
+// once the offer expires and across an app restart or update, so the saved file stays reachable). An expired offer that was never saved
 // stays as a greyed row (`Expired after 24 h`) with no button. Nothing opens by itself:
 // `Open` hands the file to Android's own chooser. A failed download shows its one line and offers
-// `Download` again; an Open the chooser refuses shows `Could not open the file.`.
+// `Download` again; an Open the chooser refuses shows `Could not open the file.`. An Open on a file
+// since deleted from Downloads opens nothing: the row shows `The file was removed from Downloads.`
+// and `Download` again (while the offer is open); the line goes after a few seconds.
 import { useState } from 'react'
 import { View } from 'react-native'
 import { useShallow } from 'zustand/react/shallow'

@@ -39,7 +39,10 @@ const BY_EXTENSION: Readonly<Record<string, string>> = {
   xls: 'application/vnd.ms-excel',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   ppt: 'application/vnd.ms-powerpoint',
-  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  // Android's package installer is offered only for this type (the app declares
+  // REQUEST_INSTALL_PACKAGES, or the installer refuses an APK opened from it).
+  apk: 'application/vnd.android.package-archive'
 }
 
 /** The server's type when it names one; else the type of the name's extension; else octet-stream. */

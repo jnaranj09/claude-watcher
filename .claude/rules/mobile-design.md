@@ -46,9 +46,10 @@ control; a screen composes them and lays them out with `View`.
 - **Connection states have one look each** (owner picks, device pass): Connected is a pill in the top
   bar (green is a status colour only, and no connection state is blue; blue is the Working status); a state that blocks until the phone acts
   (removed, update, bad address) is a full page with one big action, except update, which has none
-  (the phone cannot update itself: the page only says it must match the desktop); a passing one (no answer,
+  (no app updates from the phone: the page names the older app, from the desktop's version in its
+  `welcome` frame: `Update the desktop app` or `Update the phone app`); a passing one (no answer,
   refused, connecting) is the compact banner card with `Try again`. Sensor:
-  `mobile/src/screens/connectionNotice.test.ts`.
+  `mobile/src/screens/connectionNotice.test.ts`, `mobile/src/screens/connectionNotice.updateApp.test.ts`.
 - **The phone never submits on its own.** An upload only adds its path to the compose box; only
   the box's Send types `<paths> <text>` and then Enter (two `input` frames), and a path with
   whitespace is wrapped in double quotes. Sensor: `mobile/src/screens/TerminalScreen.compose.test.tsx`,

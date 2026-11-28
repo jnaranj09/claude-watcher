@@ -4,6 +4,7 @@
 import type { RemoteSession } from '@shared/remote/protocol'
 import { WORDS } from '../copy'
 import type { Status } from '../ui/StatusMark'
+import type { ColorRoles } from '../ui/tokens'
 
 export type ColumnKey = 'needs-you' | 'working' | 'idle'
 
@@ -15,6 +16,21 @@ export function columnLabel(column: ColumnKey): string {
 
 export function statusOf(session: RemoteSession): Status {
   return { 'needs-you': 'needs', working: 'working', idle: 'idle' }[session.column] as Status
+}
+
+/**
+ * The colour of the status word under the terminal's name: the same colour as the session's
+ * status mark (Needs you gold ink, Working blue). Idle stays grey. While the desktop does not
+ * answer, every status is grey: no status is drawn as live (mobile-design.md).
+ */
+export function subtitleTone(column: ColumnKey, connected: boolean): keyof ColorRoles {
+  if (!connected) return 'onVar'
+  const tones: Record<ColumnKey, keyof ColorRoles> = {
+    'needs-you': 'needsInk',
+    working: 'working',
+    idle: 'onVar'
+  }
+  return tones[column]
 }
 
 /**

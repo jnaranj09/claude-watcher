@@ -367,7 +367,18 @@ export function createRemoteSessions(
     function onHello(frame: Extract<PhoneFrame, { type: 'hello' }>): void {
       deps.onHello?.()
       if (frame.protocolVersion !== PROTOCOL_VERSION) {
-        send({ type: 'welcome', ok: false, code: 'version_mismatch' })
+        log(
+          `${LOG} code=version_mismatch phone=${frame.protocolVersion} desktop=${PROTOCOL_VERSION}`
+        )
+        // Both versions go to the phone: it alone says which app to update (the desktop shows
+        // nothing, owner pick 2026-11-27).
+        send({
+          type: 'welcome',
+          ok: false,
+          code: 'version_mismatch',
+          protocolVersion: PROTOCOL_VERSION,
+          appVersion: deps.appVersion
+        })
         socket.close(CLOSE_VERSION)
         return
       }

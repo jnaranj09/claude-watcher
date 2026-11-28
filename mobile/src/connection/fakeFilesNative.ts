@@ -10,6 +10,8 @@ export interface FakeFilesNative extends FilesNative {
   /** Set to make the next saves reject. */
   saveError: Error | null
   openResult: boolean
+  /** URIs `exists` answers false for: files deleted from Downloads. */
+  removed: string[]
 }
 
 export function createFakeFilesNative(): FakeFilesNative {
@@ -20,6 +22,7 @@ export function createFakeFilesNative(): FakeFilesNative {
     opened: [],
     saveError: null,
     openResult: true,
+    removed: [],
     takeSharedFiles() {
       const files = fake.shared
       fake.shared = []
@@ -36,6 +39,9 @@ export function createFakeFilesNative(): FakeFilesNative {
     openWith(contentUri, mime) {
       fake.opened.push({ contentUri, mime })
       return fake.openResult
+    },
+    exists(contentUri) {
+      return !fake.removed.includes(contentUri)
     }
   }
   return fake

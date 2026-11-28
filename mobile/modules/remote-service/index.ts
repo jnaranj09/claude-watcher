@@ -27,6 +27,7 @@ interface RemoteServiceNative {
   deleteCacheFile(uri: string): void
   saveToDownloads(cacheUri: string, name: string, mime: string): Promise<string>
   openWith(contentUri: string, mime: string): boolean
+  exists(contentUri: string): boolean
 }
 
 /** The native module as a `RemoteNative`. Call once, on Android. */
@@ -57,7 +58,8 @@ export function createFilesNative(): FilesNative {
       parseSharedFiles(await native.takeSharedFiles(), (m) => console.warn(m)),
     deleteCacheFile: (uri) => native.deleteCacheFile(uri),
     saveToDownloads: (cacheUri, name, mime) => native.saveToDownloads(cacheUri, name, mime),
-    openWith: (contentUri, mime) => native.openWith(contentUri, mime)
+    openWith: (contentUri, mime) => native.openWith(contentUri, mime),
+    exists: (contentUri) => native.exists(contentUri)
   }
 }
 

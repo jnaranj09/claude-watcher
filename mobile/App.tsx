@@ -12,12 +12,13 @@ import {
 } from './modules/remote-service'
 import { createClient } from './src/connection/client'
 import { releasePickedCopy } from './src/connection/files'
+import { loadSaved, savedDisk, writeSaved } from './src/connection/savedFiles'
 import { useConnectionStore } from './src/connection/state'
 import { clearPairing, loadPairing } from './src/connection/tokenStore'
 import { bindBoard } from './src/screens/boardBinding'
 import { ClientProvider } from './src/screens/ClientContext'
 import { setCopyReleaser } from './src/screens/composeModel'
-import { setFilesNative } from './src/screens/offersStore'
+import { hydrateSaved, persistSaved, setFilesNative } from './src/screens/offersStore'
 import { PairingScreen } from './src/screens/PairingScreen'
 import { SessionListScreen } from './src/screens/SessionListScreen'
 import { ShareScreen } from './src/screens/ShareScreen'
@@ -39,14 +40,27 @@ export function App(): React.JSX.Element {
   const colors = useColors()
   const scheme = useColorScheme()
   const state = useConnectionStore((s) => s.state)
+  const updateApp = useConnectionStore((s) => s.updateApp)
   const route = useNavStore((s) => s.route)
-  const page = connectionView(state, null, null)
+  const page = connectionView(state, null, null, updateApp)
 
   useEffect(() => {
     // The Files sheet's save to Downloads and Open, the share intent, and the clean-up of each
     // uploaded file's cache copy (one native module for the app's life).
     const filesNative = createFilesNative()
     setFilesNative(filesNative)
+    // The files saved before this start come back first; only then is each change written, so an
+    // early change never overwrites the record before it was read.
+    let stopPersist = (): void => undefined
+    let disposed = false
+    const disk = savedDisk()
+    if (disk !== null) {
+      void loadSaved(disk).then((record) => {
+        if (disposed) return
+        hydrateSaved(record)
+        stopPersist = persistSaved((r) => void writeSaved(disk, r))
+      })
+    }
     setCopyReleaser((uri) => void releasePickedCopy(uri, filesNative))
     const unwatchShare = watchShareRoute()
     // A file another app shared: on start, and below each time the app is back in the foreground.
@@ -74,6 +88,8 @@ export function App(): React.JSX.Element {
     void Linking.getInitialURL().then(openLink)
     const link = Linking.addEventListener('url', ({ url }) => openLink(url))
     return () => {
+      disposed = true
+      stopPersist()
       unbind()
       unwatchShare()
       appState.remove()

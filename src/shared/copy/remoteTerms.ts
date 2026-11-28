@@ -68,8 +68,14 @@ export const REMOTE_TERMS = {
   badAddressTitle: "Can't open the desktop's address",
   revokedTitle: 'This device was removed',
   pairAgain: 'Pair again from the desktop.',
+  /** A version mismatch: the phone app is the older side, or the phone cannot tell. */
   updateTitle: 'Update the phone app',
   updateDetail: "It must match the desktop's version.",
+  /** A version mismatch where the desktop is the older side. */
+  updateDesktopTitle: 'Update the desktop app',
+  updateDesktopDetail: 'The phone app is newer than the desktop.',
+  /** A saved file's row after the file was deleted from Downloads: it offers Download again. */
+  fileRemoved: 'The file was removed from Downloads.',
   /** The session list. */
   moreActions: 'More actions',
   /** The workspace switcher's TalkBack name: the desktop's `Workspaces` word (passed in, it is

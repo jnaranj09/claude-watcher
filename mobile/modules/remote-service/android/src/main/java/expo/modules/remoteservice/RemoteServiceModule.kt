@@ -99,6 +99,7 @@ class RemoteServiceModule : Module() {
     Function("openWith") { contentUri: String, mime: String ->
       FileBridge.openWith(appContext.currentActivity, contentUri, mime)
     }
+    Function("exists") { contentUri: String -> FileBridge.exists(context, contentUri) }
   }
 
   private fun stateBody(kind: String, value: Int?): Map<String, Any?> = when (kind) {

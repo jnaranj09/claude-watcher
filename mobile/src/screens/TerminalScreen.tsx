@@ -32,7 +32,7 @@ import { useNavStore } from './navStore'
 import { useOffersStore } from './offersStore'
 import { newInPlace } from './remoteData'
 import { SessionActions } from './SessionActions'
-import { columnLabel, showsApproval } from './sessionModel'
+import { columnLabel, showsApproval, subtitleTone } from './sessionModel'
 import { useAction } from './useAction'
 import { useBack } from './useBack'
 
@@ -102,7 +102,7 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
         small
         title={session?.sessionName ?? WORDS.sessions}
         {...(subtitle === undefined ? {} : { subtitle })}
-        subtitleTone={session?.column === 'needs-you' && connected ? 'needsInk' : 'onVar'}
+        subtitleTone={session === undefined ? 'onVar' : subtitleTone(session.column, connected)}
         leading={{ glyph: '←', label: WORDS.backToSessions, onPress: back }}
         trailing={
           session === undefined

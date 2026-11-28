@@ -103,6 +103,24 @@ internal object FileBridge {
     }
   }
 
+  /**
+   * Whether a Downloads entry this app saved is still there: a file manager can delete it, and
+   * MediaStore then has no row for the URI. True when it cannot tell (Open still tries).
+   */
+  fun exists(context: Context, contentUri: String): Boolean {
+    val uri = Uri.parse(contentUri)
+    if (uri.scheme != "content") return false
+    return try {
+      context.contentResolver
+        .query(uri, arrayOf(MediaStore.MediaColumns._ID), null, null, null)
+        ?.use { it.moveToFirst() }
+        ?: true
+    } catch (e: Exception) {
+      Log.w(TAG, "code=exists_check_failed")
+      true
+    }
+  }
+
   private fun fileOf(uri: String): File? {
     val parsed = Uri.parse(uri)
     if (parsed.scheme != "file") return null
