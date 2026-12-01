@@ -56,6 +56,8 @@ const IME_EVENTS = [
  * - Any other key (Enter, Tab, a hardware key) goes to xterm, and the field is emptied first, so it
  *   only ever holds the current line. This runs here, before xterm, because xterm stops the events
  *   it handles: a listener after it never runs.
+ * - Blur (rotating the phone, the keyboard closing): xterm empties the field, so what was sent is
+ *   forgotten too. Otherwise the next key is diffed against the old text and erases claude's line.
  */
 export function takeKeyboardText({ doc, textarea, send }) {
   let sent = ''
@@ -78,6 +80,15 @@ export function takeKeyboardText({ doc, textarea, send }) {
       true
     )
   }
+  // `blur` does not bubble: the capture phase on the document still sees it. Never stopped: xterm
+  // needs it.
+  doc.addEventListener(
+    'blur',
+    (event) => {
+      if (mine(event)) sent = ''
+    },
+    true
+  )
   doc.addEventListener(
     'keydown',
     (event) => {
