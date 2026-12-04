@@ -1,8 +1,9 @@
 // Past sessions (spec 2026-12-01-phone-past-sessions "Phone"): the ended sessions of the workspace
 // the list shows, newest end first (main sorts), searchable by name. Loads on mount, when the shown
-// workspace changes, on a pull (`PullScroll`, the session list's pull) and on `Try again`; the pull indicator also shows
-// the first load. The top bar names the workspace it lists; Search shows only when there are rows to search. A tap resumes the record on the desktop (`past.open`, the desktop's own Open) and goes to
-// its terminal. `already_open` goes to the live card's terminal when the board has it, else says
+// workspace changes, on a pull (`PullScroll`, the session list's pull) and on `Try again`; the pull
+// indicator also shows the first load. The top bar names the workspace it lists; Search shows only
+// when there are rows to search. A tap resumes the record on the desktop (`past.open`, the
+// desktop's own Open) and goes to its terminal. `already_open` goes to the live card's terminal when the board has it, else says
 // so; any other refusal is one line and the list reloads, so a record that vanished goes away.
 // While the desktop does not answer, no rows: only the line and the connection banner.
 import { useCallback, useEffect, useRef, useState } from 'react'

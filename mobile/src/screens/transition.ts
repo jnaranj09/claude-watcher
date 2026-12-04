@@ -9,14 +9,15 @@ import type { Route } from './navStore'
 
 export type SlideDirection = 'forward' | 'back' | 'fade'
 
-/** `pairing`, `page` for a connection page (`StateScreen`), else the route (`terminal:<id>` per terminal). */
+/** `pairing`, `page:<state>` for a connection page (`StateScreen`; two pages differ by state, so a swap
+ *  crossfades), else the route (`terminal:<id>` per terminal). */
 export function screenKey(state: ConnectionState, page: ConnectionView, route: Route): string {
   if (state === 'notPaired') return 'pairing'
-  if (page.kind === 'page') return 'page'
+  if (page.kind === 'page') return `page:${state}`
   return route.name === 'terminal' ? `terminal:${route.terminalId}` : route.name
 }
 
-const isPlace = (key: string): boolean => key !== 'pairing' && key !== 'page'
+const isPlace = (key: string): boolean => key !== 'pairing' && !key.startsWith('page:')
 
 /** A page swap is a state change, not a place change (fade); going to the list is back; every other
  *  move is forward, a same-depth one included (Past sessions to a terminal). */

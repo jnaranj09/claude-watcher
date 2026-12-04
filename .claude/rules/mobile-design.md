@@ -30,9 +30,10 @@ control; a screen composes them and lays them out with `View`.
 - **Status is told by shape and ring colour as well as the word** (`StatusMark`): Needs you and
   Working are both open rings and differ by colour (gold `needsInk`, blue; owner's pick, 2026-12-04);
   the Needs-you card's 2 dp `needsInk` border and its section header carry it apart, and the
-  status word is always shown. Idle is a ring with a bar. One exception: the workspace switcher's
-  corner dot (`IconButton` `dot`) is colour only, too small for a shape; its TalkBack name says the
-  status in words. While the desktop does not answer, the list
+  status word is shown on every card and row. Idle is a ring with a bar. Two exceptions, colour only
+  (too small for a shape or a word): the workspace switcher's corner dot (`IconButton` `dot`), whose
+  TalkBack name says the status in words, and the workspace sheet's `CountPill` (mark and number),
+  whose row's TalkBack name says the counts in words (`WORDS.workspaceCounts`). While the desktop does not answer, the list
   shows no sessions at all, so no status is drawn as live. Sensor: `mobile/src/ui/StatusMark.test.tsx`,
   `mobile/src/ui/contrast.test.ts`.
 - **Motion is lively, and every number is a `motion` token** (`tokens.ts`; owner's pick 2026-12-04,
@@ -42,8 +43,9 @@ control; a screen composes them and lays them out with `View`.
   fades out. Sheets (`Dialog`) and screens never overshoot. **The press hold:** while a finger is down on
   the list, no card moves. Reduced motion: springs keep `ReduceMotion.System`, `Dialog` unmounts at
   once, the pull indicator still follows the finger but does not spin. No RN `Animated`, no
-  `ReduceMotion.Never` or `Always`, `withRepeat` only in `PullIndicator`. Haptics only on Allow and
-  Deny and on a launch that succeeded (`mobile/src/ui/haptics.ts`); no other press vibrates. Sensor:
+  `ReduceMotion.Never` or `Always`, `withRepeat` only in `PullIndicator`. Haptics only the pull armed (Light), Allow
+  and Deny (Medium) and a launch that succeeded (Success), all in `mobile/src/ui/haptics.ts`; no other
+  press vibrates. Sensor:
   `mobile/src/ui/motion.guard.test.ts`, `mobile/src/ui/tokens.motion.test.ts`,
   `mobile/src/screens/SessionListScreen.motion.test.tsx`, `mobile/src/ui/Dialog.test.tsx`.
 - **`design/phone-ui.pen` is the component library:** one component per primitive in `mobile/src/ui/`,

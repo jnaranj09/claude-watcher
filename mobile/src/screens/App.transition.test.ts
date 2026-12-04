@@ -11,7 +11,7 @@ const page = connectionView('revoked', null, null, null)
 describe('screenKey', () => {
   it('names pairing, a connection page, and each route', () => {
     expect(screenKey('notPaired', none, { name: 'list' })).toBe('pairing')
-    expect(screenKey('revoked', page, { name: 'list' })).toBe('page')
+    expect(screenKey('revoked', page, { name: 'list' })).toBe('page:revoked')
     expect(screenKey('connected', none, { name: 'list' })).toBe('list')
     expect(screenKey('connected', none, { name: 'past' })).toBe('past')
     expect(screenKey('connected', none, { name: 'terminal', terminalId: 't1' })).toBe('terminal:t1')
@@ -29,11 +29,12 @@ describe('slideDirection', () => {
     ['past', 'terminal:a', 'forward'],
     ['share', 'terminal:a', 'forward'],
     ['terminal:a', 'terminal:b', 'forward'],
-    ['list', 'page', 'fade'],
-    ['page', 'list', 'fade'],
+    ['list', 'page:revoked', 'fade'],
+    ['page:revoked', 'list', 'fade'],
+    ['page:revoked', 'page:badAddress', 'fade'],
     ['pairing', 'list', 'fade'],
     ['list', 'pairing', 'fade'],
-    ['terminal:a', 'page', 'fade']
+    ['terminal:a', 'page:revoked', 'fade']
   ] as const)('%s to %s is %s', (prev, next, expected) => {
     expect(slideDirection(prev, next)).toBe(expected)
   })

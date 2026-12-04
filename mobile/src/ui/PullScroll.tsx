@@ -14,7 +14,6 @@ import {
   type Ref
 } from 'react'
 import type { StyleProp, ViewStyle } from 'react-native'
-import * as Haptics from 'expo-haptics'
 import { Gesture, GestureDetector, LegacyScrollView } from 'react-native-gesture-handler'
 import Animated, {
   useAnimatedScrollHandler,
@@ -31,6 +30,7 @@ import {
   type PullEvent,
   type PullState
 } from '../screens/pullModel'
+import { pullArmed } from './haptics'
 import { PullIndicator, type PullIndicatorState } from './PullIndicator'
 import { motion, size, space, type } from './tokens'
 
@@ -77,9 +77,7 @@ interface EffectProps {
 function runEffect(effect: PullEffect, dispatch: (e: PullEvent) => void, props: EffectProps): void {
   switch (effect) {
     case 'tick':
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {
-        // A missing vibrator is no failure of the pull: the indicator already says Armed.
-      })
+      pullArmed()
       return
     case 'resync':
       // A sync throw is a rejection too; the result of an unmounted PullScroll is dropped by

@@ -1,7 +1,7 @@
 // The phone's connection client (spec §9 "JS"): one socket, owned by native code, seen here through
 // `RemoteNative`. It sends `hello` on every open (native sends one too, so alerts reach a phone
-// whose JS is not running; a repeated `hello` gets a fresh snapshot, which is also how a pull resyncs), parses and fans out
-// main's frames, settles RPCs, and feeds the state store. No ping and no ping timer: main pings,
+// whose JS is not running; a repeated `hello` gets a fresh snapshot, which is also how a pull
+// resyncs), parses and fans out main's frames, settles RPCs, and feeds the state store. No ping and no ping timer: main pings,
 // the native library pongs. It never logs a frame, only a path and a code.
 // `zodConfig` MUST stay the first import: zod picks JIT when a schema is built (see zodConfig.ts).
 import './zodConfig'

@@ -121,6 +121,16 @@ export function SessionListScreen(): React.JSX.Element {
 
   const workspace = shownWorkspace(workspaces, picked)
   const workspaceId = workspace?.id ?? null
+  // A workspace switch remounts the rows (cards are just there, D4), with no press-out: a hold on
+  // the old workspace's columns must not outlive it.
+  const [seenWorkspace, setSeenWorkspace] = useState(workspaceId)
+  if (seenWorkspace !== workspaceId) {
+    setSeenWorkspace(workspaceId)
+    setHeld(null)
+  }
+  useEffect(() => {
+    presses.current = 0
+  }, [workspaceId])
   // No manual memo: the React Compiler memoizes this render, and a `useMemo` here clashed with the
   // plain calls below that read the same `workspaceId` (react-hooks/preserve-manual-memoization).
   const columns = Object.fromEntries(
@@ -248,7 +258,13 @@ export function SessionListScreen(): React.JSX.Element {
           }}
         >
           {empty ? <EmptyState icon="idle" text={WORDS.emptyColumn} /> : null}
-          <SessionRows columns={shown} held={held !== null} snapshotSeq={snapshotSeq} row={row} />
+          <SessionRows
+            key={workspaceId ?? ''}
+            columns={shown}
+            held={held !== null}
+            snapshotSeq={snapshotSeq}
+            row={row}
+          />
         </PullScroll>
       )}
 
@@ -303,19 +319,20 @@ interface Hold {
   onPressOut: () => void
 }
 
-// Fresh builders per row: Reanimated's builder methods change the instance they are called on, so a
-// shared one would carry one row's delay to the next. None sets `reduceMotion` (D9: System).
+// `enter()` is fresh per row: Reanimated's builder methods change the instance they are called on, so
+// a shared one would carry one row's delay to the next. `leave` and `move` are never changed per row,
+// so they are built once (Reanimated registers a prop again when its identity changes). None sets
+// `reduceMotion` (D9: System).
 const enter = (): FadeInDown =>
   FadeInDown.springify()
     .damping(motion.spring.damping)
     .stiffness(motion.spring.stiffness)
     .mass(motion.spring.mass)
-const leave = (): FadeOut => FadeOut.duration(motion.exit).easing(Easing.in(Easing.ease))
-const move = (): LinearTransition =>
-  LinearTransition.springify()
-    .damping(motion.spring.damping)
-    .stiffness(motion.spring.stiffness)
-    .mass(motion.spring.mass)
+const leave = FadeOut.duration(motion.exit).easing(Easing.in(Easing.ease))
+const move = LinearTransition.springify()
+  .damping(motion.spring.damping)
+  .stiffness(motion.spring.stiffness)
+  .mass(motion.spring.mass)
 
 /** The list's rows and headers. It mounts with the scroll view (so a reconnect mounts it again) and
  *  owns the rest of the motion state: the previous columns for the pop and the stagger flag read
@@ -367,7 +384,7 @@ function SessionRows({
           key={entry.key}
           id={entry.key}
           entering={staggerShown ? enter() : enter().delay(entryDelay(index))}
-          layout={held ? undefined : move()}
+          layout={held ? undefined : move}
           register={register}
         >
           {'session' in entry ? (
@@ -417,7 +434,7 @@ function MotionEntry({
     <Animated.View
       testID={id}
       entering={enteredWith}
-      exiting={leave()}
+      exiting={leave}
       {...(layout === undefined ? {} : { layout })}
       style={popStyle}
     >

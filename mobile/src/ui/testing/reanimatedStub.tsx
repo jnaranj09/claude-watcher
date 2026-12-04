@@ -8,7 +8,7 @@
 //                        is pushed to `mountLog` as { key, event }; key is the `testID` prop
 //                        (else `nativeID`, else ''). Wrap renders in `act` so effects run.
 //   mountLog             { key, event: 'mount' | 'unmount' }[]
-//   FadeInDown, FadeOut, LinearTransition, FadeIn, SlideInRight/Left, SlideOutLeft/Right (and any other builder via `builder(name)`)
+//   FadeInDown, FadeOut, LinearTransition, FadeIn, SlideInRight/Left (and any other builder via `builder(name)`)
 //                        immutable chainable records { name, calls: [method, args][] }: any method
 //                        (`.duration(180)`, `.springify()`, `.delay(40)`) returns a new record with
 //                        the call appended.
@@ -103,8 +103,6 @@ export const LinearTransition = builder('LinearTransition')
 export const FadeIn = builder('FadeIn')
 export const SlideInRight = builder('SlideInRight')
 export const SlideInLeft = builder('SlideInLeft')
-export const SlideOutLeft = builder('SlideOutLeft')
-export const SlideOutRight = builder('SlideOutRight')
 
 function record<T>(fn: string, target: T, args: unknown[]): T {
   const callback = [...args].reverse().find((a) => typeof a === 'function')
