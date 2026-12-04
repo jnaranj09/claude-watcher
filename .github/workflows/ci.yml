@@ -150,7 +150,9 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: mobile/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            mobile/package-lock.json
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -158,6 +160,11 @@ jobs:
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
           packages: platform-tools platforms;android-37.0 build-tools;37.0.0 ndk;27.1.12297006
+      # The phone app type-checks `src/shared/` (`@shared`), and some shared files import root
+      # packages (`@xterm/xterm` types), so the root packages are installed too. No install scripts:
+      # nothing native is built for the desktop here.
+      - run: npm ci --ignore-scripts
+        working-directory: .
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
