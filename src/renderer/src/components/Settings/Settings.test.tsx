@@ -2,7 +2,7 @@
 //
 // Renders the SettingsPanel against a stubbed window.settings + the singleton settings store.
 // Asserts:
-//   - the two-column shell: six categories (Notifications, Appearance, Terminal, Memory, Keyboard, API),
+//   - the two-column shell: seven categories (Notifications, Appearance, Terminal, Memory, Keyboard, API, Phone),
 //     opening on Notifications, each showing exactly its own controls (spec 2026-09-29 §3);
 //   - NO global-hotkey control (FR-8 row CUT);
 //   - every control persists through window.settings.set;
@@ -522,7 +522,7 @@ function renderPanel(): RenderResult {
 }
 
 describe('Settings in categories (spec 2026-09-29 §3)', () => {
-  it('is the shell: settings-overlay > settings-panel, a ✕, and six categories in order', () => {
+  it('is the shell: settings-overlay > settings-panel, a ✕, and seven categories in order', () => {
     stubSettings()
     stubThemes()
     const r = renderPanel()
@@ -536,7 +536,8 @@ describe('Settings in categories (spec 2026-09-29 §3)', () => {
       'Terminal',
       'Memory',
       'Keyboard',
-      'API'
+      'API',
+      'Phone'
     ])
   })
 

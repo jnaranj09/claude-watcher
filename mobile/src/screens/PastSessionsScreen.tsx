@@ -1,0 +1,198 @@
+// Past sessions (spec 2026-12-01-phone-past-sessions "Phone"): the ended sessions of the workspace
+// the list shows, newest end first (main sorts), searchable by name. Loads on mount, when the shown
+// workspace changes, on pull-to-refresh and on `Try again`; the pull spinner also shows the first
+// load. The top bar names the workspace it lists; Search shows only when there are rows to search. A tap resumes the record on the desktop (`past.open`, the desktop's own Open) and goes to
+// its terminal. `already_open` goes to the live card's terminal when the board has it, else says
+// so; any other refusal is one line and the list reloads, so a record that vanished goes away.
+// While the desktop does not answer, no rows: only the line and the connection banner.
+import { useCallback, useEffect, useState } from 'react'
+import { RefreshControl, ScrollView, View } from 'react-native'
+import { filterPastByName, relativeEnded } from '@shared/pastSessionView'
+import type { RemotePastSession } from '@shared/schemas/pastSession'
+import backPng from '../../assets/icons/back.png'
+import { useConnectionStore } from '../connection/state'
+import { WORDS } from '../copy'
+import { Banner } from '../ui/Banner'
+import { EmptyState } from '../ui/EmptyState'
+import { ListItem } from '../ui/ListItem'
+import { TextField } from '../ui/TextField'
+import { TopBar } from '../ui/TopBar'
+import { useColors } from '../ui/theme'
+import { space } from '../ui/tokens'
+import { useBoardStore } from './boardStore'
+import { useClient } from './ClientContext'
+import { ConnectionBanner } from './ConnectionBanner'
+import { folderName } from './launchForm'
+import { useNavStore } from './navStore'
+import { isAlreadyOpen, pastOpenErrorLine } from './pastOpenError'
+import { loadPastSessions, openPastSession } from './remoteData'
+import { useAction } from './useAction'
+import { useBack } from './useBack'
+import { useNow } from './useNow'
+import { shownWorkspace, useWorkspaceStore } from './workspaceStore'
+
+/** One load's answer, tagged with its workspace: an answer for another workspace is never shown
+ *  (an older load's answer is dropped by the effect's `live` flag). */
+type Loaded =
+  | { workspaceId: string; rows: RemotePastSession[] }
+  | { workspaceId: string; failed: true }
+
+export function PastSessionsScreen(): React.JSX.Element {
+  const c = useColors()
+  const client = useClient()
+  const connected = useConnectionStore((s) => s.state) === 'connected'
+  const workspaces = useWorkspaceStore((s) => s.workspaces)
+  const picked = useWorkspaceStore((s) => s.picked)
+  const workspace = shownWorkspace(workspaces, picked)
+  const workspaceId = workspace?.id ?? null
+  const back = useNavStore((s) => s.back)
+  const openTerminal = useNavStore((s) => s.open)
+  const now = useNow()
+  const [load, setLoad] = useState(0)
+  const [loaded, setLoaded] = useState<Loaded | null>(null)
+  const [pulled, setPulled] = useState(false)
+  const [query, setQuery] = useState('')
+  /** A refused Open's line. A change of the shown workspace clears it (below), so going back to
+   *  the workspace it was refused in never shows it again. */
+  const [refusal, setRefusal] = useState<string | null>(null)
+  const [refusalWorkspace, setRefusalWorkspace] = useState(workspaceId)
+  if (refusalWorkspace !== workspaceId) {
+    setRefusalWorkspace(workspaceId)
+    setRefusal(null)
+  }
+  /** The row whose Open runs (or ran last): busy while `opening.busy`, the others disabled. */
+  const [tapped, setTapped] = useState<string | null>(null)
+  const opening = useAction()
+
+  useBack(
+    useCallback(() => {
+      back()
+      return true
+    }, [back])
+  )
+
+  useEffect(() => {
+    if (!connected || workspaceId === null) return
+    let live = true
+    loadPastSessions(client, workspaceId)
+      .then(
+        (rows) => {
+          if (live) setLoaded({ workspaceId, rows })
+        },
+        () => {
+          if (live) setLoaded({ workspaceId, failed: true })
+        }
+      )
+      .finally(() => {
+        if (live) setPulled(false)
+      })
+    return () => {
+      live = false
+    }
+  }, [client, connected, workspaceId, load])
+
+  const reload = (): void => setLoad((n) => n + 1)
+  const current = loaded !== null && loaded.workspaceId === workspaceId ? loaded : null
+  const failed = current !== null && 'failed' in current
+  const rows = current !== null && 'rows' in current ? current.rows : null
+  const shown = rows === null ? [] : filterPastByName(rows, query)
+  // The first load of a workspace shows the pull spinner: a progress mark with no word to type.
+  const refreshing = pulled || (connected && workspaceId !== null && current === null)
+
+  const openRow = (row: RemotePastSession): void => {
+    setRefusal(null)
+    setTapped(row.id)
+    void opening.run(async () => {
+      try {
+        openTerminal(await openPastSession(client, row.id))
+      } catch (err) {
+        // The board keys its live sessions by id, the same id the record carries.
+        const card = isAlreadyOpen(err) ? useBoardStore.getState().sessions[row.id] : undefined
+        if (card !== undefined) {
+          openTerminal(card.terminalId)
+          return
+        }
+        // A refusal that comes back after the shown workspace changed belongs to no list on screen.
+        const ws = useWorkspaceStore.getState()
+        if (shownWorkspace(ws.workspaces, ws.picked)?.id !== workspaceId) return
+        setRefusal(pastOpenErrorLine(err))
+        if (!isAlreadyOpen(err)) reload()
+      }
+    })
+  }
+
+  // Every throw in the Open lands in the catch above, so `opening.failed` is never set: the line is
+  // `refusal`.
+  const empty =
+    rows === null
+      ? null
+      : rows.length === 0
+        ? WORDS.noPastInWorkspace
+        : shown.length === 0
+          ? WORDS.noPastMatch
+          : null
+
+  return (
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <TopBar
+        title={WORDS.pastSessions}
+        {...(workspace === null ? {} : { subtitle: workspace.name })}
+        leading={{ icon: backPng, label: WORDS.backToSessions, onPress: back }}
+      />
+      <ConnectionBanner />
+      {!connected ? (
+        <EmptyState icon="noAnswer" text={WORDS.sessionsShowHere} />
+      ) : (
+        <>
+          {failed ? (
+            <Banner
+              tone="error"
+              lines={[WORDS.pastLoadFailed]}
+              actionLabel={WORDS.tryAgain}
+              onAction={() => {
+                setLoaded(null)
+                reload()
+              }}
+            />
+          ) : null}
+          {refusal !== null ? <Banner tone="error" lines={[refusal]} /> : null}
+          <ScrollView
+            contentContainerStyle={{ paddingBottom: space.xxl, gap: space.sm }}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={() => {
+                  if (workspaceId === null) return
+                  setPulled(true)
+                  reload()
+                }}
+                colors={[c.primary]}
+                progressBackgroundColor={c.surfHi}
+              />
+            }
+          >
+            {rows !== null && rows.length > 0 ? (
+              <View style={{ padding: space.lg }}>
+                <TextField label={WORDS.search} value={query} onChangeText={setQuery} />
+              </View>
+            ) : null}
+            {empty !== null ? <EmptyState icon="idle" text={empty} /> : null}
+            {shown.map((row) => (
+              <ListItem
+                key={row.id}
+                title={row.name}
+                supporting={`${folderName(row.cwd)} · ${relativeEnded(row.endedAt, now)}`}
+                accessibilityHint={WORDS.open}
+                busy={opening.busy && tapped === row.id}
+                disabled={opening.busy && tapped !== row.id}
+                onPress={() => {
+                  if (!opening.busy) openRow(row)
+                }}
+              />
+            ))}
+          </ScrollView>
+        </>
+      )}
+    </View>
+  )
+}

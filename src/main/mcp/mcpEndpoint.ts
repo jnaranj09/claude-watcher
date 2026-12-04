@@ -14,7 +14,7 @@
 // Logs carry `[claude-watcher][<area>] route=mcp`, the rpc method when it is one we serve (else
 // `other`), and a `code=`: never a token, a header value, a tool's arguments or its result.
 import { z } from 'zod'
-import { GOALS_MCP_PATH, MEMORY_MCP_PATH } from '../hooks/hookContract'
+import { FILES_MCP_PATH, GOALS_MCP_PATH, MEMORY_MCP_PATH } from '../hooks/hookContract'
 import { bearerToken } from './sessionTokens'
 
 /** Newest first; an unknown requested version gets the first. */
@@ -208,14 +208,17 @@ export function mcpRoute<G>(
   }
 }
 
-/** Every MCP route the hook listener serves: the goals server, then the memory server, each behind
- *  its own bearer tokens (a bearer of one never opens the other). */
-export function appMcpRoutes<G, M>(
-  endpoints: { goals: McpEndpoint<G>; memory: McpEndpoint<M> },
+/** Every MCP route the hook listener serves: the goals server, then the memory server, then the
+ *  files server when the app gives one, each behind its own bearer tokens (a bearer of one never
+ *  opens another). */
+export function appMcpRoutes<G, M, F>(
+  endpoints: { goals: McpEndpoint<G>; memory: McpEndpoint<M>; files?: McpEndpoint<F> },
   log: (line: string) => void
 ): McpRoute[] {
-  return [
+  const routes = [
     mcpRoute(GOALS_MCP_PATH, endpoints.goals, log),
     mcpRoute(MEMORY_MCP_PATH, endpoints.memory, log)
   ]
+  if (endpoints.files !== undefined) routes.push(mcpRoute(FILES_MCP_PATH, endpoints.files, log))
+  return routes
 }

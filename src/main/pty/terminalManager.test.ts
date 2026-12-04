@@ -3,8 +3,8 @@
 // Inject a FAKE pty (the `ptyFactory` DI seam) + a FAKE port (`PortLike`) so NO real
 // node-pty and NO real MessagePort load on the test path (AR-11: ban deep
 // `vi.mock('node-pty')` — inject). Covers Task 1.3 + Task 3.3:
-//   - spawn-once per terminalId (re-open of a live id is a no-op);
-//   - destroy closes the port THEN kills the pty (assert ORDERING — architecture.md:554);
+//   - spawn-once per terminalId (a re-open of a live id adds a reader, never a second pty);
+//   - destroy closes the ports THEN kills the pty (assert ORDERING — architecture.md:554);
 //   - a pty exit produces the dead-terminal signal (onExit fired once) + tears down;
 //   - resize forwards cols/rows to the pty (main resizes FIRST);
 //   - flow control: backlog crossing high water pauses the pty once; drain resumes once;
@@ -112,7 +112,7 @@ function makeFakePort(order: string[]): {
 const SPAWN_DEFAULTS = { file: '/bin/bash' }
 
 describe('createTerminalManager — spawn-once + lifecycle (AC-1)', () => {
-  it('spawns ONE pty per terminalId and RE-ATTACHes on a re-open of a live id (Story 5.6)', () => {
+  it('spawns ONE pty per terminalId and a re-open of a live id ADDS a reader (spec 2026-11-25 §2)', () => {
     let spawnCount = 0
     const fakePty = makeFakePty()
     const ptyFactory: PtyFactory = () => {
@@ -131,21 +131,20 @@ describe('createTerminalManager — spawn-once + lifecycle (AC-1)', () => {
     expect(spawnCount).toBe(1)
     expect(mgr.has('t1')).toBe(true)
 
-    // Re-open of the SAME live id — NO second spawn; instead re-attaches the new port.
+    // Re-open of the SAME live id — NO second spawn; the new port becomes a second reader.
     const portB = makeFakePort(order)
     mgr.open('t1', portB.port, 80, 24, undefined, 'tokB')
     expect(spawnCount).toBe(1) // still just 1 spawn
     expect(mgr.has('t1')).toBe(true) // terminal still live
-    // The old port should have been closed (superseded by re-attach).
-    expect(portA.closed()).toBe(true)
-    // The new port should have been started.
+    expect(mgr.sinkCount('t1')).toBe(2)
+    // The first port is NOT closed: a reader leaves only through detach or its own close.
+    expect(portA.closed()).toBe(false)
     expect(portB.started()).toBe(true)
 
-    // Output from the pty now goes to portB, not portA.
+    // Output from the pty goes to BOTH readers.
     fakePty.emitData('hello')
     expect(portB.posts.filter((p) => p.type === 'output')).toHaveLength(1)
-    // portA receives nothing after re-attach (it was closed).
-    expect(portA.posts.filter((p) => p.type === 'output')).toHaveLength(0)
+    expect(portA.posts.filter((p) => p.type === 'output')).toHaveLength(1)
   })
 
   it('forwards resize cols/rows to the pty (main resizes FIRST)', () => {
@@ -409,10 +408,10 @@ describe('createTerminalManager — flow control over the port (AC-1; Task 3.3)'
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Story 5.6 — re-attach + token-aware stop (the StrictMode double-mount fix).
+// Story 5.6 — re-open + token-aware stop (the StrictMode double-mount fix).
 // ─────────────────────────────────────────────────────────────────────────────
-describe('createTerminalManager — Story 5.6 re-attach + token-aware stop', () => {
-  it('re-attach: open(tokA) → open(tokB) wires portB to the SAME live pty, closes portA', () => {
+describe('createTerminalManager — Story 5.6 re-open + token-aware stop', () => {
+  it('re-open: open(tokA) → open(tokB) wires portB to the SAME live pty, keeps portA reading too', () => {
     const fakePty = makeFakePty()
     const onExit = vi.fn()
     const mgr = createTerminalManager({
@@ -424,25 +423,24 @@ describe('createTerminalManager — Story 5.6 re-attach + token-aware stop', () 
     const portA = makeFakePort([])
     const portB = makeFakePort([])
     mgr.open('t1', portA.port, 80, 24, undefined, 'tokA')
-    // Re-open same id with a new port + token (StrictMode double-mount).
+    // Re-open same id with a new port + token (StrictMode double-mount, a reload).
     mgr.open('t1', portB.port, 80, 24, undefined, 'tokB')
 
     // Only ONE spawn ever happened.
     expect(mgr.has('t1')).toBe(true)
 
-    // Old port closed; new port started.
-    expect(portA.closed()).toBe(true)
+    // Both ports live; the new one started.
+    expect(portA.closed()).toBe(false)
     expect(portB.started()).toBe(true)
 
     // The PTY is still live (no kill, no onExit fired).
     expect(fakePty.killed()).toBe(false)
     expect(onExit).not.toHaveBeenCalled()
 
-    // pty output now routes to portB.
+    // pty output now routes to both.
     fakePty.emitData('x')
     expect(portB.posts.filter((p) => p.type === 'output')).toHaveLength(1)
-    // portA gets nothing after re-attach.
-    expect(portA.posts.filter((p) => p.type === 'output')).toHaveLength(0)
+    expect(portA.posts.filter((p) => p.type === 'output')).toHaveLength(1)
 
     // Input from portB is written to the pty.
     portB.emitFromRenderer({ type: 'input', data: 'ls\n' })

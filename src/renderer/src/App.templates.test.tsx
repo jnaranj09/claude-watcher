@@ -147,6 +147,7 @@ describe('App — session templates', () => {
       open: vi.fn(() => () => {}),
       resize: vi.fn(() => Promise.resolve()),
       stop: vi.fn(() => Promise.resolve()),
+      onSizeOwner: vi.fn(() => () => {}),
       onExit: vi.fn((cb: (info: { terminalId: string; exitCode: number }) => void) => {
         exitCbs.push(cb)
         return () => {}

@@ -1,0 +1,37 @@
+// Remote command `past.list` (spec 2026-12-01 phone past sessions): the Past sessions of the
+// workspace the phone shows, newest end first. The store's `list()` already hides live records and
+// records whose workspace is gone. Each record is cut down to the wire record (`id`, `name`, `cwd`,
+// `endedAt`): never the tags, transcript path or memory. NEVER-LOG-THE-VALUE: name and folder are
+// operator content.
+import { EmptySchema } from '../../../shared/schemas/api'
+import {
+  PastListBodySchema,
+  PastListOutputSchema,
+  type PastListOutput
+} from '../../../shared/schemas/pastSession'
+import { defineCommand, type ApiResult } from '../../api/registry'
+
+export const pastListCommand = defineCommand({
+  id: 'past.list',
+  mirrors: ['pastSessionsList'],
+  method: 'POST',
+  path: '/remote/past/list',
+  summary: "List a workspace's past sessions, newest end first",
+  params: EmptySchema,
+  query: EmptySchema,
+  body: PastListBodySchema,
+  output: PastListOutputSchema,
+  successStatus: 200,
+  errorStatuses: [400, 404],
+  async handler(ctx, { body }): Promise<ApiResult<PastListOutput>> {
+    if (ctx.workspaces.get(body.workspaceId) === null) {
+      return { ok: false, status: 404, code: 'workspace_not_found' }
+    }
+    const sessions = ctx.pastSessions
+      .list()
+      .filter((r) => r.workspaceId === body.workspaceId)
+      .sort((a, b) => b.endedAt - a.endedAt)
+      .map((r) => ({ id: r.id, name: r.name, cwd: r.cwd, endedAt: r.endedAt }))
+    return { ok: true, status: 200, body: { sessions } }
+  }
+})

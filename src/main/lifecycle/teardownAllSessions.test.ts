@@ -250,7 +250,7 @@ describe('teardownAllSessions — clearTerminalOwners called after destroyAll (A
 // (f) Past sessions (D-3) — a quit is a pty exit the operator caused, so every live session is
 // ARCHIVED. destroyAll() disposes each exit listener before the kill (no onExit, so the pty-exit
 // archive never runs), so the archive must come FIRST — while the ptys are live, the reducer still
-// holds the cards and terminalOwners still routes each terminal to its window's seam.
+// holds the cards and the hub still knows each terminal's session.
 // ---------------------------------------------------------------------------
 describe('teardownAllSessions — past sessions: archive BEFORE the ptys go (D-3)', () => {
   it('stops memory first, then archives while every terminal is still live, then kills, then clears the owners', () => {

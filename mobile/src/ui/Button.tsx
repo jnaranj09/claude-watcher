@@ -1,0 +1,82 @@
+// A button: filled, tonal, outlined, text, or `deny` (an outlined error button, for Deny). 48 dp
+// tall at least, with an M3 pressed state layer. Screens never style a button; they pick a variant.
+import { Pressable } from 'react-native'
+import { Text } from './Text'
+import { useColors, withAlpha } from './theme'
+import { shape, size, space, stateLayer, touch, type ColorRoles } from './tokens'
+
+export type ButtonVariant = 'filled' | 'tonal' | 'outlined' | 'text' | 'deny'
+
+export interface ButtonProps {
+  label: string
+  onPress: () => void
+  variant?: ButtonVariant
+  disabled?: boolean
+  /** A running action: not pressable again, announced as busy. */
+  busy?: boolean
+  /** Share the row's width with its neighbours (the Deny and Allow strip). */
+  fill?: boolean
+  /** Only when the TalkBack name must say more than the label (Allow: send 1). */
+  accessibilityLabel?: string
+  testID?: string
+}
+
+const LOOK: Record<
+  ButtonVariant,
+  { bg: keyof ColorRoles | null; fg: keyof ColorRoles; border: keyof ColorRoles | null }
+> = {
+  filled: { bg: 'primary', fg: 'onPrimary', border: null },
+  tonal: { bg: 'primaryCtr', fg: 'onPrimaryCtr', border: null },
+  outlined: { bg: null, fg: 'primary', border: 'outline' },
+  text: { bg: null, fg: 'primary', border: null },
+  deny: { bg: null, fg: 'error', border: 'error' }
+}
+
+export function Button({
+  label,
+  onPress,
+  variant = 'filled',
+  disabled = false,
+  busy = false,
+  fill = false,
+  accessibilityLabel,
+  testID
+}: ButtonProps): React.JSX.Element {
+  const c = useColors()
+  const off = disabled || busy
+  const look = LOOK[variant]
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={{ disabled: off, busy }}
+      disabled={off}
+      onPress={onPress}
+      testID={testID}
+      style={({ pressed }) => [
+        {
+          minHeight: touch.min,
+          minWidth: touch.min,
+          paddingHorizontal: variant === 'text' ? space.md : space.xl,
+          borderRadius: shape.sm,
+          borderWidth: size.hairline,
+          borderColor: look.border === null ? 'transparent' : c[look.border],
+          backgroundColor: pressed
+            ? withAlpha(c[look.fg], stateLayer.pressed)
+            : look.bg === null
+              ? 'transparent'
+              : c[look.bg],
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: space.sm,
+          opacity: off ? stateLayer.disabled : 1
+        },
+        fill ? { flex: 1 } : null
+      ]}
+    >
+      <Text variant="labelLarge" tone={look.fg}>
+        {label}
+      </Text>
+    </Pressable>
+  )
+}

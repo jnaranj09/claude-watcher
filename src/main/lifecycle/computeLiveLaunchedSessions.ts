@@ -15,7 +15,7 @@
 // PURE + TOTAL: no now(), no Electron, no map mutation, no logging — never throws.
 // Identity keyed by `id` (NEVER pid; state.md / CLAUDE.md identity rule).
 //
-// DI-seamed: takes the reducer maps + the launched-set predicate as injected args,
+// DI-seamed: takes the reducers + the launched-set predicate as injected args,
 // so unit tests inject fakes without importing Electron (AR-11).
 //
 // [Source: story 4.2 Task 1.2; ARCH-FORK-1 (option A — app-global reducers map);
@@ -61,7 +61,7 @@ export interface ReducerLike {
 
 /** DI seam — what main injects. */
 export interface ComputeDeps {
-  /** Iterator over all live per-window reducer instances. */
+  /** The live reducers: the SessionHub's one (`hubReducers`), none in smoke mode. */
   reducers: Iterable<ReducerLike>
   /** Membership predicate — the launched-set. (id) => boolean. */
   isLaunched: (id: string) => boolean

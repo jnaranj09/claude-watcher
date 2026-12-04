@@ -24,6 +24,11 @@ import { z } from 'zod'
 export const TERMINAL_MIN_DIM = 1
 export const TERMINAL_MAX_DIM = 1000
 
+/** The id prefix of the plain-shell terminals the `#terminals` host opens (`host-term-0`, …): the
+ *  one kind of terminal that has neither a launch recipe nor a shell-companion entry, and that
+ *  `terminal:open` still spawns (spec 2026-11-25 §2 case c). */
+export const HOST_TERMINAL_ID_PREFIX = 'host-term-'
+
 /** The opaque per-terminal id — a non-empty string (blank fails closed, mirroring
  *  SessionSchema's `id`). NEVER the session id and NEVER a pid (F6). */
 const TerminalIdSchema = z.string().min(1)
@@ -69,6 +74,28 @@ export const TerminalExitSchema = z.object({
   /** UX-10 — the signal that ended the process; absent on a plain exit (0 never crosses). */
   signal: z.number().int().min(1).optional()
 })
+
+/** `terminal:size-owner` push — validate-at-source before main → renderer send (spec 2026-11-25
+ *  §4). Who owns the pty's size now (`desktop` or `phone`) and the size the pty has: the phone's
+ *  cols×rows, or the desktop's own. State only; strict. */
+export const TerminalSizeOwnerSchema = z
+  .object({
+    terminalId: TerminalIdSchema,
+    owner: z.enum(['desktop', 'phone']),
+    cols: z.number().int().min(TERMINAL_MIN_DIM).max(TERMINAL_MAX_DIM),
+    rows: z.number().int().min(TERMINAL_MIN_DIM).max(TERMINAL_MAX_DIM)
+  })
+  .strict()
+
+/** `drive:fake-phone-view` arg (drive and e2e profiles only): the terminal the fake phone views and its
+ *  size, or `terminalId: null` to clear the fake view. */
+export const DriveFakePhoneViewSchema = z
+  .object({
+    terminalId: TerminalIdSchema.nullable(),
+    cols: z.number().int().min(TERMINAL_MIN_DIM).max(TERMINAL_MAX_DIM),
+    rows: z.number().int().min(TERMINAL_MIN_DIM).max(TERMINAL_MAX_DIM)
+  })
+  .strict()
 
 /**
  * The MessagePort RENDERER→MAIN byte-protocol message (the discriminated union the renderer

@@ -91,17 +91,17 @@
       "count": 1
     }
   },
+  "src/main/hub/sessionEngine.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
   "src/main/index.ts": {
     "complexity": {
       "count": 1
     }
   },
   "src/main/ipc/registerPtyIpc.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/main/ipc/registerTerminalIpc.ts": {
     "complexity": {
       "count": 1
     }
@@ -289,11 +289,6 @@
     }
   },
   "src/main/themes/themeScanner.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/main/window/watchFeed.ts": {
     "complexity": {
       "count": 1
     }
@@ -1267,11 +1262,6 @@
     }
   },
   "src/renderer/src/shortcuts/expand.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/stores/boardStore.ts": {
     "complexity": {
       "count": 1
     }

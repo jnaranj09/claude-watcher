@@ -29,7 +29,7 @@ import type { PastSessionsStore } from '../persistence/pastSessions'
 import type { TagsStore } from '../persistence/tags'
 import { parseSessionSetTags } from '../persistence/tagsIpc'
 import { resolveTemplateLaunch } from '../pty/launchFromTemplate'
-import type { ClaudeLaunchFlags } from '../pty/launchSession'
+import type { ClaudeLaunchFlags, LaunchRequest } from '../pty/launchSession'
 // Story 3.2 (FR-11) — the in-app LAUNCH flow built ON TOP of the Story-3.1 terminal: the raw
 // `claude` launch service (reuses the terminal manager + ptyFactory) + the per-run launched-set it
 // fills at each mint. The picked dir + launch request
@@ -38,11 +38,6 @@ import { createLaunchService, type LaunchService } from '../pty/launchSession'
 // Action feedback (spec 2026-09-29 §2.4) — an in-app launch refusal is a CODE the renderer maps to
 // copy (`claude_version`, `folder_missing`); main shows no native box for it.
 import { requireClaudeVersion, runInAppLaunch } from '../pty/inAppLaunch'
-import {
-  deleteTerminalSession,
-  stopTerminalAndRemoveBound,
-  type RemovalReason
-} from '../pty/launchRemoval'
 import { createShellCompanionRegistry, type ShellCompanionRegistry } from '../pty/shellCompanion'
 import type { LaunchedSet } from '../pty/launchedSet'
 // Past sessions (D-1) — the extracted "can this record be reopened?" decision
@@ -50,7 +45,8 @@ import type { LaunchedSet } from '../pty/launchedSet'
 import {
   openPastSession,
   resumeTerminalSession,
-  type PastSessionOpenDeps
+  type PastSessionOpenDeps,
+  type PastSessionOpenOutcome
 } from '../pty/pastSessionOpen'
 import type { RunningElsewhereCheck } from '../pty/runningElsewhere'
 import type { HasTranscript } from '../pty/claudeTranscript'
@@ -67,9 +63,17 @@ import type { HookChannel } from '../hooks/hookChannel'
 import type { ServerHealthState } from '../serverHealth'
 import type { ModSkipReason } from '../../shared/schemas/contextIpc'
 import type { ClaudeVersion } from '../../shared/launch/claudeVersion'
-import type { LaunchBoardSeam } from '../window/watchFeed'
+import { hubBoard, type SessionHub } from '../hub/sessionHub'
+import {
+  archiveSession,
+  deleteSession,
+  markSessionSeen,
+  renameSession,
+  type SessionServiceDeps
+} from '../sessions/sessionService'
 import type { GoalLaunch, GoalSpawnExtras } from '../goals/goalLaunch'
 import type { MemorySpawnExtras } from '../memory/memoryLaunch'
+import type { FilesSpawnExtras } from '../files/filesLaunch'
 import { claudeSpawnCommand, type ClaudeSpawnDeps } from '../pty/claudeSpawnCommand'
 import type { TrustedIpc } from './trustedIpc'
 import { boardWorkspaceOf } from './boardWorkspaceOf'
@@ -139,8 +143,8 @@ export interface LaunchIpcDeps {
   /** The default spawn shell (`$SHELL`). */
   shell: string
   serverHealth: ServerHealthState
-  terminalOwners: Map<string, Electron.WebContents>
-  launchBoardSeams: Map<Electron.WebContents, LaunchBoardSeam>
+  /** The session hub; null in smoke mode (no session engine there). */
+  getHub: () => SessionHub | null
   launchedSet: LaunchedSet
   runningElsewhere: RunningElsewhereCheck
   hasTranscript: HasTranscript
@@ -188,6 +192,11 @@ export interface LaunchIpcDeps {
     },
     previousSessionId: string | null
   ) => MemorySpawnExtras
+  /** Files: what one spawn of `sessionId` adds (the uploads folder for `--add-dir` while the phone
+   *  remote feature is on; the files server's config and `send_to_phone` while the hook listener
+   *  is ours too), or nothing (files/filesLaunch.ts). Read at spawn time; `previousSessionId` as
+   *  for goals. Absent: no files part. */
+  filesSpawnExtras?: (sessionId: string, previousSessionId: string | null) => FilesSpawnExtras
   /** Memory: a resume spawn of `sessionId` into `workspaceId` (`Extractor.resumed`: a session
    *  with no save row starts its save at the transcript's current end). Never throws. */
   memoryResumed: (sessionId: string, workspaceId: string) => void
@@ -210,6 +219,10 @@ export interface LaunchIpcDeps {
 export interface LaunchIpc {
   launchService: LaunchService
   shellCompanions: ShellCompanionRegistry | null
+  /** The phone's Past session Open (`past.open`): the desktop's Open decision with the SAME seams
+   *  `CH.pastSessionOpen` binds (`pastSessionOpenDeps`), so the two cannot drift. No version gate
+   *  here: the remote command gates first. */
+  openPast(id: string): PastSessionOpenOutcome
 }
 
 // Story 3.2 (FR-11) — register the launch IPC ONCE (mirrors registerTerminalIpc / registerPtyIpc;
@@ -222,8 +235,7 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
     ipc,
     shell: SHELL,
     serverHealth,
-    terminalOwners,
-    launchBoardSeams,
+    getHub,
     launchedSet,
     runningElsewhere,
     hasTranscript,
@@ -330,7 +342,8 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
     const childPath = prependToPath(claude.dir, env.PATH)
     if (childPath !== undefined) env.PATH = childPath
 
-    // The mods, goals, memory and the composed command: one tested seam (pty/claudeSpawnCommand.ts).
+    // The mods, goals, memory, files and the composed command: one tested seam
+    // (pty/claudeSpawnCommand.ts).
     return claudeSpawnCommand(spawnCommandDeps, {
       sessionId,
       displayName,
@@ -383,6 +396,7 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
     carrySessionGoal,
     goalSpawnExtras,
     memorySpawnExtras,
+    filesSpawnExtras: deps.filesSpawnExtras,
     memoryResumed,
     activeWorkspaceId,
     claudeAutoMemory,
@@ -421,6 +435,15 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
       manager: managerForCompanions,
       log: (message) => console.warn(message)
     })
+  }
+
+  // THE one way a session spawns (hub.launchAndSpawn, spec 2026-11-25 §2): the in-app launches below
+  // and the Past sessions Open, Import and Resume all go through it, so the pty exists (and the card
+  // with it) before the renderer's first mount: that mount only attaches a reader.
+  function launchAndSpawn(req: LaunchRequest): { terminalId: string; workspaceId: string } {
+    const hub = getHub()
+    if (hub === null) throw new Error('session hub not initialized')
+    return hub.launchAndSpawn(req)
   }
 
   // session:pick-directory — open the NATIVE KDE directory chooser in MAIN and return the chosen
@@ -469,11 +492,12 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
     // the gate fails EARLY; unreadable versions are allowed through (claudeVersion.ts).
     // NOTE: nothing is written into `cwd`. Hooks ride `--settings` from the app's own data dir,
     // resolved at spawn-composition time (see hookSettingsPathForSpawn).
-    const service = launchService
-    const { terminalId } = runInAppLaunch(IN_APP_LAUNCH_DEPS, () => service.launch({ cwd, name }))
+    const { terminalId, workspaceId } = runInAppLaunch(IN_APP_LAUNCH_DEPS, () =>
+      launchAndSpawn({ cwd, name })
+    )
     // Workspaces — report the workspace MAIN stamped on this launch's card so the renderer can
     // register the terminal's workspace before any session delta arrives.
-    return { terminalId, workspaceId: requireWorkspacesStore().activeId() }
+    return { terminalId, workspaceId }
   })
 
   // session:launch-from-template — resolve the template FIRST (untrusted arg → main-owned
@@ -482,10 +506,11 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
   ipc.handle(CH.sessionLaunchFromTemplate, (_event, raw: unknown) => {
     if (launchService === null) throw new Error('launch service not initialized')
     const req = resolveTemplateLaunch(requireTemplatesStore(), raw)
-    const service = launchService
-    const { terminalId } = runInAppLaunch(IN_APP_LAUNCH_DEPS, () => service.launch(req))
+    const { terminalId, workspaceId } = runInAppLaunch(IN_APP_LAUNCH_DEPS, () =>
+      launchAndSpawn(req)
+    )
     // Workspaces — same reasoning as session:launch above.
-    return { terminalId, workspaceId: requireWorkspacesStore().activeId() }
+    return { terminalId, workspaceId }
   })
 
   // session:rename — UNTRUSTED cross-process input. Parse-and-throw-typed at THIS boundary: a
@@ -493,45 +518,33 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
   // NOTHING is renamed. NEVER log either value on the throw path — the name is operator content
   // (zod-boundaries.md IPC-arg row); the throw IS the signal.
   //
-  // Routed by `event.sender` to the OWNING window's seam, exactly like the launch board seam
-  // above: session truth is per-window (one reducer per WebContents), so a rename must land in
-  // the reducer that owns that board — never broadcast to every window.
+  // Routed to the hub, which holds the one board (session truth outlives the window).
   //
   // An unknown id is NOT an error here: the reducer logs `rename_unknown_id` and emits nothing
   // (a rename racing a stop/exit that already removed the card). Returns void — the retitled card
   // arrives as a normal `session.updated` delta.
-  ipc.handle(CH.sessionRename, (event, raw: unknown) => {
+  ipc.handle(CH.sessionRename, (_event, raw: unknown) => {
     const { id, name } = SessionRenameSchema.parse(raw)
-    launchBoardSeams.get(event.sender)?.renameLaunched(id, name)
+    renameSession(sessionService, id, name)
   })
 
-  // Past sessions (D-3) — the two explicit exits. Same stop as `terminal:stop` (the manager's
-  // token-less kill), then the bound card leaves with the REASON. Keyed by terminalId: the
-  // renderer holds it from the first frame. This routes the removal to the owning window's seam.
-  function removeOwnedSession(
-    terminalId: string,
-    reason: RemovalReason
-  ): (sessionId: string) => void {
-    return (sessionId) => {
-      const wc = terminalOwners.get(terminalId)
-      if (wc !== undefined) launchBoardSeams.get(wc)?.removeLaunched(sessionId, reason)
-    }
+  // Past sessions (D-3) — the two explicit exits, and with a pty exit and quit the ONLY ways a
+  // session pty ends (`terminal:stop` only detaches a reader). The manager's token-less kill, then
+  // the bound card leaves with the REASON. Keyed by terminalId: the renderer holds it from the first
+  // frame. The removal goes to the hub's board, which holds the card whether or not a window is up.
+  const sessionService: SessionServiceDeps = {
+    getHub,
+    getTerminalManager,
+    getPastSessionsStore,
+    getLaunchService: () => launchService,
+    getShellCompanions: () => shellCompanions
   }
   // session:archive — UNTRUSTED cross-process input; parse-and-throw at THIS boundary (a blank
   // terminalId rejects the invoke). Explicit "Archive"/Stop from the board: stop the pty, archive
   // the card.
   ipc.handle(CH.sessionArchive, (_event, raw: unknown) => {
-    const terminalManager = getTerminalManager()
     const { terminalId } = SessionArchiveSchema.parse(raw)
-    if (terminalManager === null) throw new Error('terminal manager not initialized')
-    stopTerminalAndRemoveBound(
-      terminalId,
-      undefined,
-      terminalManager,
-      launchService,
-      removeOwnedSession(terminalId, 'archive')
-    )
-    shellCompanions?.stopFor(terminalId)
+    archiveSession(sessionService, terminalId)
   })
   // session:delete — UNTRUSTED cross-process input; parse-and-throw at THIS boundary. Explicit
   // Delete: stop the pty, drop the card AND any history record for it. The decision is
@@ -540,20 +553,8 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
   // record that exit archived is found through the launch override's `lastSessionId`. The
   // renderer's id is only a hint, removed too (idempotent).
   ipc.handle(CH.sessionDelete, (_event, raw: unknown) => {
-    const terminalManager = getTerminalManager()
     const { terminalId, sessionId } = SessionDeleteSchema.parse(raw)
-    if (terminalManager === null) throw new Error('terminal manager not initialized')
-    deleteTerminalSession(
-      terminalId,
-      sessionId,
-      terminalManager,
-      launchService,
-      removeOwnedSession(terminalId, 'delete'),
-      (id) => {
-        getPastSessionsStore()?.remove(id)
-      }
-    )
-    shellCompanions?.stopFor(terminalId)
+    deleteSession(sessionService, terminalId, sessionId)
   })
   // shell:open — UNTRUSTED arg; parse-and-throw at THIS boundary. Main resolves the folder from its
   // OWN launch recipe (never from the arg) and answers the companion's id. A refusal THROWS its
@@ -571,8 +572,10 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
   // the extracted module; this binds the real seams. A refusal THROWS its code (the templates
   // precedent: `template_not_found`), which the dialog maps to copy. The same version gate as
   // session:launch runs first: `--resume` is no older than the flags the gate already covers.
-  // The real seams behind an Open — shared by the Past sessions dialog and the dead pane's Resume.
-  const pastSessionOpenDeps = (service: LaunchService): PastSessionOpenDeps => ({
+  // The real seams behind an Open — shared by every Open: the Past sessions dialog's Open (below),
+  // its Import (CH.pastSessionImport), the dead pane's Resume (CH.pastSessionResumeTerminal) and the
+  // phone's `past.open` (through `openPast` in the returned LaunchIpc).
+  const pastSessionOpenDeps = (): PastSessionOpenDeps => ({
     get: (id) => requirePastSessionsStore().get(id),
     isDirectory: (path) => {
       try {
@@ -588,13 +591,13 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
       const tagsStore = getTagsStore()
       return tagsStore !== null && tagsStore.get(id) !== null
     },
-    launch: (req) => service.launch(req)
+    launch: (req) => launchAndSpawn(req)
   })
 
   ipc.handle(CH.pastSessionOpen, (_event, raw: unknown): PastSessionOpenResult => {
     if (launchService === null) throw new Error('launch service not initialized')
     requireClaudeVersion(claudeVersionAllowsLaunch)
-    const out = openPastSession(raw, pastSessionOpenDeps(launchService))
+    const out = openPastSession(raw, pastSessionOpenDeps())
     if (!out.ok) throw new Error(out.code)
     return { terminalId: out.terminalId, workspaceId: out.workspaceId, name: out.name }
   })
@@ -606,7 +609,7 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
   ipc.handle(CH.pastSessionImport, (_event, raw: unknown): PastSessionOpenResult => {
     if (launchService === null) throw new Error('launch service not initialized')
     return handlePastSessionImport(raw, {
-      ...pastSessionOpenDeps(launchService),
+      ...pastSessionOpenDeps(),
       allowsLaunch: claudeVersionAllowsLaunch,
       workspaces: requireWorkspacesStore(),
       readTranscriptInfo
@@ -622,7 +625,7 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
     requireClaudeVersion(claudeVersionAllowsLaunch)
     const service = launchService
     const out = resumeTerminalSession(raw, {
-      ...pastSessionOpenDeps(service),
+      ...pastSessionOpenDeps(),
       lastSessionIdFor: (terminalId) =>
         service.peekSpawnOverride(terminalId)?.lastSessionId ?? null,
       isTerminalLive: (terminalId) => getTerminalManager()?.has(terminalId) ?? false
@@ -636,35 +639,40 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
   // does not exist would strand it where no view can show it, so that fails closed with a code
   // instead of being applied. An unknown SESSION id is not an error (the reducer logs
   // set_workspace_unknown_id and emits nothing — a move racing a stop that already removed it).
-  ipc.handle(CH.sessionSetWorkspace, (event, raw: unknown) => {
+  ipc.handle(CH.sessionSetWorkspace, (_event, raw: unknown) => {
     // Both gates live in persistence/workspacesIpc.ts (unit-testable in node, unlike this file);
-    // index.ts only binds the CH.* channel and routes to the sender's seam.
+    // this only binds the CH.* channel and routes to the hub.
     const { sessionId, workspaceId } = parseSessionWorkspaceMove(requireWorkspacesStore(), raw)
-    launchBoardSeams.get(event.sender)?.setWorkspaceLaunched(sessionId, workspaceId)
+    getHub()?.setWorkspaceLaunched(sessionId, workspaceId)
   })
 
   // session:set-tags — UNTRUSTED cross-process input; parse-and-throw at THIS boundary. Every id
   // must exist and be visible to the card's workspace (tagsIpc.ts parseSessionSetTags — unit-
-  // testable, unlike this file). Routed by event.sender to the owning window's seam (session truth
-  // is per-window). Returns void; the tagged card arrives as a normal `session.updated` delta.
-  ipc.handle(CH.sessionSetTags, (event, raw: unknown) => {
+  // testable, unlike this file). Routed to the hub's board. Returns void; the tagged card arrives as
+  // a normal `session.updated` delta.
+  ipc.handle(CH.sessionSetTags, (_event, raw: unknown) => {
+    const hub = getHub()
     const { sessionId, tagIds } = parseSessionSetTags(
       requireTagsStore(),
       raw,
-      boardWorkspaceOf(launchBoardSeams, event.sender)
+      boardWorkspaceOf(hubBoard(hub), 'hub')
     )
-    launchBoardSeams.get(event.sender)?.setTagsLaunched(sessionId, tagIds)
+    hub?.setTagsLaunched(sessionId, tagIds)
   })
 
-  // session:seen — UNTRUSTED cross-process input; parse-and-throw at THIS boundary. Routed by
-  // event.sender to the owning window's seam (session truth is per-window). The reducer's
+  // session:seen — UNTRUSTED cross-process input; parse-and-throw at THIS boundary. Routed to the
+  // hub's board. The reducer's
   // markSeen guard makes a stale seen harmless — only YourTurn demotes (a held ask is only
   // released, never demoted). Returns void; the
   // demoted card arrives as a normal `session.updated` delta.
-  ipc.handle(CH.sessionSeen, (event, raw: unknown) => {
+  ipc.handle(CH.sessionSeen, (_event, raw: unknown) => {
     const { id } = SessionSeenSchema.parse(raw)
-    launchBoardSeams.get(event.sender)?.seenLaunched(id)
+    markSessionSeen(sessionService, id)
   })
 
-  return { launchService, shellCompanions }
+  return {
+    launchService,
+    shellCompanions,
+    openPast: (id) => openPastSession({ id }, pastSessionOpenDeps())
+  }
 }

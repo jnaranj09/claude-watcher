@@ -46,6 +46,16 @@ real hook POSTs, screenshots; same seams as `tests/e2e/native-engine.e2e.ts`).
 5. **Probe around the change** at the same surface: a wrong input, the action twice, stale state.
    Report each probe, including the ones that held. Prose only.
 
+**Remote server ports:** the phone remote server listens on 9283 (default), 19283 (dev), 29283
+(drive) and 39283 (e2e), from `REMOTE_PORTS` in `src/main/profile.ts`. In the e2e profile it binds
+`127.0.0.1` (no Tailscale needed); in every other profile it binds only the Tailscale address.
+Prose only.
+
+**No phone in a drive or an e2e run:** the drive and e2e profiles' window has
+`window.drive.fakePhoneView(terminalId, cols, rows)` (`null` terminal clears it): a fake remote
+viewer, so the size handoff shows with no phone. It exists only in those two profiles
+(`tests/main/driveIpc.guard.test.ts`). Call it through `page.evaluate`. Prose only.
+
 Smallest scenario: `tests/drive/example.mjs` (one shot, no claude; a taken drive port prints
 `refused: 127.0.0.1:29279 is taken` and exits 2). Guard: `tests/main/driveRecipe.guard.test.ts`
 (the driver's port, data folder and port check match `src/main/profile.ts` and the table above).

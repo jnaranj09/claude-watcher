@@ -2,17 +2,21 @@ import { contextBridge, ipcRenderer } from 'electron'
 // Story 0.2 — channels go through the typed contract, never string literals.
 import { CH, TERMINAL_PORT_TAG } from '../shared/ipc/contract'
 import type {
+  Channel,
   PtyExitEvent,
   SmokeConfig,
   SmokeReport,
   WatchEventsPayload,
   WatchStatus,
+  WatchSnapshotPayload,
   AttentionActivatePayload,
   ViewFocusedTerminalPayload,
   AttentionReminderPayload,
   Settings,
   SettingsPatch,
   TerminalExitEvent,
+  TerminalSizeOwnerEvent,
+  DriveFakePhoneViewRequest,
   SessionPickDirectoryResult,
   SessionPickDirectoryRequest,
   SessionLaunchRequest,
@@ -24,6 +28,7 @@ import type {
   SessionDeleteRequest,
   LaunchCorrelatedEvent,
   LaunchRequestedEvent,
+  LaunchTerminalGoneEvent,
   ApiTokenResult,
   TelemetryAcknowledgeRequest,
   QuitGuardPayload,
@@ -84,6 +89,8 @@ import type {
   ThemeApplyResult,
   ServerHealth,
   StorageHealth,
+  RemoteState,
+  RemotePairStartResult,
   ShellOpenRequest,
   ShellOpenResult,
   SessionSetupState,
@@ -139,12 +146,96 @@ export type PtyApi = typeof ptyApi
 // The renderer subscribes via `window.watch.onEvents(...)` and NEVER touches
 // ipcRenderer directly (contextIsolation stays ON). Mirrors `ptyApi.onData`'s
 // subscribe-returns-unsubscribe pattern. `CH.watchEvents` is a const, never a literal.
+// The snapshot push's hold (spec 2026-11-25 §1, the R39 pattern below). Main sends
+// `CH.watchSnapshot` as the page finishes loading, which can be before React subscribed. So the
+// preload listens from its start and keeps the LATEST snapshot while nothing is subscribed (a newer
+// one replaces an older: a snapshot is the whole board, not a delta). A subscribe takes it, once;
+// later snapshots go straight to every subscriber. Main schema-checks it before sending; the
+// preload only drops a value that is not a plain object. Smoke mode builds no hub and sends none.
+let heldSnapshot: WatchSnapshotPayload | null = null
+const snapshotSubscribers = new Set<(snapshot: WatchSnapshotPayload) => void>()
+
+// The pushes that follow a snapshot have the same gap before the renderer subscribes: a lost
+// `session.removed` leaves a ghost card, a lost `launch:requested` a card with no terminal. So
+// each of them (board deltas, launch requests, launch correlations) is listened to from the
+// preload's start and QUEUED, in order, until it has a subscriber AND the held snapshot was handed
+// over (a delta must never run before the snapshot that would wipe it). A new snapshot clears
+// the queues: it already holds their effect. The flush runs in a microtask, so every subscriber of
+// one React commit gets it. The queue is bounded; an overflow drops the oldest with a log.
+const HELD_PUSHES_MAX = 5000
+interface HeldPush<T> {
+  subscribe(cb: (payload: T) => void): () => void
+  clear(): void
+  flush(): void
+}
+const heldPushes: Pick<HeldPush<unknown>, 'clear' | 'flush'>[] = []
+function holdPush<T>(channel: Channel): HeldPush<T> {
+  const subscribers = new Set<(payload: T) => void>()
+  const queue: T[] = []
+  let scheduled = false
+  const run = (): void => {
+    scheduled = false
+    if (heldSnapshot !== null || subscribers.size === 0) return
+    for (const payload of queue.splice(0)) for (const cb of [...subscribers]) cb(payload)
+  }
+  const flush = (): void => {
+    if (scheduled) return
+    scheduled = true
+    queueMicrotask(run)
+  }
+  ipcRenderer.on(channel, (_evt: unknown, payload: T): void => {
+    if (subscribers.size > 0 && heldSnapshot === null && queue.length === 0) {
+      for (const cb of [...subscribers]) cb(payload)
+      return
+    }
+    queue.push(payload)
+    if (queue.length > HELD_PUSHES_MAX) {
+      queue.shift()
+      console.warn('[claude-watcher][preload] code=held_push_dropped')
+    }
+    flush()
+  })
+  const held: HeldPush<T> = {
+    subscribe: (cb) => {
+      subscribers.add(cb)
+      flush()
+      return () => {
+        subscribers.delete(cb)
+      }
+    },
+    clear: () => {
+      queue.length = 0
+    },
+    flush
+  }
+  heldPushes.push(held)
+  return held
+}
+
+// A plain object is all the preload checks (main validated the shape at source).
+const isSnapshot = (raw: unknown): raw is WatchSnapshotPayload =>
+  typeof raw === 'object' && raw !== null && Object.getPrototypeOf(raw) === Object.prototype
+ipcRenderer.on(CH.watchSnapshot, (_evt: unknown, snapshot: unknown): void => {
+  if (!isSnapshot(snapshot)) {
+    console.warn('[claude-watcher][preload] code=watch_snapshot_invalid issue=not_object')
+    return
+  }
+  for (const held of heldPushes) held.clear()
+  if (snapshotSubscribers.size === 0) {
+    heldSnapshot = snapshot
+    return
+  }
+  for (const cb of [...snapshotSubscribers]) cb(snapshot)
+})
+const heldWatchEvents = holdPush<WatchEventsPayload>(CH.watchEvents)
+const heldLaunchRequested = holdPush<LaunchRequestedEvent>(CH.launchRequested)
+const heldLaunchTerminalGone = holdPush<LaunchTerminalGoneEvent>(CH.launchTerminalGone)
+const heldLaunchCorrelated = holdPush<LaunchCorrelatedEvent>(CH.launchCorrelated)
+
 const watchApi = {
   /** Subscribe to epoch-framed c9watch deltas. Returns an unsubscribe fn. */
   onEvents(cb: (payload: WatchEventsPayload) => void): () => void {
-    const listener = (_evt: unknown, payload: WatchEventsPayload): void => cb(payload)
-    ipcRenderer.on(CH.watchEvents, listener)
-    return () => ipcRenderer.removeListener(CH.watchEvents, listener)
+    return heldWatchEvents.subscribe(cb)
   },
   /** Story 1.4 fix — subscribe to the watch CONNECTION state (reconnecting on/off).
    *  This drives the reconnect banner off main's REAL signal, not line silence.
@@ -153,6 +244,19 @@ const watchApi = {
     const listener = (_evt: unknown, status: WatchStatus): void => cb(status)
     ipcRenderer.on(CH.watchStatus, listener)
     return () => ipcRenderer.removeListener(CH.watchStatus, listener)
+  },
+  /** Subscribe to the board snapshot main sends on every load of the page (a reload, a crash
+   *  recovery); returns the unsubscribe. First hands over the snapshot held while nothing was
+   *  subscribed, once. */
+  onWatchSnapshot(cb: (snapshot: WatchSnapshotPayload) => void): () => void {
+    snapshotSubscribers.add(cb)
+    const held = heldSnapshot
+    heldSnapshot = null
+    if (held !== null) cb(held)
+    for (const push of heldPushes) push.flush()
+    return () => {
+      snapshotSubscribers.delete(cb)
+    }
   }
 }
 
@@ -277,6 +381,13 @@ const terminalApi = {
     const listener = (_evt: unknown, info: TerminalExitEvent): void => cb(info)
     ipcRenderer.on(CH.terminalExit, listener)
     return () => ipcRenderer.removeListener(CH.terminalExit, listener)
+  },
+  /** Subscribe to the size-owner push (spec 2026-11-25 §4): who owns a terminal's pty size, and the
+   *  size it has. Returns an unsubscribe fn. `CH.terminalSizeOwner` is a const. */
+  onSizeOwner(cb: (event: TerminalSizeOwnerEvent) => void): () => void {
+    const listener = (_evt: unknown, event: TerminalSizeOwnerEvent): void => cb(event)
+    ipcRenderer.on(CH.terminalSizeOwner, listener)
+    return () => ipcRenderer.removeListener(CH.terminalSizeOwner, listener)
   }
 }
 
@@ -368,16 +479,17 @@ const launchApi = {
    *  terminal by session id. Returns an unsubscribe fn. Mirrors `attentionApi.onActivate` exactly
    *  (subscribe-returns-unsubscribe). `CH.launchCorrelated` is a const, never a literal. */
   onCorrelated(cb: (event: LaunchCorrelatedEvent) => void): () => void {
-    const listener = (_evt: unknown, event: LaunchCorrelatedEvent): void => cb(event)
-    ipcRenderer.on(CH.launchCorrelated, listener)
-    return () => ipcRenderer.removeListener(CH.launchCorrelated, listener)
+    return heldLaunchCorrelated.subscribe(cb)
   },
   /** Programmatic API — subscribe to `launch:requested` (main asks the renderer to open a
    *  terminal for an API-created card). Subscribe-returns-unsubscribe, like onCorrelated. */
   onLaunchRequested(cb: (event: LaunchRequestedEvent) => void): () => void {
-    const listener = (_evt: unknown, event: LaunchRequestedEvent): void => cb(event)
-    ipcRenderer.on(CH.launchRequested, listener)
-    return () => ipcRenderer.removeListener(CH.launchRequested, listener)
+    return heldLaunchRequested.subscribe(cb)
+  },
+  /** A session terminal stopped by a caller that is not this window (a phone Archive or Delete):
+   *  drop its entry. Returns an unsubscribe fn. */
+  onTerminalGone(cb: (event: LaunchTerminalGoneEvent) => void): () => void {
+    return heldLaunchTerminalGone.subscribe(cb)
   },
   /** Past sessions (D-3) — ARCHIVE this terminal's session: stop the pty, keep a record in the
    *  history, remove the card. No confirmation; reversible through `Past sessions`. */
@@ -812,10 +924,22 @@ const themesApi = {
 export type ThemesApi = typeof themesApi
 
 // External links — the terminal's links reach the OS default browser ONLY through main, which
-// gates the scheme (http/https) and calls shell.openExternal. CH.* consts only.
+// gates the scheme (http/https) and calls shell.openExternal. File paths go as text + terminal id;
+// main resolves and checks them. CH.* consts only.
 const linksApi = {
   openExternal(url: string): Promise<void> {
     return ipcRenderer.invoke(CH.linkOpenExternal, { url })
+  },
+  /** Indexes of the candidates that are existing files, resolved by main against the terminal's folder. */
+  checkPaths(terminalId: string, candidates: string[]): Promise<number[]> {
+    return ipcRenderer.invoke(CH.pathCheck, { terminalId, candidates })
+  },
+  /** Opens the file (or shows a runnable one in its folder); the answer is a value, not a throw. */
+  openPath(
+    terminalId: string,
+    text: string
+  ): Promise<{ ok: true; how: 'opened' | 'shown' } | { ok: false; code: 'file_not_found' }> {
+    return ipcRenderer.invoke(CH.pathOpen, { terminalId, text })
   }
 }
 
@@ -853,6 +977,32 @@ const storageHealthApi = {
 
 export type StorageHealthApi = typeof storageHealthApi
 
+// The phone remote (spec 2026-11-25 §5, §6) — Settings → Phone. Main owns the server, the pairing
+// and the device; the renderer asks for the state once, follows the push, and sends four requests.
+// CH.* consts only.
+const remoteApi = {
+  getState(): Promise<RemoteState> {
+    return ipcRenderer.invoke(CH.remoteState)
+  },
+  /** Subscribe to every health or device change. Returns unsubscribe. */
+  onState(cb: (state: RemoteState) => void): () => void {
+    const listener = (_evt: unknown, state: RemoteState): void => cb(state)
+    ipcRenderer.on(CH.remoteState, listener)
+    return () => ipcRenderer.removeListener(CH.remoteState, listener)
+  },
+  setEnabled(enabled: boolean): Promise<RemoteState> {
+    return ipcRenderer.invoke(CH.remoteSetEnabled, { enabled })
+  },
+  pairStart(): Promise<RemotePairStartResult> {
+    return ipcRenderer.invoke(CH.remotePairStart)
+  },
+  revoke(): Promise<void> {
+    return ipcRenderer.invoke(CH.remoteRevoke)
+  }
+}
+
+export type RemoteApi = typeof remoteApi
+
 // Context (spec 2026-10-18 §4) — what a session's claude loaded, and its instruction files'
 // history. The renderer sends a session id + file index or a version id, never a path. A refusal
 // rejects with its code (contextCopy.ts maps it). CH.* consts only.
@@ -881,6 +1031,21 @@ const contextApi = {
 }
 
 export type ContextApi = typeof contextApi
+
+// Drive and e2e profiles ONLY (`.claude/rules/run-app.md`): a fake phone view of a terminal, so a drive run
+// can see the size handoff (spec 2026-11-25 §4). Exposed below only when the process runs the
+// drive or e2e profile (`CLAUDE_WATCHER_PROFILE`, the exact match `resolveProfile` uses); main
+// registers the channel in those profiles only (`registerDriveIpc.ts`). Guard:
+// `tests/main/driveIpc.guard.test.ts`.
+const driveApi = {
+  /** The fake phone views `terminalId` at `cols`×`rows`; a null `terminalId` clears it. */
+  fakePhoneView(terminalId: string | null, cols: number, rows: number): Promise<void> {
+    const req: DriveFakePhoneViewRequest = { terminalId, cols, rows }
+    return ipcRenderer.invoke(CH.driveFakePhoneView, req)
+  }
+}
+
+export type DriveApi = typeof driveApi
 
 if (process.contextIsolated) {
   try {
@@ -920,14 +1085,23 @@ if (process.contextIsolated) {
     contextBridge.exposeInMainWorld('api', apiApi)
     // Custom themes — the theme bridge (themes:list / theme:reload / themes:open-folder / theme:applied).
     contextBridge.exposeInMainWorld('themes', themesApi)
-    // External links — the OS-browser bridge (link:open-external).
+    // External links and file paths (link:open-external / path:check / path:open).
     contextBridge.exposeInMainWorld('links', linksApi)
     // Server health — the hook/API listener state (server-health:get / server-health:changed).
     contextBridge.exposeInMainWorld('serverHealth', serverHealthApi)
     // Storage health — unreadable / unwritable store files (storage-health:get / :changed).
     contextBridge.exposeInMainWorld('storageHealth', storageHealthApi)
+    // The phone remote — Settings → Phone (remote:state / :set-enabled / :pair-start / :revoke).
+    contextBridge.exposeInMainWorld('remote', remoteApi)
     // Context — a session's loaded setup and its file history (session-setup:* / file-history:*).
     contextBridge.exposeInMainWorld('context', contextApi)
+    // Drive and e2e profiles only: no other profile has the bridge, as none has the channel.
+    if (
+      process.env['CLAUDE_WATCHER_PROFILE'] === 'drive' ||
+      process.env['CLAUDE_WATCHER_PROFILE'] === 'e2e'
+    ) {
+      contextBridge.exposeInMainWorld('drive', driveApi)
+    }
   } catch (error) {
     console.error(error)
   }
@@ -982,6 +1156,8 @@ if (process.contextIsolated) {
   window.serverHealth = serverHealthApi
   // @ts-ignore — dead branch (contextIsolation=false is forbidden); Window.storageHealth is in index.d.ts
   window.storageHealth = storageHealthApi
+  // @ts-ignore — dead branch (contextIsolation=false is forbidden); Window.remote is in index.d.ts
+  window.remote = remoteApi
   // @ts-ignore — dead branch (contextIsolation=false is forbidden); Window.context is in index.d.ts
   window.context = contextApi
 }

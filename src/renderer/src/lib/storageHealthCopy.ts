@@ -16,7 +16,9 @@ const STORE_LABEL: Record<StoreName, string> = {
   bridge_mod: 'Claude mod',
   file_history: 'file history',
   goals_file: 'GOALS.md',
-  memory: 'memory'
+  memory: 'memory',
+  remote: 'phone access',
+  uploads: 'phone uploads'
 }
 
 /** Memory is one SQLite file: a refused write is rolled back (not kept in memory until the app

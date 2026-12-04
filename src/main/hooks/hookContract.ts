@@ -91,6 +91,13 @@ export const MEMORY_MCP_PATH = `${MCP_PATH_PREFIX}memory`
 /** The URL a memory session's `--mcp-config` file names. */
 export const MEMORY_MCP_URL = `http://${HOST}:${PORT}${MEMORY_MCP_PATH}`
 
+/** The files MCP endpoint (`send_to_phone`, `FILES_TOOLS`), on the hook listener behind its own
+ *  per-launch bearer tokens (spec 2026-11-27 file transfer; `files/filesMcp.ts`). */
+export const FILES_MCP_PATH = `${MCP_PATH_PREFIX}files`
+
+/** The URL a files session's `--mcp-config` file names. */
+export const FILES_MCP_URL = `http://${HOST}:${PORT}${FILES_MCP_PATH}`
+
 /** Every route of the `watcher-memory` mod starts here, on the hook listener behind the memory
  *  bearer (memory phase 3; `memory/modMemoryRoutes.ts`); one with no route is 404, never a hook
  *  (`hookServer.ts`). */

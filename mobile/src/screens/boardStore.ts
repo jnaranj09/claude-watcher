@@ -1,0 +1,49 @@
+// The phone's copy of the board: `state.snapshot` replaces it, `state.delta` edits it. View-state
+// only: main owns session truth, and the phone never invents or changes a card. It is emptied when
+// a socket starts connecting, so a stale list is never shown as live (spec CUJ 6).
+import { create } from 'zustand'
+import type { RemoteDelta, RemoteSession } from '@shared/remote/protocol'
+import type { ColumnKey } from './sessionModel'
+
+interface BoardStore {
+  sessions: Record<string, RemoteSession>
+  applySnapshot(sessions: readonly RemoteSession[]): void
+  applyDelta(delta: RemoteDelta): void
+  clear(): void
+}
+
+export const useBoardStore = create<BoardStore>((set) => ({
+  sessions: {},
+  applySnapshot: (sessions) =>
+    set({ sessions: Object.fromEntries(sessions.map((s) => [s.id, s])) }),
+  applyDelta: (delta) =>
+    set((state) => {
+      if (delta.type === 'session.removed') {
+        const rest = { ...state.sessions }
+        delete rest[delta.id]
+        return { sessions: rest }
+      }
+      const { type, ...session } = delta
+      void type // the delta's tag is not part of the card
+      return { sessions: { ...state.sessions, [session.id]: session } }
+    }),
+  clear: () => set({ sessions: {} })
+}))
+
+/** One column of one workspace, newest arrival first. */
+export function selectColumn(
+  sessions: Record<string, RemoteSession>,
+  column: ColumnKey,
+  workspaceId: string | null
+): RemoteSession[] {
+  return Object.values(sessions)
+    .filter((s) => s.column === column && (workspaceId === null || s.workspaceId === workspaceId))
+    .sort((a, b) => b.enteredColumnAt - a.enteredColumnAt)
+}
+
+export function selectByTerminal(
+  sessions: Record<string, RemoteSession>,
+  terminalId: string
+): RemoteSession | undefined {
+  return Object.values(sessions).find((s) => s.terminalId === terminalId)
+}

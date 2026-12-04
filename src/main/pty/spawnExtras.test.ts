@@ -10,6 +10,7 @@ import { spawnExtras } from './spawnExtras'
 import { NO_MEMORY_EXTRAS, type MemorySpawnExtras } from '../memory/memoryLaunch'
 import type { GoalSpawnExtras } from '../goals/goalLaunch'
 import type { ClaudeAutoMemory } from '../../shared/schemas/settings'
+import { NO_FILES_EXTRAS, type FilesSpawnExtras } from '../files/filesLaunch'
 
 const goal: GoalSpawnExtras = {
   appendPrompt: 'TASK BLOCK',
@@ -279,5 +280,77 @@ describe('spawnExtras env and workspace', () => {
       workspaceId: 'active',
       excludeTaskIds: ['t1', 't2']
     })
+  })
+})
+
+// The files feature (spec 2026-11-27 file transfer): its config third, its tool joined after
+// memory's, and the uploads folder as the command's `--add-dir`.
+describe('spawnExtras files', () => {
+  const files: FilesSpawnExtras = {
+    mcpConfigPath: '/ud/mcp/files.json',
+    allowedTools: 'mcp__claude-watcher-files__send_to_phone',
+    addDirs: ['/ud/uploads']
+  }
+  const withFiles = (
+    g: GoalSpawnExtras,
+    m: MemorySpawnExtras,
+    f: FilesSpawnExtras
+  ): ReturnType<typeof spawnExtras>['fields'] =>
+    spawnExtras({
+      goal: g,
+      memory: () => m,
+      files: f,
+      launch: LAUNCH,
+      activeWorkspaceId: () => 'active',
+      autoMemory: 'claude',
+      env: BASE_ENV,
+      bridgePluginDir: null
+    }).fields
+
+  it('puts the files config third and joins its tool after the others, with commas', () => {
+    const fields = withFiles(goal, memory, files)
+    expect(fields.mcpConfigPaths).toEqual([
+      '/ud/mcp/goals.json',
+      '/ud/mcp/memory.json',
+      '/ud/mcp/files.json'
+    ])
+    expect(fields.allowedTools).toBe(
+      `mcp__claude-watcher__mark_task_done,${memory.allowedTools ?? ''},mcp__claude-watcher-files__send_to_phone`
+    )
+    expect(fields.addDirs).toEqual(['/ud/uploads'])
+    const cmd = composeClaudeCommand({ ...base, ...fields })
+    expect(cmd.match(/--mcp-config/g)).toHaveLength(1)
+    expect(cmd).toContain(` --add-dir '/ud/uploads'`)
+  })
+
+  it('files alone: its config, its tool and the uploads folder', () => {
+    expect(withFiles(NO_GOAL, NO_MEMORY_EXTRAS, files)).toEqual({
+      appendSystemPrompt: QUESTION_FORMAT_PROMPT,
+      mcpConfigPaths: ['/ud/mcp/files.json'],
+      allowedTools: 'mcp__claude-watcher-files__send_to_phone',
+      pluginDirs: [],
+      addDirs: ['/ud/uploads']
+    })
+  })
+
+  it('the uploads folder without the tool (hook listener not ours) adds no MCP flag', () => {
+    const fields = withFiles(NO_GOAL, NO_MEMORY_EXTRAS, {
+      mcpConfigPath: null,
+      allowedTools: null,
+      addDirs: ['/ud/uploads']
+    })
+    const cmd = composeClaudeCommand({ ...base, ...fields })
+    expect(cmd).not.toContain('--mcp-config')
+    expect(cmd).not.toContain('--allowedTools')
+    expect(cmd).toContain(` --add-dir '/ud/uploads'`)
+  })
+
+  it('files off composes the same command, byte for byte, as no files part at all', () => {
+    expect(
+      composeClaudeCommand({
+        ...base,
+        ...withFiles(goal, memory, { ...NO_FILES_EXTRAS, addDirs: [] })
+      })
+    ).toBe(composeClaudeCommand({ ...base, ...fieldsOf(goal, memory) }))
   })
 })

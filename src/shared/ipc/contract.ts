@@ -88,7 +88,7 @@ export const CH = {
   sessionSetWorkspace: 'session:set-workspace',
   // `launch:correlated` (main → renderer): the `{ terminalId, sessionId }` binding the renderer
   // cannot derive itself. Pushed after each mint (`registerTerminalIpc.ts`) and after a `/clear`
-  // rebind (`watchFeed.ts`). The renderer builds `terminalIdBySessionId` from it, so the attention
+  // rebind (`sessionEngine.ts`). The renderer builds `terminalIdBySessionId` from it, so the attention
   // rail can switch the visible terminal by session id (a pure show/hide, no per-switch IPC). A
   // separate channel, not a member of the frozen `AttentionEvent` union.
   launchCorrelated: 'launch:correlated',
@@ -96,6 +96,10 @@ export const CH = {
   // registered the launch recipe and pushes the terminalId; the renderer opens the terminal
   // exactly like a UI launch (openLaunchedTerminal), which is what spawns the pty.
   launchRequested: 'launch:requested',
+  // `launch:terminal-gone` (main → renderer): a session terminal was stopped by a caller that is not
+  // the window (a phone Archive or Delete), so the window drops its registry entry. The desktop's own
+  // Archive and Delete clear it themselves after their IPC; this is for every other caller.
+  launchTerminalGone: 'launch:terminal-gone',
   // Programmatic API — the bearer token the Settings panel shows and regenerates.
   apiTokenGet: 'api:token-get',
   apiTokenRegenerate: 'api:token-regenerate',
@@ -264,6 +268,12 @@ export const CH = {
   terminalResize: 'terminal:resize',
   terminalStop: 'terminal:stop',
   terminalExit: 'terminal:exit',
+  // Spec 2026-11-25 §4 — main → renderer: who owns this terminal's pty size (`desktop` or `phone`)
+  // and the size it has. The phone's cols×rows while it owns; the pane shows them centered.
+  terminalSizeOwner: 'terminal:size-owner',
+  // Drive and e2e profiles ONLY (`registerDriveIpc.ts`): renderer → main, sets or clears a fake phone view of
+  // a terminal so a drive or e2e run can see the size handoff. Not registered in any other profile.
+  driveFakePhoneView: 'drive:fake-phone-view',
 
   // Story 3.5 (SM-2) — the telemetry acknowledge signal: renderer → main (ADDITIVE —
   // does NOT reshape the FROZEN `AttentionEvent` union). The renderer signals the
@@ -333,6 +343,17 @@ export const CH = {
   storageHealthGet: 'storage-health:get',
   storageHealth: 'storage-health:changed',
 
+  // The phone remote (spec 2026-11-25 §5, §6): `remote:state` is BOTH the invoke that returns the
+  // RemoteState (asked on mount) and the main → renderer push on every health or device change,
+  // validated at source (RemoteStateSchema). `remote:set-enabled` ({ enabled }, untrusted:
+  // RemoteSetEnabledSchema) → RemoteState; `remote:pair-start` → RemotePairStartResult (the QR
+  // payload, or the refusal `remote_not_listening`); `remote:revoke` → void, throws
+  // `store_write_failed` when the disk refuses the delete. Never log a code, a token or a name.
+  remoteState: 'remote:state',
+  remoteSetEnabled: 'remote:set-enabled',
+  remotePairStart: 'remote:pair-start',
+  remoteRevoke: 'remote:revoke',
+
   // Context (spec 2026-10-18 §4) — what a session's claude loaded, from its bridge mod report,
   // and the file history of its instruction files. Args are UNTRUSTED and never a path: a session
   // id + a file index, or a version id (schemas/contextIpc.ts). `session-setup:changed` is the
@@ -342,7 +363,14 @@ export const CH = {
   fileHistoryList: 'file-history:list',
   fileHistoryDiff: 'file-history:diff',
   fileHistoryRestore: 'file-history:restore',
-  fileOpen: 'file:open'
+  fileOpen: 'file:open',
+
+  // Ctrl+click on a file path in a terminal (spec 2026-11-27 §3). Args are UNTRUSTED and carry
+  // text, never a folder: main resolves against its own record of the terminal's folder
+  // (schemas/filePath.ts). `path:check` answers with the indexes of the existing files;
+  // `path:open` answers `{ ok: true, how }` or `{ ok: false, code: 'file_not_found' }`.
+  pathCheck: 'path:check',
+  pathOpen: 'path:open'
 } as const
 
 /** The union of every valid channel name. [Source: architecture.md#Canonical Recipes] */
@@ -613,6 +641,25 @@ export type WatchStatus = {
 }
 
 /**
+ * `watch:snapshot` push: main -> renderer, sent on EVERY load of the window's page (first load,
+ * reload, crash recovery), followed by `CH.watchStatus { reconnecting: false }`. The whole board
+ * (`sessions`: the enriched `session.updated` fields without `type`) and every live session
+ * terminal, so a reloaded renderer replaces its board and registers the terminals again (label,
+ * workspace and session binding) while their ptys lived on. Validated AT SOURCE
+ * (`WatchSnapshotSchema`); the preload holds the latest one until the renderer subscribes.
+ */
+export type WatchSnapshotPayload = {
+  sessions: Omit<SessionUpdatedEvent, 'type'>[]
+  terminals: {
+    terminalId: string
+    /** The session the terminal is bound to; null before the binding exists. */
+    sessionId: string | null
+    label: string
+    workspaceId: string
+  }[]
+}
+
+/**
  * Story 2.2 (FR-9) — `attention:activate` push payload: main → renderer.
  *
  * Fired when the operator ACTIVATES an attention notification. It carries ONLY the
@@ -671,6 +718,12 @@ export type { Settings, SettingsPatch } from '../schemas/settings'
 
 // Server health — the hook/API listener state pushed to the banner and Settings.
 export type { ServerHealth, HookHealth, ApiHealth } from '../schemas/serverHealth'
+export type {
+  RemoteHealth,
+  RemoteState,
+  RemoteDeviceView,
+  RemotePairStartResult
+} from '../schemas/remote'
 export type {
   StorageHealth,
   StorageProblem,
@@ -956,6 +1009,9 @@ export type LaunchRequestedEvent = {
   workspaceId: string
 }
 
+/** The `launch:terminal-gone` push. Validated at source (LaunchTerminalGoneSchema). */
+export type LaunchTerminalGoneEvent = { terminalId: string }
+
 /** Programmatic API — `api:token-get` / `api:token-regenerate` return value. */
 export type ApiTokenResult = { token: string }
 
@@ -1007,6 +1063,18 @@ export type TerminalStopRequest = {
   /** Optional per-open token (Story 5.6). When provided, a stale (superseded) stop is a no-op. */
   openToken?: string
 }
+
+/** `terminal:size-owner` push (main → renderer), parsed with `TerminalSizeOwnerSchema` at source. */
+export type TerminalSizeOwnerEvent = {
+  terminalId: string
+  owner: 'desktop' | 'phone'
+  cols: number
+  rows: number
+}
+
+/** `drive:fake-phone-view` request (drive and e2e profiles only): the terminal the fake phone views, null to
+ *  clear. Parsed with `DriveFakePhoneViewSchema`. */
+export type DriveFakePhoneViewRequest = { terminalId: string | null; cols: number; rows: number }
 
 /**
  * `terminal:exit` event — main → renderer push when a terminal's PTY exits/dies. Drives
@@ -1068,8 +1136,16 @@ export type TerminalPortExit = {
   signal?: number
 }
 
+/** main → renderer over the port: the screen as it is now (spec 2026-11-25 §3), the FIRST message of
+ *  a terminal that already has output. The renderer resets its xterm, writes `data` and ACKs it; it
+ *  counts toward flow control like one output chunk. */
+export type TerminalPortSnapshot = {
+  type: 'snapshot'
+  data: string
+}
+
 /** Messages MAIN posts to the renderer over the port. */
-export type TerminalPortMainMessage = TerminalPortOutput | TerminalPortExit
+export type TerminalPortMainMessage = TerminalPortOutput | TerminalPortSnapshot | TerminalPortExit
 
 /** renderer → main over the port: keystroke bytes from xterm's `onData`. */
 export type TerminalPortInput = {

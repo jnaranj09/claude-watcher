@@ -27,7 +27,7 @@ export interface HookGrant {
 
 export type HookChannel = SessionTokens<HookGrant>
 
-/** The app's one channel store (hook servers are per window; a token works on any of them). */
+/** The app's one channel store (the SessionHub's hook server checks it). */
 export function createHookChannel(randomHex?: () => string): HookChannel {
   return createSessionTokens<HookGrant>(randomHex)
 }

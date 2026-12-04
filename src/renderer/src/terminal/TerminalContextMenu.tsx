@@ -17,6 +17,7 @@ import { createPortal } from 'react-dom'
 import { Popover } from '../components/Popover/Popover'
 import styles from './TerminalContextMenu.module.css'
 import { leavingProps, useLeaving } from '../components/Presence/leaving'
+import { REMOTE_TERMS } from '../copy/terms'
 
 export interface TerminalContextMenuProps {
   /** Cursor position (viewport pixels) where the menu anchors (from contextmenu event). */
@@ -112,7 +113,7 @@ export function TerminalContextMenu({
       <Popover.Surface role="menu" testId="terminal-context-menu">
         {/* Copy: enabled only when the terminal has a non-empty selection. */}
         <Popover.CompactItem role="menuitem" disabled={!canCopy} onClick={onCopy}>
-          Copy
+          {REMOTE_TERMS.copy}
         </Popover.CompactItem>
         {/* Paste: enabled only when the OS clipboard has text (readText returned non-empty). */}
         <Popover.CompactItem role="menuitem" disabled={!canPaste} onClick={onPaste}>

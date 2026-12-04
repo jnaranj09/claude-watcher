@@ -4,7 +4,7 @@
 // `mainWindow.webContents` AFTER the BrowserWindow was destroyed — on a destroyed window even
 // the getter throws, so EVERY real quit (tray Quit → app.quit(), window-all-closed) popped
 // Electron's "A JavaScript error occurred in the main process" dialog. Worse, the throw
-// aborted the handler, so teardownWatchFeed/teardownWindowTerminals never ran on quit.
+// aborted the handler, so teardownWindowTerminals never ran on quit.
 // Fix: capture the WebContents reference at handler-registration time (index.ts `closedWc`).
 //
 // This spec drives the EXACT tray-Quit call (`app.quit()` — tray.ts's Quit item is

@@ -247,7 +247,7 @@ export function Board({
           </p>
           <p className={styles.emptyBoardLine}>
             {startingCount > 0
-              ? 'Waiting for c9watch to register the session.'
+              ? 'Waiting for the session to start.'
               : 'Launch one with + New session to get started.'}
           </p>
           <div className={styles.emptyBoardActions}>

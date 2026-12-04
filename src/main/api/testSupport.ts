@@ -13,7 +13,10 @@ import { request as httpRequest } from 'node:http'
 import type { ApiSession } from '../../shared/schemas/api'
 import type { Template } from '../../shared/schemas/template'
 import type { Workspace } from '../../shared/schemas/workspace'
-import type { LaunchRequest } from '../pty/launchSession'
+import type { RemoteSession } from '../../shared/remote/protocol'
+import { LAUNCH_FOLDER_MISSING, type LaunchRequest } from '../pty/launchSession'
+import type { PastSession } from '../../shared/schemas/pastSession'
+import type { PastSessionOpenOutcome } from '../pty/pastSessionOpen'
 import type { AnyApiCommand, ApiContext } from './registry'
 import { createApiEventHub, type ApiSeam, type ApiSessionEvent } from './apiSeam'
 import { createApiServer, type ApiServer, type ApiServerOptions } from './apiServer'
@@ -66,7 +69,8 @@ export function makeFakeSeam(sessions: ApiSession[] = []): FakeSeam {
 }
 
 export interface FakeContextSeed {
-  /** `null` ⇒ no window: `ctx.seam()` returns null and every command answers 503 `no_window`. */
+  /** `null` ⇒ no window: `ctx.seam()` returns null and the board reads answer 503 `no_window`.
+   *  A create does not: `ctx.launcher()` still launches (main spawns the pty itself). */
   seam: FakeSeam | null
   templates: Template[]
   workspaces: Workspace[]
@@ -76,21 +80,53 @@ export interface FakeContextSeed {
   folderExists: boolean
   /** What `ctx.hooksListening` answers (SEC-6). Default true. */
   hooksListening: boolean
+  /** `null` ⇒ `ctx.launcher()` answers null (SMOKE builds no hub): a create answers 503
+   *  `no_window`. Omitted: the seam, or a fake of its own. */
+  launcher: null
+  /** The phone's session list (`ctx.hub.remoteSessions`). Default none. */
+  remoteSessions: RemoteSession[]
+  /** `ctx.recentFolders()`. Default none. */
+  recentFolders: string[]
+  /** Terminal ids `ctx.sessionService.knowsTerminal` answers true for. Default none. */
+  knownTerminals: string[]
+  /** What `ctx.hub.respawnDead` answers. Default `ok`. */
+  respawn: 'ok' | 'unknown_terminal' | 'not_dead' | 'spawn_failed'
+  /** Session ids `ctx.hub.hasSession` answers true for. Default none. */
+  knownSessions: string[]
+  /** What `ctx.pastSessions.list()` answers. Default none. */
+  pastSessions: PastSession[]
+  /** What `ctx.pastSessions.open` answers; `throw_folder_missing` throws the launch service's
+   *  own `folder_missing`, and an `Error` is thrown as given (any other launch failure).
+   *  Default `not_found`. */
+  openOutcome: PastSessionOpenOutcome | 'throw_folder_missing' | Error
 }
 
 export function makeFakeContext(over: Partial<FakeContextSeed> = {}): {
   ctx: ApiContext
   seam: FakeSeam | null
+  /** What `ctx.launcher()` hands out: the seam when there is one, else a fake of its own. */
+  launcher: FakeSeam
   log: string[]
+  /** The launches `ctx.hub.launchAndSpawn` received. */
+  hubLaunches: LaunchRequest[]
+  /** `ctx.sessionService` calls and `ctx.hub.respawnDead` calls, as `name:arg,arg`. */
+  serviceCalls: string[]
+  /** The record ids `ctx.pastSessions.open` received. */
+  openCalls: string[]
 } {
   // `?? makeFakeSeam()` would be wrong here: an EXPLICIT `seam: null` is the no-window case a
   // test is asking for, not an omission to be defaulted away.
   const seam = over.seam === undefined ? makeFakeSeam() : over.seam
+  const launcher = seam ?? makeFakeSeam()
   const templates = over.templates ?? []
   const workspaces = over.workspaces ?? []
   const log: string[] = []
+  const hubLaunches: LaunchRequest[] = []
+  const serviceCalls: string[] = []
+  const openCalls: string[] = []
   const ctx: ApiContext = {
     seam: () => seam,
+    launcher: () => (over.launcher === null ? null : launcher),
     templates: {
       get: (id) => templates.find((t) => t.id === id) ?? null,
       list: () => [...templates]
@@ -103,11 +139,41 @@ export function makeFakeContext(over: Partial<FakeContextSeed> = {}): {
     claudeVersionAllowsLaunch: () => over.claudeOk ?? true,
     isDirectory: () => over.folderExists ?? true,
     hooksListening: () => over.hooksListening ?? true,
+    hub: {
+      remoteSessions: () => [...(over.remoteSessions ?? [])],
+      launchAndSpawn: (req) => {
+        hubLaunches.push(req)
+        return { terminalId: 'term-1', workspaceId: req.workspaceId ?? 'default' }
+      },
+      respawnDead: (terminalId) => {
+        serviceCalls.push(`respawn:${terminalId}`)
+        return over.respawn ?? 'ok'
+      },
+      hasSession: (id) => (over.knownSessions ?? []).includes(id)
+    },
+    sessionService: {
+      knowsTerminal: (id) => (over.knownTerminals ?? []).includes(id),
+      archive: (id) => void serviceCalls.push(`archive:${id}`),
+      delete: (id, sessionId) => void serviceCalls.push(`delete:${id},${sessionId ?? 'null'}`),
+      rename: (id, name) => void serviceCalls.push(`rename:${id},${name}`),
+      seen: (id) => void serviceCalls.push(`seen:${id}`)
+    },
+    recentFolders: () => [...(over.recentFolders ?? [])],
+    pastSessions: {
+      list: () => [...(over.pastSessions ?? [])],
+      open: (id) => {
+        openCalls.push(id)
+        const outcome = over.openOutcome ?? { ok: false, code: 'not_found' }
+        if (outcome === 'throw_folder_missing') throw new Error(LAUNCH_FOLDER_MISSING)
+        if (outcome instanceof Error) throw outcome
+        return outcome
+      }
+    },
     now: () => 1000,
     spawnTimeoutMs: 50,
     log: (m) => log.push(m)
   }
-  return { ctx, seam, log }
+  return { ctx, seam, launcher, log, hubLaunches, serviceCalls, openCalls }
 }
 
 /** The bearer every test sends. 64 hex-ish chars, the shape `apiToken.ts` mints. */

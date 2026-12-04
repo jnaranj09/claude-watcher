@@ -159,6 +159,7 @@ const ACTIONS: Record<string, Record<string, Action>> = {
     'button:Memory': VIEW,
     'button:Keyboard': VIEW,
     'button:API': VIEW,
+    'button:Phone': VIEW,
     'settings-sound-toggle': SETTING,
     'settings-notifications-toggle': SETTING,
     'settings-reminder-count': VIEW,

@@ -1,0 +1,18 @@
+{
+  "tool": "stryker",
+  "source_globs": ["src/main/**/*.ts", "src/shared/**/*.ts", "src/mod/**/*.ts"],
+  "exclude_globs": [
+    "**/*.test.ts",
+    "**/*.d.ts",
+    "src/**/test/**",
+    "src/main/api/testSupport.ts",
+    "src/mod/**/register.ts",
+    "src/main/index.ts",
+    "src/main/ipc/registerAppIpc.ts",
+    "src/main/ipc/registerContextIpc.ts",
+    "src/main/ipc/registerLaunchIpc.ts",
+    "src/main/ipc/registerPtyIpc.ts",
+    "src/main/ipc/registerTerminalIpc.ts"
+  ],
+  "threshold": 60
+}

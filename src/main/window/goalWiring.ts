@@ -1,4 +1,4 @@
-// The place watchFeed.ts hands the goals wiring to code that has no Electron in it, moved out so a
+// The place sessionEngine.ts hands the goals wiring to code that has no Electron in it, moved out so a
 // dropped argument turns a test red (maintainability rule 6b), as `cardState.ts` does for the
 // card's own state. (The hook server's goals route is `mcpRoute`, `mcp/mcpEndpoint.ts`.)
 import type { Session } from '../../shared/schemas/session'

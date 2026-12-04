@@ -1,8 +1,9 @@
 import { app, shell, BrowserWindow, ipcMain, nativeTheme, Menu } from 'electron'
 import { join } from 'path'
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { spawn } from 'node:child_process'
-import { mkdirSync, statSync } from 'node:fs'
+import { accessSync, mkdirSync, realpathSync, statSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { electronApp, is } from '@electron-toolkit/utils'
 import type { IPty } from 'node-pty'
 import icon from '../../resources/icon.png?asset'
@@ -13,10 +14,9 @@ import type { TerminalManager } from './pty/terminalManager'
 // does not know one of them dies instantly instead of degrading. Fails OPEN on an unreadable
 // version (see claudeVersion.ts for why that inversion is deliberate).
 import { createClaudeVersionGate, createVersionReads } from './pty/claudeVersion'
-import type { AttentionTracker } from './c9watch/attention'
 // Story 2.4 — the app-global settings store (electron-store in MAIN, behind a DI seam) +
-// its versioned-Zod payload schema. The store is constructed ONCE (settings are app-global,
-// NOT per-window like the feed/tray) and registered on the typed CH.settingsGet/Set channels.
+// its versioned-Zod payload schema. The store is constructed ONCE (settings are app-global)
+// and registered on the typed CH.settingsGet/Set channels.
 // The renderer reads/writes via window.settings.* — never electron-store directly (F4).
 import { createSettingsStore, type SettingsStore } from './persistence/settings'
 import { createElectronSettingsBlobStore } from './persistence/electronSettingsBlobStore'
@@ -54,7 +54,7 @@ import { createTranscriptInfoReaderFromFs } from './pty/claudeTranscriptInfo'
 import { createTagsStore, type TagsStore } from './persistence/tags'
 import { createElectronTagsBlobStore } from './persistence/electronTagsBlobStore'
 // Rules — the main-owned rule list (Phase 2): the store + its IPC handler bodies + its Electron
-// blob store (mirrors tags/templates), the per-window engine, the launch-time rules, the pure
+// blob store (mirrors tags/templates), the hub's engine, the launch-time rules, the pure
 // evaluation snapshot type, and the delta-pipeline order the engine depends on (spec §2.2).
 import { createRulesStore, type RulesStore, type RulesStoreOptions } from './persistence/rules'
 import { createElectronRulesBlobStore } from './persistence/electronRulesBlobStore'
@@ -78,6 +78,17 @@ import {
   memoryStep
 } from './memory/memoryLaunch'
 import { createAppExtractor } from './memory/extract/appExtractor'
+// The file transfer (spec 2026-11-27): the upload and offer stores, the files MCP server
+// (`send_to_phone`), its launch part and the delete hook, and the terminal's Ctrl+click on a path.
+import { createUploadStore } from './files/uploadStore'
+import { createOfferStore } from './files/offerStore'
+import { createFilesMcp } from './files/filesMcp'
+import { filesSpawnExtras } from './files/filesLaunch'
+import { markSessionsDeletedInFiles } from './files/filesDeleted'
+import type { OfferStore, UploadStore } from './files/types'
+import { isRunnable } from './fs/runnable'
+import { registerFilePathIpc } from './ipc/registerFilePathIpc'
+import { isExistingFile, terminalFolder } from './links/filePaths'
 import { memoryCascadeStep } from './memory/extract/extractWiring'
 import { readTranscriptSlice, transcriptFsOnDisk } from './memory/extract/transcriptReader'
 import { buildPtyEnv } from './pty/ptyEnv'
@@ -91,9 +102,8 @@ import { createMcpTools } from './goals/mcp/mcpTools'
 import { createMcpEndpoint } from './mcp/mcpEndpoint'
 import { createProposals } from './goals/proposals'
 import { createGoalsFileExporter, nodeGoalsFileFs, type GoalsFileExporter } from './goals/goalsFile'
-import { GOALS_MCP_URL, MEMORY_MCP_URL } from './hooks/hookContract'
+import { FILES_MCP_URL, GOALS_MCP_URL, MEMORY_MCP_URL } from './hooks/hookContract'
 import type { TagRuleRef } from './persistence/tags'
-import type { RulesEngine } from './rules/rulesEngine'
 import type { RulesSnapshot } from './rules/evaluateRules'
 import type { LaunchService } from './pty/launchSession'
 // Story 6.3 — FAST REMOVAL: the extracted stop/exit removal decision (unit-tested in
@@ -111,7 +121,6 @@ import { createRunningElsewhereCheckFromFs } from './pty/runningElsewhere'
 // lives in one of these modules and is unit-tested there; this file only WIRES them (nothing can
 // import index.ts, so no logic may live here that a test would need to reach).
 import { createApiServer, type ApiServer } from './api/apiServer'
-import type { ApiSeam } from './api/apiSeam'
 import { createApiTokenStore, type ApiTokenStore } from './api/apiToken'
 import { createApiLifecycle, type ApiLifecycle } from './api/apiLifecycle'
 import { buildOpenApiDocument } from './api/openapi'
@@ -151,10 +160,7 @@ import { teardownAllSessions } from './lifecycle/teardownAllSessions'
 // The before-quit is REFACTORED from the 4-1 unconditional teardown into guard-then-teardown
 // in ONE handler (FROZEN #1: cancel-must-not-kill). The liveness compute is the same
 // launched-set ∩ reducer-map ∩ columnForStatus triple the badge uses (single source of truth).
-import {
-  computeLiveLaunchedSessions,
-  type ReducerLike
-} from './lifecycle/computeLiveLaunchedSessions'
+import { computeLiveLaunchedSessions } from './lifecycle/computeLiveLaunchedSessions'
 import { handleBeforeQuit, type QuitGuardState } from './lifecycle/quitGuard'
 import { QuitGuardPayloadSchema } from '../shared/schemas/quitGuard'
 import type { QuitGuardPayload } from '../shared/ipc/contract'
@@ -164,6 +170,12 @@ import { createExternalLinks } from './links/externalLinks'
 import { applicationMenuTemplate, installDevToolsToggle } from './appMenu/appMenu'
 import { createServerHealth } from './serverHealth'
 import { ServerHealthSchema, type ServerHealth } from '../shared/schemas/serverHealth'
+import { wireRemote, type RemoteWiring } from './remote/wireRemote'
+import { recentFolders } from './remote/recentFolders'
+import { remoteCommands } from './remote/commands'
+import { createSessionService, type SessionServiceDeps } from './sessions/sessionService'
+import type { ApiContext } from './api/registry'
+import type { RemoteState } from '../shared/schemas/remote'
 import { createStorageHealth } from './storageHealth'
 import { StorageHealthSchema, type StorageHealth } from '../shared/schemas/storageHealth'
 import { claimSingleInstance } from './lifecycle/singleInstance'
@@ -175,15 +187,17 @@ import { PROFILE, e2eDataDir } from './profile'
 import { createRendererIpc, rendererSource } from './ipc/trustedIpc'
 import { registerPtyIpc } from './ipc/registerPtyIpc'
 import { registerTerminalIpc } from './ipc/registerTerminalIpc'
+import { registerDriveIpc } from './ipc/registerDriveIpc'
 import { createStoreIpc } from './ipc/registerStoreIpc'
 import { createAppIpc } from './ipc/registerAppIpc'
 import {
   isExistingDirectory,
   readClaudeVersionRaw,
   registerLaunchIpc,
-  resolveClaudeOnDisk
+  resolveClaudeOnDisk,
+  type LaunchIpc
 } from './ipc/registerLaunchIpc'
-import { createWatchFeed, type LaunchBoardSeam } from './window/watchFeed'
+import { createSessionHub, hubReducers, type SessionHub } from './hub/sessionHub'
 import { makeCreateWindow } from './window/createWindow'
 
 // Smoke mode (Story 0.1 AC-3): when C9_SMOKE=1, the renderer runs a scripted
@@ -261,6 +275,14 @@ function pushServerHealth(health: ServerHealth): void {
   }
 }
 
+// The phone remote's state (spec 2026-11-25 §5) — pushed to the window on every health or device
+// change. `wireRemote` validates AT SOURCE before it calls this; the push re-checks nothing more.
+function pushRemoteState(state: RemoteState): void {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.webContents.isDestroyed()) win.webContents.send(CH.remoteState, state)
+  }
+}
+
 // Storage health (UX-06, UX-07) — store files that could not be read or written this run. Every
 // store reports into it; every new problem is pushed to the window (the notice), validated AT
 // SOURCE. Store name + code only, never a path.
@@ -316,18 +338,14 @@ const SHELL = process.env.SHELL || (process.platform === 'win32' ? 'powershell.e
 const ptys = new Map<Electron.WebContents, IPty>()
 
 // Story 3.1 (FR-10) — the ONE terminal manager. Embedded terminals are app-global like the
-// settings store (NOT window-scoped like the feed): the manager keys terminals by an opaque
+// settings store and the session hub (NOT window-scoped): the manager keys terminals by an opaque
 // terminalId and dispatches per-terminal, so it does not need per-window instances. It is
-// INDEPENDENT of both the PTY spike registry (`ptys`) and the per-window session-engine
-// registries (`reducers`/`trackers`) — a session delta must NEVER touch the PTY ports
+// INDEPENDENT of both the PTY spike registry (`ptys`) and the session hub (`hub`) — a session
+// delta must NEVER touch the PTY ports
 // (the engine and terminal transports are separate). Constructed in registerTerminalIpc
 // (after app-ready).
 let terminalManager: TerminalManager | null = null
 
-// Story 3.1 — which window opened each terminalId, so a dead-terminal push (onExit) routes to
-// the right renderer. Populated on terminal:open, consulted + pruned on exit/stop. A window
-// close prunes its terminals (teardownWindowTerminals). Keyed by the opaque terminalId (F6).
-const terminalOwners = new Map<string, Electron.WebContents>()
 // Card shell pane — the plain-shell companions of launched terminals (shellCompanion.ts). Built in
 // registerLaunchIpc (it needs the launch service); read at call time by the terminal:open/stop
 // handlers registered earlier, so it is nullable there.
@@ -358,53 +376,24 @@ const processSessions = createProcessSessionSourceFromFs()
 // UX-14 — Open/Resume refuse an id a live claude outside the app already runs (fails open).
 const runningElsewhere = createRunningElsewhereCheckFromFs()
 
-// UX-13 — the terminal each window's renderer shows in its focused view (null on the board),
-// pushed over CH.viewFocusedTerminal. Read by `isViewingSession` so the alert for the session the
-// operator is typing in is skipped. Deleted in teardownWatchFeed.
-const focusedTerminals = new Map<Electron.WebContents, string | null>()
+// The session hub (spec 2026-11-25 §1, hub/sessionHub.ts): the reducer, rules, tracker, notifier,
+// reminders, tray, hook server, API event hub and viewers, built ONCE at app-ready before the
+// window and kept until quit. Every IPC handler, the API listener and the quit guard read session
+// truth through it. Null until app-ready, and for good under SMOKE (no session engine there: its
+// hook listener would bind the port the packaged app holds).
+let hub: SessionHub | null = null
 
-// Rules — one engine per window (spec §2.6, settled in the Phase 2 plan): the reducer is per
-// window, so the engine lives exactly as long as the sessions it tags. Created in
-// registerWatchFeed, disposed in teardownWatchFeed (mirrors reminderSchedulers).
-const ruleEngines = new Map<Electron.WebContents, RulesEngine>()
-
-// Story 3.5 (SM-2) — one tracker reference per window, stored here so the app-global
-// telemetry IPC handler can look up `tracker.columnOf(id)` + `tracker.enteredColumnAt(id)`
-// when the acknowledge lands. SAME lifetime as the feed (constructed in registerWatchFeed,
-// removed in teardownWatchFeed). The tracker is created inside registerWatchFeed; we just
-// keep a reference here for the IPC handler's access pattern. [story 3.5 Task 4.1 / FROZEN-3]
-const trackers = new Map<Electron.WebContents, AttentionTracker>()
-
-// Story 4.2 (FR-14) — app-global reducer registry (ARCH-FORK-1 option A).
-// Mirrors the existing `trackers` map (same lifetime: set in registerWatchFeed, deleted in
-// teardownWatchFeed). The quit handler reads `reducer.snapshotMap()` via this map to compute
-// the live session count without restructuring registerWatchFeed. Single source of truth
-// (state.md): the reducer remains the authority; this is just a registry handle. The telemetry
-// handler ALREADY reads the app-global `trackers` map (defined above) — this is the same pattern.
-const reducers = new Map<Electron.WebContents, ReducerLike>()
-
-// Story 6.2/6.3 — per-window LAUNCH BOARD seam. The (app-global) terminal:open/stop handlers
-// and the manager onExit callback must reach the OWNING window's reducer + handleDelta
-// chokepoint — both are per-window closures inside registerWatchFeed, so this map routes to
-// them (same lifetime: set in registerWatchFeed, deleted in teardownWatchFeed; mirrors
-// `trackers`/`reducers`). The deltas take the SAME path as every c9watch/hook delta
-// (tracker → tray → enrich → ship gate). Absent entry (smoke mode / a race before the feed
-// wires) → the spawn/stop still works; only the board effect is skipped (never-crash — the
-// terminal is never blocked on the board).
-const launchBoardSeams = new Map<Electron.WebContents, LaunchBoardSeam>()
-
-// Programmatic API — the per-window seam + its event hub, EXACTLY the lifetime of the board seam
-// above (set in registerWatchFeed, dropped in teardownWatchFeed). Session truth is per window; the
-// LISTENER is app-global and reads the single window's seam (`BrowserWindow.getAllWindows()[0]`),
-// answering `no_window` when there is none. The hub is held in its own map only so the teardown can
-// clear its subscribers — nothing else reads it.
-const apiSeams = new Map<Electron.WebContents, ApiSeam>()
+// What `registerLaunchIpc` returns, kept for the phone's Past session Open (`past.open`), which
+// reuses the desktop's Open seams. Null until app-ready, and for good under SMOKE.
+let launchIpc: LaunchIpc | null = null
 
 // Programmatic API — the bearer token store (its own 0600 file in userData) and the listener's
 // lifecycle. Both built after app-ready; null until then. The lifecycle is the ONLY thing that
 // starts or stops the listener — settings drive it (`apply`), quit ends it (`stop`).
 let apiTokenStore: ApiTokenStore | null = null
 let apiLifecycle: ApiLifecycle | null = null
+/** The phone remote (remote/wireRemote.ts): null until app-ready. */
+let remote: RemoteWiring | null = null
 
 // Custom themes — the folder scanner and the apply lifecycle, built after app-ready (userData).
 let themeScanner: ThemeScanner | null = null
@@ -437,50 +426,41 @@ function apiLog(message: string): void {
 // pendingGuard is true while the operator is viewing the Quit-guard modal.
 const quitGuardState: QuitGuardState = { isQuitting: false, pendingGuard: false }
 
-// Story 4.1 (FR-13) — stop every terminal this window owned (explicit-MAIN teardown).
-// Called from the `on('closed')` per-window path AND shared with teardownAllSessions
-// (via the clearTerminalOwners dep) so there is ONE teardown contract: always explicit
-// in MAIN, never incidental via a renderer unmount (B-1/M-2 hard constraint).
-// Idempotent: after teardownAllSessions runs (on `before-quit`) the terminalOwners map
-// is already clear, so this loop is a safe no-op on a normal app-quit close.
+// Story 4.1 (FR-13) — stop every terminal on the window's `closed` (explicit-MAIN teardown). A
+// terminal belongs to the app, not to a window (spec 2026-11-25 §2), and `closed` happens only on
+// quit (a title-bar close minimizes), so this stops them all, the same way `teardownAllSessions`
+// does on `before-quit` (which normally ran first: this is then a safe no-op). One teardown
+// contract: always explicit in MAIN, never incidental via a renderer unmount (B-1/M-2 hard
+// constraint).
 //
-// Past sessions (D-3) — the window's live sessions are ARCHIVED first: `stop()` fires no onExit,
-// so nothing else would. That needs this window's board seam, which `teardownWatchFeed` drops —
-// so the `closed` handler runs THIS before teardownWatchFeed.
-function teardownWindowTerminals(wc: Electron.WebContents): void {
-  archiveLiveSessions(wc)
-  for (const [terminalId, owner] of [...terminalOwners.entries()]) {
-    if (owner === wc) {
-      terminalOwners.delete(terminalId)
-      // B-1/M-2: explicit stop in MAIN — port.close() THEN pty.kill() (FROZEN #1/#2;
-      // architecture.md:554). NEVER rely on a renderer FocusedSession/EmbeddedTerminal
-      // unmount to kill the PTY (that is the exact B-1 path; App.tsx ~199-203 WARNING).
-      terminalManager?.stop(terminalId)
-      // Card shell pane — drop the companion entry (its own pty is stopped by this loop too).
-      shellCompanions?.stopFor(terminalId)
-    }
-  }
+// Past sessions (D-3) — the live sessions are ARCHIVED first: `stop()` fires no onExit, so nothing
+// else would. That needs the hub's board, which `hub.dispose()` stops — so the `closed` handler
+// runs THIS before the hub lets go.
+function teardownWindowTerminals(): void {
+  archiveLiveSessions()
+  // B-1/M-2: explicit stop in MAIN — every port.close() THEN pty.kill() (FROZEN #1/#2;
+  // architecture.md:554). NEVER rely on a renderer FocusedSession/EmbeddedTerminal unmount to kill
+  // the PTY (that is the exact B-1 path; App.tsx ~199-203 WARNING).
+  terminalManager?.destroyAll()
+  // Card shell pane — drop the companion entries (their own ptys went with destroyAll).
+  hub?.clearTerminals()
 }
 
-/** Past sessions (D-3) — archive every live launched session, or only the ones `only` owns, for
- *  the paths that end sessions WITHOUT an onExit (quit: `teardownAllSessions`; window close:
- *  `teardownWindowTerminals`). Each one leaves through its window's `removeLaunched(…, 'archive')`,
- *  the SAME chokepoint as a pty exit. The decision is `archiveBoundSessions` (launchRemoval.ts,
- *  unit-tested): idempotent, and it never throws (a failure logs a code; the quit goes on). */
-function archiveLiveSessions(only?: Electron.WebContents): void {
+/** Past sessions (D-3) — archive every live launched session, for the paths that end sessions
+ *  WITHOUT an onExit (quit: `teardownAllSessions`; window close: `teardownWindowTerminals`). Each
+ *  one leaves through the hub's `removeLaunched(…, 'archive')`, the SAME chokepoint as a pty exit.
+ *  The decision is `archiveBoundSessions` (launchRemoval.ts, unit-tested): idempotent, and it never
+ *  throws (a failure logs a code; the quit goes on). */
+function archiveLiveSessions(): void {
   archiveBoundSessions(
     launchService,
-    (terminalId, sessionId) => {
-      const wc = terminalOwners.get(terminalId)
-      if (wc !== undefined) launchBoardSeams.get(wc)?.removeLaunched(sessionId, 'archive')
-    },
-    (message) => console.warn(message),
-    only === undefined ? undefined : (terminalId) => terminalOwners.get(terminalId) === only
+    (_terminalId, sessionId) => hub?.removeLaunched(sessionId, 'archive'),
+    (message) => console.warn(message)
   )
 }
 
-// Story 2.4 — the ONE app-global settings store. Settings are app-global (NOT window-scoped
-// like the feed/tray), so this is a single instance for the whole app, constructed AFTER
+// Story 2.4 — the ONE app-global settings store. Settings are app-global (NOT window-scoped),
+// so this is a single instance for the whole app, constructed AFTER
 // app-ready (electron-store needs userData). A null until then; registerSettingsIpc reads it.
 let settingsStore: SettingsStore | null = null
 
@@ -493,19 +473,15 @@ function requireWorkspacesStore(): WorkspacesStore {
   return workspacesStore
 }
 
-/** Workspaces — the live-session guard (spec W-6). A workspace with ANY card in ANY window
- *  cannot be deleted. Reads every window's reducer snapshot; keyed on the stable session id. */
+/** Workspaces — the live-session guard (spec W-6). A workspace with ANY card cannot be deleted.
+ *  Reads the hub's reducer snapshot; keyed on the stable session id. */
 function hasLiveSessions(workspaceId: string): boolean {
-  for (const seam of launchBoardSeams.values()) {
-    if (seam.hasSessionsInWorkspace(workspaceId)) return true
-  }
-  return false
+  return hub?.hasSessionsInWorkspace(workspaceId) ?? false
 }
 
-/** Past sessions — a live card in ANY window blocks a second Open of the same id. */
+/** Past sessions — a live card blocks a second Open of the same id. */
 function isSessionLive(sessionId: string): boolean {
-  for (const seam of launchBoardSeams.values()) if (seam.hasSession(sessionId)) return true
-  return false
+  return hub?.hasSession(sessionId) ?? false
 }
 
 /** Workspaces — the scoped-config cascade (persistence/workspaceCascade.ts). Runs ONLY after a
@@ -526,9 +502,7 @@ function cascade(workspaceId: string): void {
     pastSessions: pastSessionsStore,
     // A deleted workspace had no live cards (W-6), so this cancels nothing today; it keeps the
     // timers honest if that guard ever loosens.
-    onRulesRemoved: () => {
-      for (const engine of ruleEngines.values()) engine.onRulesRemoved()
-    }
+    onRulesRemoved: () => hub?.rules.onRulesRemoved()
   })
 }
 
@@ -606,7 +580,7 @@ const memoryEnabled = (): boolean => (settingsStore?.get() ?? DEFAULT_SETTINGS).
 const memoryStore = (): MemoryStore | null => memory?.store ?? null
 /** The live card's stamp, as the memory tools and the extractor read it. */
 const sessionMeta = liveSessionMeta({
-  boards: () => launchBoardSeams.values(),
+  boards: () => (hub === null ? [] : [hub]),
   tasksForSession: (id) => goalsStore?.tasksForSession(id) ?? []
 })
 // The memory server (`/mcp/memory` on the hook listener, memory/memoryLaunch.ts): its tokens are its
@@ -624,6 +598,22 @@ const memoryMcp = createMemoryMcp({
   commands: () => memory?.commands ?? null,
   activity: memoryActivity,
   now: () => Date.now(),
+  log: (line) => console.warn(line)
+})
+// The file transfer's stores (spec 2026-11-27), built in the ready block before the past-sessions
+// store (its delete hooks reach the uploads) and the hub. Null under SMOKE (smoke shares userData;
+// the upload store sweeps it) and before app-ready.
+let uploadStore: UploadStore | null = null
+let offerStore: OfferStore | null = null
+// The files server (`/mcp/files` on the hook listener, files/filesMcp.ts): its tokens are its own,
+// its config files share the goals server's folder, and every lookup is read when the tool runs.
+const filesMcp = createFilesMcp({
+  dir: () => app.getPath('userData'),
+  report: storageHealth.reporterFor('remote'),
+  offers: () => offerStore,
+  folderOf: (id) => hub?.getSession(id)?.projectPath ?? null,
+  terminalIdFor: (id) => hub?.terminalIdFor(id) ?? null,
+  phonePaired: () => remote?.paired() ?? false,
   log: (line) => console.warn(line)
 })
 // One run's `claude --version` reads (R37): the launch gate reads through it; a memory save reuses
@@ -685,9 +675,23 @@ const markMemorySessionsDeleted = (sessionIds: readonly string[]): void =>
     sessionIds,
     (line) => console.warn(line)
   )
-const pastSessionsMemory = {
-  onRemove: (sessionId: string): void => markMemorySessionsDeleted([sessionId]),
-  onDropped: markMemorySessionsDeleted
+/** A deleted session's uploads folder goes with it (files/filesDeleted.ts); an archive keeps it. */
+const markFilesSessionsDeleted = (sessionIds: readonly string[]): void =>
+  markSessionsDeletedInFiles(
+    () => uploadStore,
+    sessionIds,
+    (line) => console.warn(line)
+  )
+/** The past-sessions store's delete hooks: memory marks, the uploads go. */
+const pastSessionsDeleteHooks = {
+  onRemove: (sessionId: string): void => {
+    markMemorySessionsDeleted([sessionId])
+    markFilesSessionsDeleted([sessionId])
+  },
+  onDropped: (sessionIds: readonly string[]): void => {
+    markMemorySessionsDeleted(sessionIds)
+    markFilesSessionsDeleted(sessionIds)
+  }
 }
 /** The memory push: any change, whoever made it, tells every window to list again. */
 function pushMemoryChanged(): void {
@@ -711,11 +715,8 @@ function ruleLookups(): Pick<RulesStoreOptions, 'lookupTag' | 'lookupTemplate'> 
   }
 }
 
-// Story 6.4 — the native session engine, one per window: `registerWatchFeed` on ready-to-show,
-// `teardownWatchFeed` on close (window/watchFeed.ts). The maps passed in are shared with the IPC
-// handlers here; the maps only the feed uses live inside it.
 // The bridge mod's latest report per live session (spec 2026-10-18 §2). App-global: Context asks
-// by session id; each window's hook listener feeds it.
+// by session id; the hub's hook listener feeds it.
 const sessionSetup = createSessionSetup({
   // A session on a board now: a removed or rebound-away id is not (the launched set never shrinks).
   isKnown: isSessionLive,
@@ -766,7 +767,7 @@ const goalMcp = (() => {
 })()
 
 // The hook channel (T-D13): one secret per spawn in the URL claude's hooks and the bridge mod post
-// to, memory only, app-global (each window's hook listener checks it). Each session's `--settings`
+// to, memory only, app-global (the hub's hook listener checks it). Each session's `--settings`
 // file carries it in userData; both follow the card (window/cardState.ts).
 const hookChannel = createHookChannel()
 const hookSettingsFiles = createHookSettingsFiles({
@@ -774,44 +775,45 @@ const hookSettingsFiles = createHookSettingsFiles({
   log: (line) => console.warn(line)
 })
 
-const { registerWatchFeed, teardownWatchFeed } = createWatchFeed({
-  smoke: SMOKE,
-  reducers,
-  trackers,
-  focusedTerminals,
-  ruleEngines,
-  launchBoardSeams,
-  isSessionLive,
-  hookChannel,
-  hookSettingsFiles,
-  apiSeams,
-  launchedSet,
-  sessionSetup,
-  livePastSessions,
-  orphanRegistry,
-  processSessions,
-  serverHealth,
-  getLaunchService: () => launchService,
-  getTerminalManager: () => terminalManager,
-  getShellCompanions: () => shellCompanions,
-  getSettingsStore: () => settingsStore,
-  getTagsStore: () => tagsStore,
-  getPastSessionsStore: () => pastSessionsStore,
-  requireWorkspacesStore,
-  rulesSnapshot,
-  apiLog,
-  getGoalsStore: () => goalsStore,
-  goalMcp,
-  memoryMcp,
-  memoryActivity,
-  getMemoryStore: memoryStore,
-  getMemoryCommands: () => memory?.commands ?? null,
-  extractor
-})
+/** The session hub (spec 2026-11-25 §1), built once in the ready block unless SMOKE. Its stores
+ *  are GETTERS: some are built later in the ready block or swapped by the quit. */
+function buildSessionHub(): SessionHub {
+  return createSessionHub({
+    isSessionLive,
+    hookChannel,
+    hookSettingsFiles,
+    launchedSet,
+    sessionSetup,
+    livePastSessions,
+    orphanRegistry,
+    processSessions,
+    serverHealth,
+    getLaunchService: () => launchService,
+    getTerminalManager: () => terminalManager,
+    getShellCompanions: () => shellCompanions,
+    getSettingsStore: () => settingsStore,
+    getTagsStore: () => tagsStore,
+    getPastSessionsStore: () => pastSessionsStore,
+    requireWorkspacesStore,
+    rulesSnapshot,
+    apiLog,
+    getGoalsStore: () => goalsStore,
+    goalMcp,
+    memoryMcp,
+    memoryActivity,
+    getMemoryStore: memoryStore,
+    getMemoryCommands: () => memory?.commands ?? null,
+    extractor,
+    filesMcp,
+    ...(uploadStore === null || offerStore === null
+      ? {}
+      : { filesStores: { offers: offerStore, uploads: uploadStore } })
+  })
+}
 
 // Story 3.5 (SM-2) — the ONE app-global telemetry store. Append-only JSONL in userData
 // (AR-9: no database; Zod-validated + versioned; corrupt read → back up + start fresh).
-// Null until AFTER app-ready (app.getPath('userData') needs ready). The per-window tracker
+// Null until AFTER app-ready (app.getPath('userData') needs ready). The hub's tracker
 // is consulted by the IPC handler — reads `tracker.columnOf(id)` + `tracker.enteredColumnAt(id)`.
 let telemetryStore: TelemetryStore | null = null
 
@@ -845,10 +847,7 @@ const {
   requireTagsStore,
   requireRulesStore,
   requireGoalsStore,
-  launchBoardSeams,
-  apiSeams,
-  ruleEngines,
-  trackers,
+  getHub: () => hub,
   launchedSet,
   claudeVersionAllowsLaunch,
   proposals: goalMcp.proposals,
@@ -893,6 +892,75 @@ function claudeVersionAllowsLaunch(): boolean {
 function claudeVersionAllowsApiLaunch(): boolean {
   return claudeVersionGate.allowsApiLaunch()
 }
+
+/**
+ * What an API or remote command may reach (`api/registry.ts` `ApiContext`), built once per listener
+ * start and once for the phone's sessions. Read at call time: the stores and the hub come and go
+ * with app-ready and quit.
+ */
+function buildCommandContext(): ApiContext {
+  const sessionServiceDeps: SessionServiceDeps = {
+    getHub: () => hub,
+    getTerminalManager: () => terminalManager,
+    getPastSessionsStore: () => pastSessionsStore,
+    getLaunchService: () => launchService,
+    getShellCompanions: () => shellCompanions
+  }
+  return {
+    // Session truth is the hub's; with no window attached (gone, or not ready yet) the hub
+    // gives no board seam and the reads answer `no_window` (503, retryable) instead of
+    // inventing a board of its own.
+    seam: () => hub?.apiSeam() ?? null,
+    // A create spawns in main (`hub.launchAndSpawn`), so it needs no window. No hub (SMOKE)
+    // launches nothing: the create answers `no_window` as it always did there.
+    launcher: () => hub?.launchSeam() ?? null,
+    // NARROW on purpose (`Pick<…, 'get'>` / `'activeId' | 'get'`): the API reads the
+    // operator's own config, it is never a second write path into it.
+    templates: requireTemplatesStore(),
+    workspaces: requireWorkspacesStore(),
+    // The SAME version gate the in-app launch runs, so an API create cannot spawn a claude
+    // the `+ New session` popover would refuse — but its API face: no desktop error box
+    // (the caller gets 503 `claude_version`) and no shell probe per retry (R25).
+    claudeVersionAllowsLaunch: claudeVersionAllowsApiLaunch,
+    // UX-11 — `409 folder_missing` before the launch, never a 201 for a card that dies.
+    isDirectory: isExistingDirectory,
+    // SEC-6 — the same bind signal `hookSettingsPathForSpawn` (ipc/registerLaunchIpc.ts) reads:
+    // no bind, no create.
+    hooksListening: () => serverHealth.hookListening(),
+    now: Date.now,
+    spawnTimeoutMs: API_SPAWN_TIMEOUT_MS,
+    log: apiLog,
+    // The hub's reads and its one launch (spec 2026-11-25 §8). No hub (SMOKE) answers empty and
+    // refuses a launch: the remote is never wired there either.
+    hub: {
+      remoteSessions: () => hub?.remoteSessions() ?? [],
+      launchAndSpawn: (req) => {
+        if (hub === null) throw new Error('hub not initialized')
+        return hub.launchAndSpawn(req)
+      },
+      respawnDead: (terminalId) => hub?.respawnDead(terminalId) ?? 'unknown_terminal',
+      hasSession: (sessionId) => hub?.hasSession(sessionId) ?? false
+    },
+    sessionService: createSessionService(sessionServiceDeps, (terminalId) =>
+      hub?.terminalGone(terminalId)
+    ),
+    // The distinct folders of the live cards and the archived records, from main's own records.
+    recentFolders: () =>
+      recentFolders(
+        (hub?.list() ?? []).map((s) => ({ folder: s.projectPath, at: s.launchedAt ?? 0 })),
+        (pastSessionsStore?.list() ?? []).map((r) => ({ folder: r.cwd, at: r.endedAt }))
+      ),
+    // The phone's Past sessions: the store's own list, and the desktop's Open through the launch
+    // IPC (`LaunchIpc.openPast`, the same seams `CH.pastSessionOpen` binds).
+    pastSessions: {
+      list: () => pastSessionsStore?.list() ?? [],
+      open: (id) => {
+        if (launchIpc === null) throw new Error('launch service not initialized')
+        return launchIpc.openPast(id)
+      }
+    }
+  }
+}
 // External links — the ONE opener. `shell.openExternal` is the cross-platform call (xdg-open on
 // Linux, `open` on macOS, ShellExecute on Windows); the gate in front of it allows http(s) only.
 const externalLinks = createExternalLinks({ openExternal: (url) => shell.openExternal(url) })
@@ -908,9 +976,9 @@ const createWindow = makeCreateWindow({
   ptys,
   getSettingsStore: () => settingsStore,
   getApiLifecycle: () => apiLifecycle,
+  getRemote: () => remote,
   getThemeLifecycle: () => themeLifecycle,
-  registerWatchFeed,
-  teardownWatchFeed,
+  getHub: () => hub,
   teardownWindowTerminals,
   rendererLoaded: (wc) => extractResults.ready(wc)
 })
@@ -926,8 +994,7 @@ const { registerServerHealthIpc, registerLinksIpc, registerClipboardIpc, registe
     archiveLiveSessions,
     quitExtractor,
     getTerminalManager: () => terminalManager,
-    terminalOwners,
-    reducers,
+    getHub: () => hub,
     launchedSet
   })
 
@@ -1210,6 +1277,24 @@ app
       removeLegacyHookSettings(app.getPath('userData'), (line) => console.warn(line))
     }
 
+    // The file transfer's stores — before the past-sessions store (a load that drops records
+    // removes their uploads) and the hub. Not under SMOKE (the upload store sweeps userData).
+    if (!SMOKE) {
+      uploadStore = createUploadStore({
+        dir: app.getPath('userData'),
+        now: () => Date.now(),
+        report: storageHealth.reporterFor('uploads'),
+        log: (line) => console.warn(line)
+      })
+      offerStore = createOfferStore({
+        now: () => Date.now(),
+        random: () => randomBytes(16).toString('hex'),
+        userData: app.getPath('userData'),
+        // The native realpath: it returns the on-disk case the fence compares (offerStore.ts).
+        fs: { realpath: realpathSync.native, stat: statSync, access: accessSync }
+      })
+    }
+
     // Memory — after tags and goals (its filters name them). Not under SMOKE (memoryStartup.ts).
     memory = openMemory({
       smoke: SMOKE,
@@ -1263,7 +1348,7 @@ app
             hasTranscript: archiveHasTranscript,
             report: storageHealth.reporterFor('past_sessions'),
             reportMemory: storageHealth.reporterFor('past_sessions_memory'),
-            ...pastSessionsMemory
+            ...pastSessionsDeleteHooks
           })
     } catch {
       // Code ONLY — never the error: a SyntaxError message quotes file content, and a record
@@ -1275,7 +1360,7 @@ app
       pastSessionsStore = createPastSessionsStore({
         workspaceExists,
         hasTranscript: archiveHasTranscript,
-        ...pastSessionsMemory
+        ...pastSessionsDeleteHooks
       })
     }
     registerPastSessionsIpc()
@@ -1325,17 +1410,16 @@ app
     terminalManager = registerTerminalIpc({
       ipc,
       shell: SHELL,
-      terminalOwners,
-      launchBoardSeams,
-      reducers,
-      focusedTerminals,
+      getHub: () => hub,
       orphanRegistry,
       getTerminalManager: () => terminalManager,
       getLaunchService: () => launchService,
-      getShellCompanions: () => shellCompanions,
-      requireWorkspacesStore,
-      rulesSnapshot
+      getShellCompanions: () => shellCompanions
     })
+
+    // The drive and e2e profiles' fake-phone hook (`CH.driveFakePhoneView`): registered by `registerDriveIpc`
+    // in those profiles only (guard `tests/main/driveIpc.guard.test.ts`).
+    registerDriveIpc(PROFILE.name, { ipc, getHub: () => hub })
 
     // Story 3.2 (FR-11) — register the launch IPC ONCE (after the terminal manager exists, since
     // the launch service spawns through it). Mirrors registerTerminalIpc single-registration.
@@ -1343,8 +1427,7 @@ app
       ipc,
       shell: SHELL,
       serverHealth,
-      terminalOwners,
-      launchBoardSeams,
+      getHub: () => hub,
       launchedSet,
       runningElsewhere,
       hasTranscript,
@@ -1408,6 +1491,25 @@ app
           launch,
           previousSessionId
         ),
+      // Files: the uploads folder while the phone remote is on, the files server while the hook
+      // listener is ours too (files/filesLaunch.ts). No upload store (SMOKE): the switch is off.
+      filesSpawnExtras: (sessionId, previousSessionId) =>
+        filesSpawnExtras(
+          {
+            enabled: () => remote?.enabled() ?? false,
+            hookListening: () => serverHealth.hookListening(),
+            tokens: filesMcp.tokens,
+            configs: filesMcp.configs,
+            url: FILES_MCP_URL,
+            uploadsRoot: () => {
+              if (uploadStore === null) throw new Error('upload store not initialized')
+              return uploadStore.root()
+            },
+            log: (line) => console.warn(line)
+          },
+          sessionId,
+          previousSessionId
+        ),
       // A Reopen carries the memory goal and the planner record; a planner spawn records its goal.
       carrySessionGoal: (prev, next) =>
         memoryStep(
@@ -1436,6 +1538,27 @@ app
     })
     launchService = launch.launchService
     shellCompanions = launch.shellCompanions
+    launchIpc = launch
+
+    // Ctrl+click on a path in a terminal (links/filePaths.ts): main resolves it against its own
+    // record of the terminal's folder; a runnable file is shown in its folder, never opened.
+    registerFilePathIpc(ipc, {
+      folderOf: (terminalId) =>
+        terminalFolder(
+          {
+            sessionIdForTerminal: (t) => hub?.sessionIdForTerminal(t) ?? null,
+            projectPathOf: (id) => hub?.getSession(id)?.projectPath ?? null,
+            cwdFor: (t) => shellCompanions?.cwdFor(t) ?? null
+          },
+          terminalId
+        ),
+      home: homedir(),
+      isFile: isExistingFile,
+      isRunnable: (path) => isRunnable(path),
+      openPath: (path) => shell.openPath(path),
+      showItemInFolder: (path) => shell.showItemInFolder(path),
+      log: (line) => console.warn(line)
+    })
 
     // Story 4.2 (FR-14) — register the quit-guard IPC ONCE (app:request-quit, quit:confirm,
     // quit:cancel). Single-registration mirrors the established pattern above.
@@ -1490,32 +1613,7 @@ app
         })
         const server: ApiServer = createApiServer({
           commands: apiCommands,
-          context: {
-            // Session truth is per WINDOW; the listener is app-global. It reads the single
-            // window's seam, and a window that is gone (or was never ready) answers `no_window`
-            // (503, retryable) instead of the API inventing a board of its own.
-            seam: () => {
-              const win = BrowserWindow.getAllWindows()[0]
-              if (win === undefined || win.webContents.isDestroyed()) return null
-              return apiSeams.get(win.webContents) ?? null
-            },
-            // NARROW on purpose (`Pick<…, 'get'>` / `'activeId' | 'get'`): the API reads the
-            // operator's own config, it is never a second write path into it.
-            templates: requireTemplatesStore(),
-            workspaces: requireWorkspacesStore(),
-            // The SAME version gate the in-app launch runs, so an API create cannot spawn a claude
-            // the `+ New session` popover would refuse — but its API face: no desktop error box
-            // (the caller gets 503 `claude_version`) and no shell probe per retry (R25).
-            claudeVersionAllowsLaunch: claudeVersionAllowsApiLaunch,
-            // UX-11 — `409 folder_missing` before the launch, never a 201 for a card that dies.
-            isDirectory: isExistingDirectory,
-            // SEC-6 — the same bind signal `hookSettingsPathForSpawn` (ipc/registerLaunchIpc.ts) reads:
-            // no bind, no create.
-            hooksListening: () => serverHealth.hookListening(),
-            now: Date.now,
-            spawnTimeoutMs: API_SPAWN_TIMEOUT_MS,
-            log: apiLog
-          },
+          context: buildCommandContext(),
           // A GETTER, never the value: a Regenerate takes effect on the very next request, with no
           // restart and without dropping the open streams.
           token: () => store.current(),
@@ -1541,6 +1639,31 @@ app
     if (SMOKE) apiLifecycle.apply({ apiEnabled: true, apiPort: 0 })
     registerApiIpc()
 
+    // The phone remote — nothing binds here either: the stored switch is applied on the window's
+    // first `did-finish-load` (createWindow). Does nothing under SMOKE.
+    remote = wireRemote({
+      dir: app.getPath('userData'),
+      ipc,
+      push: pushRemoteState,
+      report: storageHealth.reporterFor('remote'),
+      smoke: SMOKE,
+      // The file routes and the offer list (spec 2026-11-27); none under SMOKE.
+      ...(uploadStore === null || offerStore === null
+        ? {}
+        : { files: { uploads: uploadStore, offers: offerStore } }),
+      // Read when the first phone connects: the hub, the manager and the stores exist by then.
+      sessionDeps: () =>
+        hub === null || terminalManager === null
+          ? null
+          : {
+              hub,
+              terminals: terminalManager,
+              commands: remoteCommands,
+              context: buildCommandContext(),
+              appVersion: app.getVersion()
+            }
+    })
+
     await modsInstalled
 
     // NOTE: there is NO hook registration step — not here, not per-launch. The hook block is
@@ -1553,6 +1676,10 @@ app
     // — they post to the bare URL, which has no channel token and is answered 401 — so one
     // prompt still yields exactly one accepted POST. Deleting an operator's settings entries
     // unasked would be a worse footprint than the one this change removes.
+
+    // The session hub — before the window, so session truth never depends on it (spec
+    // 2026-11-25 §1). Its hook listener binds here. None under SMOKE.
+    if (!SMOKE) hub = buildSessionHub()
 
     createWindow()
 
@@ -1597,12 +1724,10 @@ app.on('before-quit', (e) => {
   // this). Return immediately so teardown is NOT called twice and the quit proceeds normally.
   if (quitGuardState.isQuitting) return
 
-  // The main window's webContents — needed to push the guard payload to the renderer.
-  // We use BrowserWindow.getAllWindows() (the single window) so this is not captured at
-  // module scope (it only exists after createWindow()). A null/destroyed wc → no push; the
-  // nothing-live path still runs teardown cleanly (the guard is a renderer-only concern).
-  const mainWin = BrowserWindow.getAllWindows()[0]
-  const wc = mainWin?.webContents
+  // The window the hub has attached — needed to push the guard payload to the renderer. No
+  // window (or a destroyed one) → no push; the nothing-live path still runs teardown cleanly
+  // (the guard is a renderer-only concern).
+  const win = hub?.window() ?? null
 
   const showed = handleBeforeQuit(quitGuardState, {
     teardownAllSessions,
@@ -1613,11 +1738,12 @@ app.on('before-quit', (e) => {
       // count did not see still gets its record). Runs only when this quit goes ahead.
       archiveLiveSessions: () => archiveLiveSessions(),
       terminalManager,
-      clearTerminalOwners: () => terminalOwners.clear()
+      // The hub owns what is known per terminal now (spec 2026-11-25 §2).
+      clearTerminalOwners: () => hub?.clearTerminals()
     },
     computeLiveLaunchedSessions,
     computeDeps: {
-      reducers: reducers.values(),
+      reducers: hubReducers(hub),
       isLaunched: (id) => launchedSet.has(id)
     },
     // The guard modal is only useful if the operator can SEE it. A title-bar close MINIMIZES
@@ -1632,17 +1758,15 @@ app.on('before-quit', (e) => {
     // never-crash: a raise failure must not cost the operator the guard, so the push proceeds
     // regardless. Log a code ONLY (no window/session values).
     raiseWindow: () => {
-      if (!mainWin || mainWin.isDestroyed()) return
+      if (win === null || win.isDestroyed()) return
       try {
-        if (mainWin.isMinimized()) mainWin.restore()
-        mainWin.show()
-        mainWin.focus()
+        win.raise()
       } catch {
         console.warn('[c9watch][quit] code=quit_guard_raise_failed')
       }
     },
     pushGuard: (payload: QuitGuardPayload) => {
-      if (!wc || wc.isDestroyed()) return
+      if (win === null || win.isDestroyed()) return
       // Validate AT SOURCE before send: main→renderer delta must be well-formed (zod-boundaries.md).
       const r = QuitGuardPayloadSchema.safeParse(payload)
       if (!r.success) {
@@ -1653,7 +1777,7 @@ app.on('before-quit', (e) => {
         )
         return
       }
-      wc.send(CH.quitGuardShow, r.data)
+      win.send(CH.quitGuardShow, r.data)
     },
     proceedQuit: () => app.quit()
   })
@@ -1675,6 +1799,7 @@ app.on('before-quit', (e) => {
 // contained and logged by code).
 app.on('will-quit', () => {
   apiLifecycle?.stop()
+  remote?.stop()
   // Memory — close the WAL database cleanly. Null first, so a late invoke answers
   // `memory_unavailable` instead of touching a closed file; `close` never throws.
   const closing = memory

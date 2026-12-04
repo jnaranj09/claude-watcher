@@ -1,6 +1,6 @@
 // Attention reminders — the PIPELINE test (main-unit / node project).
 //
-// Mirrors production (`main/index.ts#registerWatchFeed` + `handleDelta`): the REAL reducer, the
+// Mirrors production (`hub/sessionEngine.ts` `handleDelta`): the REAL reducer, the
 // REAL tracker, the REAL scheduler and the REAL notifier (fake factory), with the same
 // launched-only gate on both the first alert and the reminders. `remind` is the SAME
 // `createReminderSink` factory index.ts wires (F1, final-review fix wave) — not a copy of its

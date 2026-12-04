@@ -115,7 +115,7 @@ export function killLaunchedClaudes(rootPid: number): void {
 }
 
 /** A process's argv (NUL-separated), or [] on a gone/denied process. */
-function argvOf(pid: number): string[] {
+export function argvOf(pid: number): string[] {
   try {
     return readFileSync(`/proc/${pid}/cmdline`).toString('utf8').split('\0')
   } catch {

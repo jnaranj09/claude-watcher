@@ -1,7 +1,7 @@
 ---
 title: 'Ideas board'
 description: 'This file lists new Feature ideas, fixes and changes for the project. They are here because they havent been implemented yet. It also tracks their status. When an feature is implemented or rejected it is simply removed from the file. If an idea needs expanding or additional info, the item below should point to an external file to keep this one just a list'
-last_modified: 2026-11-18
+last_modified: 2026-11-26
 allowed_statuses: [pending_review, approved, in_progress]
 allowed_efforts: [low_effort, medium_effort, high_effort, large_effort]
 ---
@@ -84,11 +84,15 @@ allowed_efforts: [low_effort, medium_effort, high_effort, large_effort]
 - **Remove the memory-goal cleanup**: Remove the memory-goal cleanup (`sessionGoalStart.ts`, `memoryRegroupedAt`) once the owner's packaged profile has run it (its marker is set). `pending_review` `low_effort`
 - **Archive empty memory goals**: Archive memory goals with no open tasks once one workspace holds 100 memory goals. `pending_review` `medium_effort`
 - **Rank touched and planned tasks in the extraction scope**: Rank a session's `touchedBy` tasks, and a planner's planned-goal tasks, with its linked ones in the extraction scope (`scopeTasksForExtract`). `pending_review` `low_effort`
+- **One `createSessionMcp` helper for goals, memory and files**: The three app MCP servers (`goals/`, `memory/memoryLaunch.ts` `createMemoryMcp`, `files/filesMcp.ts` `createFilesMcp`) each build their own tokens, config files and endpoint the same way. A third copy is a maintainability rule-4 candidate: one helper that takes the server name, area, tools and reporter. `pending_review` `low_effort`
+- **Sweep the phone's shared-file cache at a cold start**: A file shared into the phone app is copied into `cache/shared/` and released after its upload settles; if the app is killed mid-upload the copy stays. Sweep that folder in the native module (`mobile/modules/remote-service`) when the app starts cold. `pending_review` `low_effort`
+- **Close the parent-folder swap race on a download**: A download opens the offered file with `O_NOFOLLOW` on its last path part and checks its size with `fstat`, but a PARENT folder swapped for a symlink between the offer store's re-check and the open is not caught (threat model T-P11). Record the file's dev+ino when it is offered and compare them after the open. `pending_review` `low_effort`
 
 ---
 
 ## Bugs
 
+- **zod 4.4.3 has a HIGH advisory**: `npm audit` flags zod 4.4.3 with GHSA-mrhx-c7xc-m3w5 (memory exhaustion while validating oversized constrained collections; fixed in 4.6.6, audit suggests 4.6.7, a minor bump). Both the desktop and `mobile/` pin 4.4.3, and every untrusted input (hook, API, remote listener, phone frames) is checked with zod. Bump both pins together, check `npx expo install --check` for mobile, and run every gate. `pending_review` `low_effort`
 - **An open Goals task row squeezes its title**: On the Goals sheet, a task row opened with `▾` squeezes its title to about one letter per line. `pending_review` `low_effort`
 - **Escape on an open Select in Settings closes Settings**: `Select.tsx` handles Escape only in the list's keydown; focus stays on the trigger, so Escape bubbles to the dialog frame and closes the whole Settings dialog instead of the list. `pending_review` `low_effort`
 - **A refused Delete stays armed, and the store-write toast's title is cut**: When the disk refuses a dialog Delete, its button stays armed (`Confirm delete`) until it loses focus, and the `store_write_failed` toast's title is cut with `…`. `pending_review` `low_effort`

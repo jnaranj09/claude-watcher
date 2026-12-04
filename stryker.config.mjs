@@ -1,7 +1,10 @@
-// StrykerJS: mutation testing of the core modules, run in the release clean-up pass
-// (`.claude/rules/release.md` step 0), never in the gate, hooks or CI. A surviving mutant ends as
-// a killing test, an IdeasBoard item, or a one-line reason (e.g. an equivalent mutant).
+// StrykerJS: mutation testing of the core modules (`mutate` below), run in the release clean-up
+// pass (`.claude/rules/release.md` step 0), never in the hooks. A surviving mutant ends as a killing
+// test, an IdeasBoard item, or a one-line reason (e.g. an equivalent mutant).
 // One file: `npm run mutate -- --mutate src/main/c9watch/reducer.ts`.
+// On a pull request or a push to main, CI (`ci.yml` → `mutation-run`) runs this config with
+// `--mutate` set to the files the change touches (scope in `mutation.json`); `mutation-gate` scores them
+// (`.claude/rules/testing.md` "Which layer").
 export default {
   testRunner: 'vitest',
   vitest: { configFile: 'vitest.mutation.config.ts' },

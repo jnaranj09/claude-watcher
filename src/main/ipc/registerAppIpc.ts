@@ -8,17 +8,16 @@ import type { ExternalLinks } from '../links/externalLinks'
 import type { ServerHealthState } from '../serverHealth'
 import type { StorageHealthState } from '../storageHealth'
 import { teardownAllSessions } from '../lifecycle/teardownAllSessions'
-import {
-  computeLiveLaunchedSessions,
-  type ReducerLike
-} from '../lifecycle/computeLiveLaunchedSessions'
+import { computeLiveLaunchedSessions } from '../lifecycle/computeLiveLaunchedSessions'
 import { handleQuitConfirm, handleQuitCancel, type QuitGuardState } from '../lifecycle/quitGuard'
 import type { TerminalManager } from '../pty/terminalManager'
 import type { LaunchedSet } from '../pty/launchedSet'
+import { hubReducers, type SessionHub } from '../hub/sessionHub'
 import type { TrustedIpc } from './trustedIpc'
 
 /** What the app-level registrars (health, links, clipboard, quit) read from the app. The quit
- *  state, the maps and the link gate are owned by index.ts; the terminal manager is a GETTER. */
+ *  state and the link gate are owned by index.ts; the terminal manager and the
+ *  session hub are GETTERS. */
 export interface AppIpcDeps {
   ipc: TrustedIpc
   serverHealth: ServerHealthState
@@ -30,8 +29,8 @@ export interface AppIpcDeps {
    *  `teardownAllSessions` runs it first, only once the quit goes ahead. */
   quitExtractor: () => void
   getTerminalManager: () => TerminalManager | null
-  terminalOwners: Map<string, Electron.WebContents>
-  reducers: Map<Electron.WebContents, ReducerLike>
+  /** The session hub; null in smoke mode (nothing live to guard there). */
+  getHub: () => SessionHub | null
   launchedSet: LaunchedSet
 }
 
@@ -53,8 +52,7 @@ export function createAppIpc(deps: AppIpcDeps): AppIpc {
     archiveLiveSessions,
     quitExtractor,
     getTerminalManager,
-    terminalOwners,
-    reducers,
+    getHub,
     launchedSet
   } = deps
 
@@ -123,11 +121,12 @@ export function createAppIpc(deps: AppIpcDeps): AppIpc {
           // Past sessions (D-3) — "Quit anyway" archives every live session before the kill.
           archiveLiveSessions: () => archiveLiveSessions(),
           terminalManager: getTerminalManager(),
-          clearTerminalOwners: () => terminalOwners.clear()
+          // The hub owns what is known per terminal now (spec 2026-11-25 §2).
+          clearTerminalOwners: () => getHub()?.clearTerminals()
         },
         computeLiveLaunchedSessions,
         computeDeps: {
-          reducers: reducers.values(),
+          reducers: hubReducers(getHub()),
           isLaunched: (id) => launchedSet.has(id)
         },
         pushGuard: () => {

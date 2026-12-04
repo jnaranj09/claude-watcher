@@ -375,9 +375,9 @@ describe('namedByShellPane — the disproof source for a claude run inside a car
   })
 })
 
-// The SessionEnd step watchFeed runs: keep the card on a live pty, and on a /clear move it to
+// The SessionEnd step the session engine runs: keep the card on a live pty, and on a /clear move it to
 // idle (ST-7 — claude sends no SessionStart to an http hook, so this is the only /clear signal).
-describe('keepCardOnLiveSessionEnd (watchFeed SessionEnd step)', () => {
+describe('keepCardOnLiveSessionEnd (session engine SessionEnd step)', () => {
   function setup(
     live: LiveTerminals,
     parked = false

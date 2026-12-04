@@ -14,6 +14,14 @@ a webhook) can create a card and watch it. OFF by default (`settings.apiEnabled`
 STATE — never prompts, assistant prose or tool input. Config (workspaces, templates incl.
 `initialPrompt`) is readable; session content never is.
 
+- A second, separate remote server (`src/main/remote/`: Tailscale address only, device token) is
+  allowed; HTTP `/v1` rules below are unchanged. Its commands are their own list, `remoteCommands`
+  (`remote/commands/`), built with `defineCommand` (they include `past.list` / `past.open`, the phone's Past sessions: a record id
+  in, main resolves the rest, the desktop's view never changes); `apiCommands` never changes for the phone.
+  Sensor: `src/main/remote/commands/index.test.ts`. Its two file routes (`POST /v1/remote/files`
+  upload, `GET /v1/remote/files/<offerId>` download; `remote/remoteFiles.ts`) are plain HTTP on
+  that server, behind the same `Origin` check and device token; they are not `/v1` API commands.
+
 ## Canonical command
 
 ```ts
@@ -52,23 +60,26 @@ export const sessionsGetCommand = defineCommand({
   `invalid_request` + issue PATH. Response validated against `output`; mismatch → 500, never a write.
 - **Errors are `{ error: { code, path? } }` only.** Codes enum-locked (`API_ERROR_CODES`) — we mint
   them. No message slot (nowhere to echo input).
-- **Read through `ApiSeam`** (one per window, beside `launchBoardSeams`), fed from inside
+- **Read through `ApiSeam`** (the SessionHub's, `hub.apiSeam()`), fed from inside
   `handleDelta`'s board-ship gate — a session the board doesn't show never reaches a client. No
-  window → 503 `no_window`.
-- **A create never takes the view:** main pushes `CH.launchRequested`; renderer calls
-  `boardStore.registerLaunchedTerminal` (registry only, NOT `openLaunchedTerminal`). Terminal mounts
-  hidden and spawns; `viewMode`, `focusedTerminalId`, active workspace untouched. Card lands in the
+  window attached to the hub → 503 `no_window` for `sessions.list`, `.get` and `.events`. A create
+  reads no board: it goes through `ctx.launcher()` (`hub.launchSeam()`), which needs no window.
+- **A create spawns in main and never takes the view:** `hub.launchAndSpawn` registers the recipe,
+  spawns the pty, synthesizes the card and pushes the binding, then pushes `CH.launchRequested`;
+  renderer calls `boardStore.registerLaunchedTerminal` (registry only, NOT `openLaunchedTerminal`).
+  The terminal mounts hidden and only attaches a reader (`CH.terminalOpen` case a);
+  `viewMode`, `focusedTerminalId`, active workspace untouched. Card lands in the
   TEMPLATE's workspace (global template → active workspace). The Goals sheet's `Start session`
   (`goals:start-sessions`), `Plan with Claude` (`goals:plan`) and a proposal's `Accept`
-  (`goals:decide-proposal`) launch through the same `requestLaunch`, so they never take the view
-  either.
+  (`goals:decide-proposal`) launch through the same `hub.launchAndSpawn`, so they never take the
+  view either.
 - **Prompt is never the caller's:** template `initialPrompt` with `$1..$n` from `args`
   (`shared/prompt/expand.ts`); each value checked against `maxLength` and anchored regex
   (`compileParamPattern`); miss → 400 `arg_invalid` path `args.<i>`. Passed as positional
   `[prompt]`, last in `composeClaudeCommand`. In-app launches don't use it in v1.
 - **Create refusal order:** 400s → 409 `folder_missing` (UX-11) → 503 `claude_version` (no desktop
   box; refusal reused 30 s, `createClaudeVersionGate`, R25) → 503 `hooks_unavailable`
-  (`ctx.hooksListening()`, SEC-6) → 503 `no_window`.
+  (`ctx.hooksListening()`, SEC-6). A create needs no window (main owns the pty); `no_window` only without a hub (SMOKE).
 - **Wire session is STATE ONLY** (`apiSession.ts` → `.strict()` `ApiSessionSchema`): `id`,
   `sessionName`, `status`, `column`, `enteredColumnAt`, `workspaceId`, `tagIds`, `projectPath`,
   `pendingToolName`. A new `Session` field DROPS the frame (`code=session_projection_failed`)
@@ -147,6 +158,6 @@ already opened in claude once.
 - Don't accept caller prose (no free-text `prompt` field — that is RCE behind one token).
 - Don't run a regex before the length check; don't anchor by hand (`compileParamPattern` compiles
   standalone first — `a)|(.*` escapes naive anchors).
-- Don't add a third listener (the MCP paths `/mcp/goals` and `/mcp/memory` and the memory mod's `/mod/memory/*` live on the :9279 hook listener, not here); don't bind `0.0.0.0` or make the host a setting; don't add CORS.
+- Don't add a third listener to this API (the MCP paths `/mcp/goals`, `/mcp/memory` and `/mcp/files` and the memory mod's `/mod/memory/*` live on the :9279 hook listener, not here); don't bind `0.0.0.0` or make the host a setting; don't add CORS.
 - Don't widen `ApiSession` with content; don't drop `.strict()` from `api.ts` schemas.
 - Don't return an unvalidated 200; don't pass `writeError` a runtime value.

@@ -1,0 +1,59 @@
+---
+flow: session-lifecycle
+covers:
+  - src/main/hub/sessionHub.ts
+  - src/main/pty/launchSession.ts
+  - src/main/pty/launchSynthesis.ts
+  - src/main/c9watch/reducer.ts
+  - src/main/hooks/hookServer.ts
+  - src/main/hooks/hookChannel.ts
+  - src/shared/schemas/hookEvent.ts
+  - src/main/hub/sessionEngine.ts
+  - src/main/hooks/hookStatus.ts
+  - src/main/c9watch/enrichDelta.ts
+  - src/main/c9watch/shipGate.ts
+  - src/preload/index.ts
+  - src/renderer/src/stores/boardStore.ts
+---
+
+# Session lifecycle: launch, hooks, board
+
+A launch mints the session id and the card in main; from then on claude's hook POSTs move the card.
+Every change leaves the reducer as a delta and reaches the renderer's board store over
+`CH.watchEvents`. One way only: the renderer never writes session truth.
+
+```mermaid
+flowchart LR
+  launch[launch request] --> mint[mint --session-id]
+  mint --> synth[build the card]
+  synth --> upsert[reducer: upsert launched]
+  hook[hook POST /h/token/] --> channel[channel token check]
+  channel --> schema[HookEventSchema]
+  schema --> engine[engine: on hook event]
+  engine --> status[hook to status]
+  status --> apply[reducer: apply status]
+  upsert --> delta[handleDelta]
+  apply --> delta
+  delta --> enrich[enrich]
+  enrich --> gate[ship gate]
+  gate --> preload[preload watch.onEvents]
+  preload --> store[board store]
+```
+
+| node    | what it does                                                   | ref                                                     |
+| ------- | -------------------------------------------------------------- | ------------------------------------------------------- |
+| launch  | registers the launch recipe and spawns the pty                 | `src/main/hub/sessionHub.ts:launchAndSpawn`             |
+| mint    | mints the session uuid and binds it to the terminal            | `src/main/pty/launchSession.ts:mintSpawn`               |
+| synth   | builds the instant card (`Connecting`, workspace, launch tags) | `src/main/pty/launchSynthesis.ts:buildLaunchedSession`  |
+| upsert  | puts the launched session on the board                         | `src/main/c9watch/reducer.ts:upsertLaunched`            |
+| hook    | the hook listener; reads each POST body                        | `src/main/hooks/hookServer.ts:createHookServer`         |
+| channel | the path token must belong to the session it speaks for        | `src/main/hooks/hookChannel.ts:channelAllows`           |
+| schema  | fail-closed parse of the hook body                             | `src/shared/schemas/hookEvent.ts:HookEventSchema`       |
+| engine  | name read-back, rebind, transcript tail, then the status       | `src/main/hub/sessionEngine.ts:onHookEvent`             |
+| status  | maps a hook event to a status change (or none)                 | `src/main/hooks/hookStatus.ts:hookStatus`               |
+| apply   | applies the change, emits deltas                               | `src/main/c9watch/reducer.ts:applyHookStatus`           |
+| delta   | the one chokepoint every delta goes through                    | `src/main/hub/sessionEngine.ts:handleDelta`             |
+| enrich  | validates and enriches `session.updated` at source             | `src/main/c9watch/enrichDelta.ts:enrichDelta`           |
+| gate    | launched sessions only reach the board                         | `src/main/c9watch/shipGate.ts:shouldShipToBoard`        |
+| preload | the typed bridge that hands deltas to the renderer             | `src/preload/index.ts:onEvents`                         |
+| store   | applies the delta to the renderer's view of the board          | `src/renderer/src/stores/boardStore.ts:applyWatchEvent` |

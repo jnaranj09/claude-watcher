@@ -30,7 +30,8 @@ only".
 - **A test names the fault that would turn it red.** No tests of getters, framework code,
   constants or the mock itself; no assertion that cannot fail (`expect(true)`, "does not throw"
   alone); no near-copy tests that differ only in data (use `it.each`). Lint: `vitest/expect-expect`;
-  the rest is prose only, checked by the reviewer's "Test value" check.
+  the rest is prose only, checked by the reviewer's "Test value" check and by the QA reviewer
+  persona (`qa-reviewer`), which asks which fault each new test would catch.
 - **A test written only to raise a number is a finding.** Prose only.
 - **Low-value tests are reported, never deleted by the agent.** The clean-up pass lists tests that
   kill no mutant; the owner decides. Sensor: StrykerJS (`npm run mutate`, run by hand).
@@ -94,8 +95,20 @@ only".
   `tests/main/vitestConfig.guard.test.ts`.
 - e2e only for what crosses processes (pty, IPC, app lifecycle), always through
   `tests/e2e/fixtures.ts`. Use web-first assertions. Lint: `playwright/*`.
-- Mutation testing (`npm run mutate`, StrykerJS) runs in the release clean-up pass (`release.md`
-  step 0), never in the gate. Prose only.
+- Mutation testing: changed code → CI gate (T18); whole modules → T9 clean-up pass. On a pull
+  request or a push to main, StrykerJS mutates the production files the change touches (scope and
+  `threshold` in `mutation.json`) and the score on them must reach the threshold, which only a
+  person raises. Scope is main, shared and mod code; renderer and preload stay out (owner's call),
+  and so do `src/main/index.ts` and the `register*Ipc.ts` files with no unit test (wiring that
+  only e2e and acceptance reach, which Stryker does not run; listed by name in `mutation.json`, so a
+  registrar that gains a unit test leaves the list). Whole modules: `npm run mutate` in `release.md`
+  step 0. Sensor: CI jobs `ci.yml` → `mutation-run` + `mutation-gate`
+  (`tools/mutation/mutation_gate.py`). Locally, on demand (slow,
+  not in the Stop hook): `git fetch origin main`, then
+  `SCOPE=$(python3 tools/mutation/changed_targets.py --root . --base origin/main --tool stryker)`
+  (empty = nothing to mutate), `npx stryker run --mutate "$SCOPE" --reporters json,clear-text`,
+  then `python3 tools/mutation/mutation_gate.py --base origin/main --report reports/mutation/mutation.json --target-config-ref origin/main`
+  (exit 1 = under the threshold or a lowered threshold; 2 = config, report or git error).
 
 ## The lint budget
 

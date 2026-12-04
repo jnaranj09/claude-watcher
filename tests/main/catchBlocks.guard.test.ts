@@ -25,8 +25,8 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
     why: 'fails OPEN: an unprovable record never blocks an Open'
   },
   'main/pty/terminalManager.ts': {
-    count: 6,
-    why: 'teardown of a listener or a superseded port must never throw out of a kill or re-attach'
+    count: 4,
+    why: 'an input observer, a listener dispose or an exit post to a gone port must never throw out of typing, a kill or an exit'
   },
   'renderer/src/components/SplitDivider/SplitDivider.tsx': {
     count: 2,

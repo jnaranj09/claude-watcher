@@ -1,4 +1,4 @@
-// The goals hand-off watchFeed.ts makes: an archive records whether the session had
+// The goals hand-off the session engine makes: an archive records whether the session had
 // `mark_task_done`.
 import { describe, it, expect, vi } from 'vitest'
 import { recordRemoval } from './goalWiring'

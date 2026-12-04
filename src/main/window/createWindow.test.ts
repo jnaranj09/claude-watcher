@@ -74,8 +74,6 @@ beforeEach(() => {
     getSettingsStore: () => null,
     getApiLifecycle: () => null,
     getThemeLifecycle: () => null,
-    registerWatchFeed: vi.fn(),
-    teardownWatchFeed: vi.fn(),
     teardownWindowTerminals: vi.fn(),
     rendererLoaded
   }

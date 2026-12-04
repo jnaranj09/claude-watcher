@@ -1,0 +1,78 @@
+{
+  "expo": {
+    "name": "Claude Watcher",
+    "slug": "claude-watcher-mobile",
+    "version": "0.1.0",
+    "scheme": "claudewatcher",
+    "orientation": "default",
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "com.claudewatcher.remote",
+      "versionCode": 1,
+      "predictiveBackGestureEnabled": false,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icons/launcher-foreground.png",
+        "backgroundImage": "./assets/icons/launcher-background.png",
+        "monochromeImage": "./assets/icons/launcher-monochrome.png"
+      },
+      "intentFilters": [
+        {
+          "action": "SEND",
+          "category": ["DEFAULT"],
+          "data": [
+            {
+              "mimeType": "*/*"
+            }
+          ]
+        },
+        {
+          "action": "SEND_MULTIPLE",
+          "category": ["DEFAULT"],
+          "data": [
+            {
+              "mimeType": "*/*"
+            }
+          ]
+        }
+      ]
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Claude Watcher scans the pairing code shown on your desktop.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Claude Watcher attaches the photos you pick to a session on your desktop.",
+          "cameraPermission": "Claude Watcher scans the pairing code shown on your desktop and takes photos you attach to a session.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Claude Watcher shows your recent photos so you can attach one to a session on your desktop.",
+          "savePhotosPermission": false,
+          "isAccessMediaLocationEnabled": false,
+          "granularPermissions": ["photo"]
+        }
+      ],
+      "expo-asset"
+    ],
+    "icon": "./assets/icons/icon.png"
+  }
+}

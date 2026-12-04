@@ -148,7 +148,7 @@ export function FocusedSession({
   // The currently-visible terminal (the others are kept alive but hidden). A primitive selector.
   const focusedTerminalId = useBoard(selectFocusedTerminalId)
   // The set of terminals to keep ALIVE (correlated ∪ focused). useShallow so an equal set does not
-  // remount the terminals (a remount would tear down + respawn the PTY — terminal.md forbids it).
+  // remount the terminals (a remount would tear down the xterm and lose its screen — terminal.md forbids it).
   const keptAlive = useBoard(useShallow(selectKeptAliveTerminalIds))
   // Name-sync (D-11) — the focused terminal's session, for the bar's title + ⟳ mark.
   const focusedSession = useBoard(selectFocusedSession)

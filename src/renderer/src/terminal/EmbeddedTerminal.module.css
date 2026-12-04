@@ -37,10 +37,45 @@
   min-width: 0;
 }
 
+/* Spec 2026-11-25 §4 — the phone holds the pty's size. The line above the narrow view. It floats
+   over the top of the pane (`.main` is its containing block) instead of sitting above the host:
+   FitAddon measures the host's height, and a label above it would shorten what the desktop reports
+   as its own size by a row. The narrow xterm starts below it (`--phone-note-height`). */
+.phoneNote {
+  position: absolute;
+  inset: 0 0 auto;
+  box-sizing: border-box;
+  height: var(--phone-note-height);
+  padding-bottom: var(--inset-compact-y);
+  line-height: var(--line-height-label);
+  text-align: center;
+  font-size: var(--font-size-label);
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+/* The narrow xterm sits centered in the host, and the host scrolls when the phone's rows are more
+   than the pane holds (xterm sizes its own box to cols × rows; it does not shrink to the pane).
+   `overflow: auto` here is on the HOST, never on the frame (`.frame` stays `clip`: see there). */
+.host[data-sized-for-phone] {
+  overflow: auto;
+}
+
+.host[data-sized-for-phone] :global(.xterm) {
+  width: fit-content;
+  margin: 0 auto;
+  /* `top`, not a margin: xterm's root is already `position: relative`, and the offset still grows the
+     host's scroll area, so the last rows stay reachable. */
+  top: var(--phone-note-height);
+}
+
 /* Card shell pane — claude's half: the xterm host AND its dead overlay. It is the overlay's
    containing block (`.dead` is inset:0), so a claude exit covers this half only, never an open
    shell. Always rendered (one DOM shape). `.host` inside it stays the xterm parent (FitAddon). */
 .main {
+  --phone-note-height: calc(
+    var(--font-size-label) * var(--line-height-label) + var(--inset-compact-y)
+  );
   position: relative;
   flex: 1;
   min-height: 0;

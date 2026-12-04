@@ -103,6 +103,8 @@ import { acknowledgeSession } from './utils/acknowledgeSession'
 import { useSessionSeen } from './hooks/useSessionSeen'
 // UX-13 — report the focused-view terminal so main can skip the alert for the session in view.
 import { useReportFocusedTerminal } from './hooks/useReportFocusedTerminal'
+import { useWatchSnapshot } from './hooks/useWatchSnapshot'
+import { useTerminalGone } from './hooks/useTerminalGone'
 // Custom themes — writes the applied bundle into <head> and the root color-scheme (T13).
 import { useApplyTheme } from './hooks/useApplyTheme'
 import { useServerHealth } from './hooks/useServerHealth'
@@ -230,8 +232,8 @@ function App(): React.JSX.Element {
   // (`registerLaunchedTerminal`), never the name prompt's `openLaunchedTerminal`: an API create is
   // not the operator's own click, so it must NOT move the view out of the terminal they are typing
   // in (nor leave the focused terminal in a workspace that is not the active one, which it would
-  // whenever the template belongs elsewhere). The terminal still mounts hidden and spawns its pty —
-  // the registry key is what keeps it alive. The renderer invents nothing: the label and the
+  // whenever the template belongs elsewhere). The terminal still mounts hidden and attaches to the pty
+  // main already spawned — the registry key is what keeps it mounted. The renderer invents nothing: the label and the
   // workspace are main's.
   // Guarded like `window.quit`: older App tests stub only the bridges they touch (AR-12).
   useEffect(() => {
@@ -242,6 +244,12 @@ function App(): React.JSX.Element {
     )
     return off
   }, [smoke])
+
+  // A terminal main stopped for a caller that is not this window (a phone Archive or Delete).
+  useTerminalGone(smoke !== false)
+
+  // Reload recovery (spec 2026-11-25 §1) — the board and live terminals main sends on every load.
+  useWatchSnapshot(smoke !== false)
 
   // Custom themes — subscribe to the applied-bundle push, then ask main for the current theme
   // once: main's did-finish-load push may land before this effect subscribed (the same race the

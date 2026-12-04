@@ -1,5 +1,5 @@
 // Settings — the app's preferences, on the ONE two-column shell (spec 2026-09-29 §3): a rail of
-// categories (Notifications, Appearance, Terminal, Memory, Keyboard, API) and the chosen category's
+// categories (Notifications, Appearance, Terminal, Memory, Keyboard, API, Phone) and the chosen category's
 // controls on the right. Every control persists on change through `persistSetting` (over
 // `persistSettingsPatch`: optimistic + persist + rollback), so there is no Save. It opens on
 // Notifications and never shows a placeholder. Action results are the dialog's ONE toast;
@@ -49,13 +49,14 @@ import { Select, type SelectOption } from '../Select/Select'
 import { TextInput } from '../TextInput/TextInput'
 import { ManageDialog, useManageDialog } from '../ManageDialog/ManageDialog'
 import { Switch } from '../Switch/Switch'
-import { MEMORY_TERMS } from '../../copy/terms'
+import { MEMORY_TERMS, REMOTE_TERMS } from '../../copy/terms'
 import {
   formatVersion,
   MIN_MEMORY_MOD_CLAUDE_VERSION
 } from '../../../../shared/launch/claudeVersion'
 import { Button } from '../Button/Button'
 import { Callout } from '../Callout/Callout'
+import { PhoneSettings } from './PhoneSettings'
 import { KeyChordRecorder } from '../ShortcutsDialog/KeyChordRecorder'
 import { reminderSummary } from './reminderSummary'
 import {
@@ -920,7 +921,7 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }): JSX.Elemen
                               feedbackShown={copied !== null}
                               onClick={() => copyToken(token)}
                             >
-                              Copy
+                              {REMOTE_TERMS.copy}
                             </ManageDialog.GhostButton>
                           )}
                           {/* Destructive: it invalidates every client holding the old token, so it arms
@@ -957,12 +958,18 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }): JSX.Elemen
                   )}
                 </>
               )}
+              <PhonePane category={category} />
             </div>
           </ManageDialog.Pane>
         </ManageDialog.Columns>
       </ManageDialog.Frame>
     </ManageDialog.Provider>
   )
+}
+
+/** The Phone category's body: its own function so the panel's branch count stays under its CRAP pin. */
+function PhonePane({ category }: { category: string }): JSX.Element | null {
+  return category === 'phone' ? <PhoneSettings /> : null
 }
 
 /**

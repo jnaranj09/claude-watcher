@@ -14,8 +14,8 @@
 // only the METHOD, the route ID, and the Zod issue PATH + CODE.
 // [.claude/rules/zod-boundaries.md; src/main/hooks/hookServer.ts (the :9279 precedent)]
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import { createHash, timingSafeEqual } from 'node:crypto'
-import type { ApiErrorCode } from '../../shared/schemas/api'
+import { bearerMatches } from '../net/requestGuards'
+import { API_ERROR_CODES, type ApiErrorCode } from '../../shared/schemas/api'
 import {
   API_DEFAULT_PORT,
   API_HOST,
@@ -110,17 +110,6 @@ export function matchPath(pattern: string, path: string): Record<string, string>
   return params
 }
 
-function sha256(s: string): Buffer {
-  return createHash('sha256').update(s).digest()
-}
-
-/** Constant-time compare after hashing — `timingSafeEqual` needs equal lengths, and hashing gives
- *  them that without leaking the real token's length through a fast reject. */
-function bearerOk(header: string | undefined, token: string): boolean {
-  if (header === undefined || !header.startsWith('Bearer ')) return false
-  return timingSafeEqual(sha256(header.slice('Bearer '.length)), sha256(token))
-}
-
 export function createApiServer(options: ApiServerOptions): ApiServer {
   const log = options.log ?? ((m: string): void => console.warn(m))
   const maxStreams = options.maxStreams ?? API_SSE_MAX_STREAMS
@@ -144,7 +133,16 @@ export function createApiServer(options: ApiServerOptions): ApiServer {
     res.end(JSON.stringify(body))
   }
   function writeErr(res: ServerResponse, err: ApiErr): void {
-    writeError(res, err.status, err.code, err.path)
+    // A code only the remote commands answer is not on the HTTP wire's enum: no HTTP command returns
+    // one, so a stray one is a bug. Say so by code, and answer 500 `internal` (never the command's
+    // own status with a code the wire does not have).
+    const code = API_ERROR_CODES.find((c) => c === err.code)
+    if (code === undefined) {
+      log('[claude-watcher][api] code=remote_code_on_http')
+      writeError(res, 500, 'internal')
+      return
+    }
+    writeError(res, err.status, code, err.path)
   }
 
   function readBody(
@@ -249,7 +247,7 @@ export function createApiServer(options: ApiServerOptions): ApiServer {
       return
     }
 
-    if (!bearerOk(req.headers.authorization, options.token())) {
+    if (!bearerMatches(req.headers.authorization, options.token())) {
       // No path, no method, no route: an unauthenticated caller learns only that it is refused.
       writeError(res, 401, 'unauthorized')
       return

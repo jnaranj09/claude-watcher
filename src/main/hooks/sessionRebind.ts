@@ -12,7 +12,7 @@
 //      → dropped. Even a surviving card would have frozen at its last status.
 //
 // THE FIX, in two halves (both live here as injectable, Electron-free decisions;
-// window/watchFeed.ts wires them into `onHookEvent`):
+// hub/sessionEngine.ts wires them into `onHookEvent`):
 //
 //   PART 1 — `sessionEndKeepsCard`. CLAUDE.md already declares removal STOP/EXIT-driven and
 //   the SessionEnd hook merely "belt-and-suspenders". So a SessionEnd for a session whose pty
@@ -101,7 +101,7 @@ export interface AdoptionTarget {
  * a card, and never reaches `byOrphan` — claiming an orphan uses it up, so a forged POST would
  * otherwise cost a real `/clear` its fallback. Then the exact pid proof, then the cwd heuristic.
  * `byProcess` / `byOrphan` are `claimByProcess` / `orphanRegistry.claim` (behind
- * `cwdFallbackMayAdopt` and `claimUnlessParked`), bound by window/watchFeed.ts.
+ * `cwdFallbackMayAdopt` and `claimUnlessParked`), bound by hub/sessionEngine.ts.
  */
 export function findAdoptionTarget(
   newSessionId: string,
@@ -163,7 +163,7 @@ export function sessionEndKeepsCard(
 }
 
 /**
- * The whole SessionEnd step for a card whose pty may still be alive (watchFeed calls this, then
+ * The whole SessionEnd step for a card whose pty may still be alive (sessionEngine calls this, then
  * removes the session only when it returns `false`). Kept → mark the orphan so the new id can
  * adopt it, and apply `clearedSessionStatus` to the OLD id: a /clear leaves claude at an empty
  * prompt and no SessionStart follows (claude refuses http hooks for it — ST-7).

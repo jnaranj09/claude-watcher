@@ -80,3 +80,26 @@
 .fieldError {
   padding: 0 0 var(--gap-group);
 }
+
+/* Settings → Phone — the Pair a phone button sits alone in its row, right-aligned like every
+   control group. */
+.pairRow {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 0 var(--gap-group);
+}
+
+/* Settings → Phone — the pairing QR code, centred under its row. The code's own light quiet zone is
+   drawn inside the SVG (a scanner needs it whatever the theme); the box only sizes and centres it. */
+.qrBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 0 var(--gap-group);
+}
+
+.qr {
+  display: block;
+  width: 220px;
+  height: 220px;
+}

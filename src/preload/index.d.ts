@@ -22,7 +22,9 @@ import type {
   LinksApi,
   ServerHealthApi,
   StorageHealthApi,
-  ContextApi
+  RemoteApi,
+  ContextApi,
+  DriveApi
 } from './index'
 
 declare global {
@@ -70,13 +72,19 @@ declare global {
     api: ApiApi
     // Custom themes — the theme bridge (list / reload / openFolder / onApplied via CH.theme*).
     themes: ThemesApi
-    // External links — the OS-browser bridge (openExternal via CH.linkOpenExternal).
+    // External links and file paths — openExternal (CH.linkOpenExternal), checkPaths (CH.pathCheck)
+    // and openPath (CH.pathOpen); main resolves a path against the terminal's folder.
     links: LinksApi
     // Server health — the hook/API listener state (get / onChanged via CH.serverHealth*).
     serverHealth: ServerHealthApi
     // Storage health — unreadable / unwritable store files (get / onChanged via CH.storageHealth*).
     storageHealth: StorageHealthApi
+    // The phone remote — Settings → Phone (state / onState / setEnabled / pairStart / revoke via CH.remote*).
+    remote: RemoteApi
     // Context — a session's loaded setup and its file history (CH.sessionSetup* / CH.fileHistory*).
     context: ContextApi
+    // Drive and e2e profiles only (`window.drive` is undefined in every other profile): a fake phone view of a
+    // terminal (CH.driveFakePhoneView).
+    drive?: DriveApi
   }
 }

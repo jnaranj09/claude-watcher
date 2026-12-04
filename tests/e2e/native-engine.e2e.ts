@@ -99,7 +99,7 @@ test.describe('native engine', () => {
   test('cold load shows an empty board', async ({ page }) => {
     // On a fresh start ZERO deltas ever ship, so the ONLY thing clearing the cold-load
     // skeleton is the two-shot `CH.watchStatus { reconnecting: false }` engine-started
-    // signal (index.ts registerWatchFeed). BEFORE any launch the EMPTY board (not the
+    // signal (the session engine, hub/sessionEngine.ts). BEFORE any launch the EMPTY board (not the
     // skeleton) must be visible — if the signal breaks, the skeleton hangs forever and
     // this expect turns red. (10s comfortably covers the deferred emit + its 1s re-emit.)
     await expect(
@@ -299,7 +299,7 @@ test.describe('native engine', () => {
   // asserts on BOTH the board column AND the main-process log line, which is the only place
   // the decision itself is observable.
   //
-  // THE BEHAVIOUR UNDER TEST (`demoteOnInterrupt` in src/main/window/watchFeed.ts,
+  // THE BEHAVIOUR UNDER TEST (`demoteOnInterrupt` in src/main/hub/sessionEngine.ts,
   // `interruptDemotes` in src/main/pty/interruptKey.ts and the reducer's `interrupt` change;
   // .claude/rules/session-engine.md "Esc demotes any card not already idle"): an interrupt
   // demotes to idle, unless the last `Stop` reported running work: running work is never idle

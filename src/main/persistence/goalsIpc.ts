@@ -63,7 +63,7 @@ export interface GoalsIpcHandlers {
   saveTask(raw: unknown): GoalsSaveTaskResult
   deleteTask(raw: unknown): GoalsView
   setTaskStatus(raw: unknown): GoalsView
-  /** `workspaceOf` is the calling window's board: the session's workspace while it is live
+  /** `workspaceOf` is the board's (the hub's): the session's workspace while it is live
    *  there, else undefined. A link needs a live session in the task's workspace. */
   linkTask(raw: unknown, workspaceOf: (sessionId: string) => string | undefined): GoalsView
   unlinkTask(raw: unknown): GoalsView

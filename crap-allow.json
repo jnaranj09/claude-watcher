@@ -50,7 +50,7 @@
   {
     "file": "src/main/ipc/registerLaunchIpc.ts",
     "name": "registerLaunchIpc",
-    "crap": 462,
+    "crap": 380,
     "reason": "pinned at T16 start (2026-11-24)"
   },
   {
@@ -80,20 +80,8 @@
   {
     "file": "src/main/ipc/registerTerminalIpc.ts",
     "name": "registerTerminalIpc",
-    "crap": 552,
-    "reason": "pinned at T16 start (2026-11-24)"
-  },
-  {
-    "file": "src/main/ipc/registerTerminalIpc.ts",
-    "name": "registerTerminalIpc.onInput",
-    "crap": 42,
-    "reason": "pinned at T16 start (2026-11-24)"
-  },
-  {
-    "file": "src/main/ipc/registerTerminalIpc.ts",
-    "name": "registerTerminalIpc.onExit",
-    "crap": 90,
-    "reason": "pinned at T16 start (2026-11-24)"
+    "crap": 210,
+    "reason": "android remote: onInput, onExit and the size-owner replay moved to terminalEvents.ts; was 552 at T16 start (2026-11-24)"
   },
   {
     "file": "src/main/kde/tray.ts",
@@ -126,45 +114,9 @@
     "reason": "pinned at T16 start (2026-11-24)"
   },
   {
-    "file": "src/main/window/createWindow.ts",
-    "name": "makeCreateWindow",
-    "crap": 36.15,
-    "reason": "pinned at T16 start (2026-11-24)"
-  },
-  {
-    "file": "src/main/window/watchFeed.ts",
-    "name": "createWatchFeed.registerWatchFeed.handleDelta",
-    "crap": 42,
-    "reason": "pinned at T16 start (2026-11-24)"
-  },
-  {
-    "file": "src/main/window/watchFeed.ts",
-    "name": "createWatchFeed.registerWatchFeed.handleDelta.ship",
-    "crap": 72,
-    "reason": "pinned at T16 start (2026-11-24)"
-  },
-  {
-    "file": "src/main/window/watchFeed.ts",
-    "name": "createWatchFeed.registerWatchFeed.requestLaunch",
-    "crap": 56,
-    "reason": "pinned at T16 start (2026-11-24)"
-  },
-  {
-    "file": "src/main/window/watchFeed.ts",
-    "name": "createWatchFeed.registerWatchFeed.onHookEvent",
-    "crap": 210,
-    "reason": "pinned at T16 start (2026-11-24)"
-  },
-  {
-    "file": "src/main/window/watchFeed.ts",
-    "name": "createWatchFeed.teardownWatchFeed",
-    "crap": 56,
-    "reason": "pinned at T16 start (2026-11-24)"
-  },
-  {
     "file": "src/renderer/src/App.tsx",
     "name": "App",
-    "crap": 69.06,
+    "crap": 68.98,
     "reason": "pinned at T16 start (2026-11-24)"
   },
   {
@@ -230,7 +182,7 @@
   {
     "file": "src/renderer/src/terminal/EmbeddedTerminal.tsx",
     "name": "EmbeddedTerminal",
-    "crap": 69.35,
+    "crap": 67.02,
     "reason": "pinned at T16 start (2026-11-24)"
   },
   {

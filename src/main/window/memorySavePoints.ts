@@ -1,6 +1,6 @@
 // Where the session engine meets memory's save points (memory phase 2, Task 11; addendum "Save
 // points and the job", R34): the end of the hook callback (keep, save point, archive or status)
-// and the removal chokepoint, each in its one order. Moved out of watchFeed.ts so the order is
+// and the removal chokepoint, each in its one order. Moved out of sessionEngine.ts so the order is
 // tested; the feed only calls these, and the calls go to `extract/extractor.ts`.
 //
 // The order that matters: an end reads the card's stamp (`sessionMeta`), so it runs while the card

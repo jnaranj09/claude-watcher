@@ -10,16 +10,19 @@
 import type {
   WatchEventsPayload,
   WatchStatus,
+  WatchSnapshotPayload,
   AttentionActivatePayload,
   AttentionReminderPayload,
   Settings,
   SettingsPatch,
   TerminalExitEvent,
+  TerminalSizeOwnerEvent,
   SessionPickDirectoryResult,
   SessionPickDirectoryRequest,
   SessionLaunchResult,
   LaunchCorrelatedEvent,
   LaunchRequestedEvent,
+  LaunchTerminalGoneEvent,
   ApiTokenResult,
   PtyExitEvent,
   SmokeConfig,
@@ -65,6 +68,8 @@ import type {
   ThemeBundle,
   ThemeApplyResult,
   ServerHealth,
+  RemoteState,
+  RemotePairStartResult,
   StorageHealth,
   ShellOpenResult,
   SessionSetupState,
@@ -93,6 +98,8 @@ declare global {
       onEvents(cb: (payload: WatchEventsPayload) => void): () => void
       // Story 5.3/6.4 — the watch:status subscription (the engine-started cold-load signal).
       onStatus(cb: (status: WatchStatus) => void): () => void
+      // Reload recovery (spec 2026-11-25 §1) — the board and live terminals on every page load.
+      onWatchSnapshot(cb: (snapshot: WatchSnapshotPayload) => void): () => void
     }
     // Story 2.2 (FR-9) — mirrors src/preload/index.ts `attentionApi`. The in-app
     // open-the-session subscription (the operator clicked a notification).
@@ -126,6 +133,7 @@ declare global {
       resize(terminalId: string, cols: number, rows: number): Promise<void>
       stop(terminalId: string, openToken?: string): Promise<void>
       onExit(cb: (info: TerminalExitEvent) => void): () => void
+      onSizeOwner(cb: (event: TerminalSizeOwnerEvent) => void): () => void
     }
     // Card shell pane — mirrors src/preload/index.ts `shellApi`. Main resolves the folder from its
     // own launch recipe; the renderer sends only the parent's terminal id.
@@ -167,6 +175,9 @@ declare global {
       // workspaceId }). Main registered the recipe; the renderer opens the terminal for the
       // API-created card exactly as a UI launch does. Returns an unsubscribe fn.
       onLaunchRequested(cb: (event: LaunchRequestedEvent) => void): () => void
+      // A session terminal stopped by a caller that is not this window (a phone Archive or Delete,
+      // `CH.launchTerminalGone`): drop its entry. Returns an unsubscribe fn.
+      onTerminalGone(cb: (event: LaunchTerminalGoneEvent) => void): () => void
       // Past sessions (D-3) — archive this terminal's session (stop + record + remove the card;
       // no confirmation). Resolves void; the card leaves as a normal `session.removed` delta.
       archiveSession(terminalId: string): Promise<void>
@@ -307,9 +318,15 @@ declare global {
       onApplied(cb: (bundle: ThemeBundle) => void): () => void
     }
     // External links — mirrors src/preload/index.ts `linksApi`. MAIN gates the scheme and opens
-    // the OS default browser; the renderer only hands over the URL.
+    // the OS default browser; the renderer only hands over the URL. File paths: main resolves them
+    // against the terminal's own folder and checks they exist.
     links: {
       openExternal(url: string): Promise<void>
+      checkPaths(terminalId: string, candidates: string[]): Promise<number[]>
+      openPath(
+        terminalId: string,
+        text: string
+      ): Promise<{ ok: true; how: 'opened' | 'shown' } | { ok: false; code: 'file_not_found' }>
     }
     // Server health — mirrors src/preload/index.ts `serverHealthApi`. MAIN owns the state (are
     // the hook ingest and the API listening); the renderer only draws it.
@@ -323,6 +340,15 @@ declare global {
       get(): Promise<StorageHealth>
       onChanged(cb: (health: StorageHealth) => void): () => void
     }
+    // The phone remote — mirrors src/preload/index.ts `remoteApi`. MAIN owns the server, the
+    // pairing and the one paired device; the renderer draws the state and sends four requests.
+    remote: {
+      getState(): Promise<RemoteState>
+      onState(cb: (state: RemoteState) => void): () => void
+      setEnabled(enabled: boolean): Promise<RemoteState>
+      pairStart(): Promise<RemotePairStartResult>
+      revoke(): Promise<void>
+    }
     // Context — mirrors src/preload/index.ts `contextApi`. MAIN resolves every path from its own
     // records; the renderer sends a session id + file index or a version id.
     context: {
@@ -332,6 +358,10 @@ declare global {
       diff(versionId: string): Promise<FileHistoryDiffResult>
       open(sessionId: string, fileIndex: number): Promise<void>
       restore(versionId: string): Promise<FileHistoryRestoreResult>
+    }
+    // Drive and e2e profiles only: mirrors src/preload/index.ts `driveApi`; undefined in every other profile.
+    drive?: {
+      fakePhoneView(terminalId: string | null, cols: number, rows: number): Promise<void>
     }
   }
 }

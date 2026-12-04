@@ -26,3 +26,19 @@ export function isViewingSession(sessionId: string, deps: ViewedSessionDeps): bo
   if (terminalId === null) return false
   return deps.sessionIdFor(terminalId) === sessionId
 }
+
+export interface ViewedAnywhereDeps extends ViewedSessionDeps {
+  /** The terminal the paired phone shows (the hub's remote viewer), or null when none does. */
+  remoteTerminalId: () => string | null
+}
+
+/** The desktop rule above, OR the phone shows this session's terminal (spec 2026-11-25 §1
+ *  "Viewers"). It gates only the desktop alert SOUND (`hub/sessionEngine.ts`), so the desktop
+ *  stays quiet while the operator works that session on the phone; popups keep
+ *  `isViewingSession`. */
+export function isViewedAnywhere(sessionId: string, deps: ViewedAnywhereDeps): boolean {
+  if (isViewingSession(sessionId, deps)) return true
+  const terminalId = deps.remoteTerminalId()
+  if (terminalId === null) return false
+  return deps.sessionIdFor(terminalId) === sessionId
+}

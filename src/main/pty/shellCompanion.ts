@@ -134,10 +134,10 @@ export function spawnForOpen(
 }
 
 /**
- * After a parent's `CH.terminalStop`: stop its companion UNLESS the stop was a stale-token no-op
- * (Story 5.6 — a superseded StrictMode cleanup-stop leaves the parent LIVE: `parentWasLive` and
- * still `has`). A parent that was already dead (claude exited; its dead pane unmounted on a switch
- * or a Resume replacement) is not stale: the shell goes with the frame.
+ * After a parent's Archive, Delete or pty exit: stop its companion UNLESS the stop was a no-op
+ * (`parentWasLive` and still `has`: the parent is still live, e.g. a stale-token stop). A parent
+ * that was already dead (claude exited) is not stale: the shell goes with it. A session pty no
+ * longer ends on `CH.terminalStop` (spec 2026-11-25 §2), so that handler does not call this.
  */
 export function stopCompanionAfterParentStop(
   parentTerminalId: string,

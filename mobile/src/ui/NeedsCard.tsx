@@ -1,0 +1,67 @@
+// A Needs you session as a large gold card (owner pick: list C with B's cards): the name, what it
+// waits for (`Bash: npm run test`, in monospace) and how long. The whole card is the touch target;
+// its More actions button is a separate IconButton beside it.
+import { Pressable, View } from 'react-native'
+import { StatusMark } from './StatusMark'
+import { Text } from './Text'
+import { useColors, withAlpha } from './theme'
+import { shape, size, space, stateLayer } from './tokens'
+
+export interface NeedsCardProps {
+  status: string
+  name: string
+  /** `Bash: npm run test`; absent when no tool waits. */
+  command?: string
+  age: string
+  accessibilityLabel: string
+  onPress: () => void
+}
+
+export function NeedsCard({
+  status,
+  name,
+  command,
+  age,
+  accessibilityLabel,
+  onPress
+}: NeedsCardProps): React.JSX.Element {
+  const c = useColors()
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flex: 1,
+        minWidth: 0,
+        minHeight: size.listItemTwo,
+        gap: space.sm,
+        paddingTop: space.md,
+        paddingBottom: space.lg,
+        paddingHorizontal: space.lg,
+        borderRadius: shape.md,
+        borderLeftWidth: size.cardAccent,
+        borderLeftColor: c.needsInk,
+        backgroundColor: pressed ? withAlpha(c.on, stateLayer.pressed) : c.needsCtr
+      })}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+        <StatusMark status="needs" />
+        <Text variant="labelMedium" tone="needsInk">
+          {status}
+        </Text>
+        <Text variant="labelMedium" tone="onVar">
+          {age}
+        </Text>
+      </View>
+      <Text variant="titleMedium" numberOfLines={1}>
+        {name}
+      </Text>
+      {command !== undefined ? (
+        <Text variant="bodySmall" tone="onNeedsCtr" mono numberOfLines={2}>
+          {command}
+        </Text>
+      ) : null}
+    </Pressable>
+  )
+}

@@ -10,13 +10,46 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { WebSocket } from 'ws'
 import { test, expect } from './fixtures'
-import { E2E_PROFILE } from '../../src/main/profile'
+import { E2E_PROFILE, REMOTE_PORTS } from '../../src/main/profile'
 import { API_TOKEN_FILENAME } from '../../src/main/api/apiToken'
 
 const ROOT = path.resolve(__dirname, '../..')
 const API = `http://127.0.0.1:${E2E_PROFILE.apiPort}`
 const TOKEN = 'd'.repeat(64)
+// The remote server binds 127.0.0.1 in the e2e profile (and only there: tests/main/remoteBind.guard).
+const REMOTE = `http://127.0.0.1:${REMOTE_PORTS.e2e}`
+/** The remote server has no `/openapi.json`: its one plain-HTTP route, `POST /v1/remote/pair`, is
+ *  described here for ZAP. (The WebSocket upgrade is covered by remoteServer.test.ts.) */
+const REMOTE_SPEC = {
+  openapi: '3.0.3',
+  info: { title: 'claude-watcher remote', version: '1' },
+  servers: [{ url: REMOTE }],
+  paths: {
+    '/v1/remote/pair': {
+      post: {
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['code', 'deviceName'],
+                properties: { code: { type: 'string' }, deviceName: { type: 'string' } }
+              }
+            }
+          }
+        },
+        responses: {
+          '200': { description: 'paired' },
+          '400': { description: 'bad body' },
+          '401': { description: 'pair_code_invalid' }
+        }
+      }
+    }
+  }
+}
 
 test.use({ extraSettings: { apiEnabled: true, apiPort: E2E_PROFILE.apiPort } })
 // Two scans (an active scan each) and an app start.
@@ -50,10 +83,12 @@ interface ZapAlert {
   instances: { uri: string; method: string }[]
 }
 
-/** One API scan; returns its alerts. Red when ZAP errors or imports no URL. */
-function scan(name: string, auth: boolean): ZapAlert[] {
+/** One API scan; returns its alerts. Red when ZAP errors or imports no URL. `spec` is an OpenAPI
+ *  document to scan instead of the API's own `/openapi.json` (the remote server has none). */
+function scan(name: string, auth: boolean, spec?: object): ZapAlert[] {
   const work = mkdtempSync(path.join(tmpdir(), `cw-zap-${name}-`))
   try {
+    if (spec !== undefined) writeFileSync(path.join(work, 'spec.json'), JSON.stringify(spec))
     // ZAP runs as its own user inside the image and writes its reports here.
     chmodSync(work, 0o777)
     const env = auth
@@ -72,7 +107,7 @@ function scan(name: string, auth: boolean): ZapAlert[] {
         zapImage(),
         'zap-api-scan.py',
         '-t',
-        `${API}/openapi.json`,
+        spec === undefined ? `${API}/openapi.json` : '/zap/wrk/spec.json',
         '-f',
         'openapi',
         '-J',
@@ -152,4 +187,29 @@ test('the API docs page renders under its CSP, with no CSP violation', async ({ 
     timeout: 20000
   })
   expect(violations).toEqual([])
+})
+
+test('ZAP API scan of the remote pairing route (e2e bind): no FAIL and no unlisted alert', async ({
+  page
+}) => {
+  await expect(page.getByTestId('app-menu')).toBeVisible({ timeout: 20000 })
+  // The real switch, through the real IPC: the remote server comes up on 127.0.0.1 here.
+  await page.evaluate(() => window.remote.setEnabled(true))
+  await expect
+    .poll(() => page.evaluate(async () => (await window.remote.getState()).health), {
+      timeout: 20000
+    })
+    .toBe('listening')
+  const rules = zapRules()
+  expect(classify('remote', scan('remote', false, REMOTE_SPEC), rules)).toEqual([])
+  // The scan did not break it: garbage is still a refusal, an upgrade without a token still 401.
+  const bad = await fetch(`${REMOTE}/v1/remote/pair`, { method: 'POST', body: '{}' })
+  expect(bad.status).toBe(400)
+  const upgrade = await new Promise<number>((resolve) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${REMOTE_PORTS.e2e}/v1/remote`)
+    ws.on('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0))
+    ws.on('open', () => resolve(200))
+    ws.on('error', () => {})
+  })
+  expect(upgrade).toBe(401)
 })

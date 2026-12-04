@@ -37,6 +37,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
 import { TERMINAL_PORT_TAG } from '../../../shared/ipc/contract'
 import { createLinkActivator, createLinkClickGuard, isMacUserAgent } from './terminalLinks'
+import { attachPathLinks } from './pathLinks'
 import type {
   Template,
   TerminalPortMainMessage,
@@ -77,7 +78,7 @@ import { toast } from '../stores/toastStore'
 import { Callout } from '../components/Callout/Callout'
 import styles from './EmbeddedTerminal.module.css'
 import { dialogHoldsFocus } from '../lib/terminalFocus'
-import { SHELL_TERMS } from '../copy/terms'
+import { REMOTE_TERMS, SHELL_TERMS } from '../copy/terms'
 
 /** Card shell pane — the companion this terminal hosts UNDER itself. */
 export interface ShellPaneSlot {
@@ -171,6 +172,21 @@ function focusTerminal(term: Terminal): void {
   term.focus()
 }
 
+/** A phone `New session` respawned a terminal in place: main spawned a fresh pty under the same id
+ *  and pushed the correlation. Calls `reopen` when it is THIS terminal and its pane is dead. No
+ *  `window.launch` (a test without the launch bridge, or one without correlations): nothing to listen
+ *  to, and the returned unsubscribe does nothing. */
+function onRespawnedWhileDead(
+  terminalId: string,
+  deadRef: { readonly current: DeadState },
+  reopen: () => void
+): () => void {
+  const off = window.launch?.onCorrelated?.(({ terminalId: id }) => {
+    if (id === terminalId && deadRef.current !== null) reopen()
+  })
+  return off ?? ((): void => undefined)
+}
+
 export function EmbeddedTerminal({
   terminalId,
   active = true,
@@ -187,6 +203,12 @@ export function EmbeddedTerminal({
   const termRef = useRef<Terminal | null>(null)
   const fitRef = useRef<FitAddon | null>(null)
   const portRef = useRef<MessagePort | null>(null)
+  // Size ownership (spec 2026-11-25 §4): the phone's cols×rows while it owns the pty's size, else
+  // null. The ref is what the fit path reads; the state only drives the label and the layout.
+  // `doFitRef` is the create effect's `doFit`, so the font and theme effects fit the same way.
+  const phoneSizeRef = useRef<{ cols: number; rows: number } | null>(null)
+  const doFitRef = useRef<(() => void) | null>(null)
+  const [phoneSize, setPhoneSize] = useState<{ cols: number; rows: number } | null>(null)
   // The dead-terminal pane is per-terminal LOCAL state (AC-4). A nonce bumps to force a fresh
   // open() on the dead-pane fallback re-open (re-running the mount effect into the SAME pane).
   // The xterm instance and its bytes are NEVER in React state — only this small pane flag is.
@@ -278,6 +300,9 @@ export function EmbeddedTerminal({
     if (!container || termRef.current) return
 
     setDead(null)
+    // A fresh terminal starts at the desktop's size; main says again if the phone still owns it.
+    phoneSizeRef.current = null
+    setPhoneSize(null)
 
     // Story 5.4 — mint THIS open's token (fresh per effect run). Captured by the port listener +
     // the open() call below so a re-open of the same terminalId pairs only ITS port, never a stale.
@@ -328,6 +353,9 @@ export function EmbeddedTerminal({
     // CAPTURE phase on the frame: runs before any xterm listener inside it.
     container.addEventListener('mousedown', linkGuard.onMouseDown, true)
     container.addEventListener('mouseup', linkGuard.onMouseUp, true)
+    // File paths: a second provider beside the URL addon, with its own click guard (a path and a
+    // URL are never hovered together). Main resolves the text against this terminal's folder.
+    const detachPathLinks = attachPathLinks(term, container, terminalId, linkOpts.isMac)
 
     termRef.current = term
     fitRef.current = fit
@@ -339,13 +367,27 @@ export function EmbeddedTerminal({
     const doFit = (): void => {
       const c = containerRef.current
       if (!c || c.clientWidth === 0 || c.clientHeight === 0) return
-      fit.fit()
+      // While the phone owns the size the xterm keeps the phone's cols×rows: the pane only REPORTS
+      // the size it could fit, which main keeps as the desktop's for when the phone lets go.
+      let cols = term.cols
+      let rows = term.rows
+      if (phoneSizeRef.current === null) {
+        fit.fit()
+        cols = term.cols
+        rows = term.rows
+      } else {
+        const proposed = fit.proposeDimensions()
+        if (proposed === undefined) return
+        cols = proposed.cols
+        rows = proposed.rows
+      }
       // fire-and-forget: a resize reject is non-fatal (the next fit corrects it); void it so
       // no-floating-promises is satisfied. NEVER the value — just a code on failure.
       void window.terminal
-        .resize(terminalId, term.cols, term.rows)
+        .resize(terminalId, cols, rows)
         .catch(() => console.warn('[c9watch][term] code=resize_failed'))
     }
+    doFitRef.current = doFit
 
     // WebGL is the ACTIVE renderer; canvas/dom is fallback only (terminal.md). The GPU was off
     // app-wide from 2026-08-03 to 2026-09-22 (an amdgpu shader page fault kept blanking every live
@@ -432,6 +474,14 @@ export function EmbeddedTerminal({
             const ack: TerminalPortRendererMessage = { type: 'ack' }
             port.postMessage(ack)
           })
+        } else if (m.type === 'snapshot') {
+          // The screen as main's mirror holds it (a reload, a re-attach): replace what xterm shows,
+          // then ACK like an output chunk — the snapshot counts toward flow control (spec §3).
+          term.reset()
+          term.write(m.data, () => {
+            const ack: TerminalPortRendererMessage = { type: 'ack' }
+            port.postMessage(ack)
+          })
         } else {
           // type === 'exit' — the pty exited; the durable dead-terminal push also arrives over
           // CH.terminalExit (onExit below). Either path flips the pane.
@@ -457,6 +507,25 @@ export function EmbeddedTerminal({
     // already gone. PER-TERMINAL local state; the board + siblings are untouched (AC-4).
     const offExit = window.terminal.onExit((info: TerminalExitEvent) => {
       if (info.terminalId === terminalId) setDead(deadFrom(info.exitCode, info.signal))
+    })
+
+    // A phone `New session` respawned THIS dead terminal in place (spec §8): re-open into it.
+    const offRevive = onRespawnedWhileDead(terminalId, deadRef, () => setOpenNonce((n) => n + 1))
+
+    // Spec 2026-11-25 §4 — who owns the pty's size. The phone: the xterm takes its cols×rows (main
+    // already resized the pty, so this is the reflow after it, terminal.md). The desktop again: fit
+    // the pane and report, which resizes the pty back.
+    const offSizeOwner = window.terminal.onSizeOwner((event) => {
+      if (event.terminalId !== terminalId) return
+      if (event.owner === 'phone') {
+        phoneSizeRef.current = { cols: event.cols, rows: event.rows }
+        setPhoneSize(phoneSizeRef.current)
+        term.resize(event.cols, event.rows)
+      } else {
+        phoneSizeRef.current = null
+        setPhoneSize(null)
+        doFit()
+      }
     })
 
     const ro = new ResizeObserver(() => doFit())
@@ -552,6 +621,7 @@ export function EmbeddedTerminal({
       container.removeEventListener('paste', pasteHandler, true)
       container.removeEventListener('mousedown', linkGuard.onMouseDown, true)
       container.removeEventListener('mouseup', linkGuard.onMouseUp, true)
+      detachPathLinks()
       // Dismiss any open context menu when this effect re-runs (a re-open) or unmounts.
       setMenu(null)
 
@@ -563,6 +633,9 @@ export function EmbeddedTerminal({
       window.removeEventListener('message', portHandler)
       unsubscribeOpen()
       offExit()
+      offRevive()
+      offSizeOwner()
+      doFitRef.current = null
       // Stop the pty cleanly (port.close() THEN pty.kill() in main) — no orphan from a normal
       // close. fire-and-forget: a stop reject is non-fatal on teardown.
       // Story 5.6 — pass THIS effect's openToken so main can identify a stale StrictMode
@@ -599,12 +672,7 @@ export function EmbeddedTerminal({
     const fit = fitRef.current
     if (!term || !fit) return
     term.options.fontSize = fontSize
-    const c = containerRef.current
-    if (!c || c.clientWidth === 0 || c.clientHeight === 0) return
-    fit.fit()
-    void window.terminal
-      .resize(terminalId, term.cols, term.rows)
-      .catch(() => console.warn('[c9watch][term] code=resize_failed'))
+    doFitRef.current?.()
   }, [fontSize, terminalId])
 
   // --- Apply a LIVE theme change WITHOUT recreating the terminal (custom themes). ------------
@@ -630,13 +698,7 @@ export function EmbeddedTerminal({
       return
     term.options.fontFamily = font.fontFamily
     term.options.fontWeight = font.fontWeight
-    const fit = fitRef.current
-    const c = containerRef.current
-    if (!fit || !c || c.clientWidth === 0 || c.clientHeight === 0) return
-    fit.fit()
-    void window.terminal
-      .resize(terminalId, term.cols, term.rows)
-      .catch(() => console.warn('[c9watch][term] code=resize_failed'))
+    doFitRef.current?.()
   }, [themeTerminal, terminalScheme, themeColorScheme, terminalId])
 
   // --- Keep the expander chord current for the key handler WITHOUT touching the terminal. ---
@@ -804,6 +866,7 @@ export function EmbeddedTerminal({
       data-testid="embedded-terminal"
       data-terminal-panel={shell === undefined ? '' : undefined}
       data-terminal-id={terminalId}
+      data-size-owner={phoneSize !== null ? 'phone' : 'desktop'}
       style={frameStyle}
     >
       {/* Kept-alive hidden uses visibility:hidden on the WHOLE frame (the .hidden class), NEVER
@@ -820,7 +883,18 @@ export function EmbeddedTerminal({
         data-testid="terminal-main"
         data-terminal-panel={shell !== undefined ? '' : undefined}
       >
-        <div ref={containerRef} className={styles.host} />
+        {/* Spec 2026-11-25 §4 — the phone holds the pty's size: the line above its narrow view. The
+            xterm itself is sized in the create effect (refs); this is view-state only. */}
+        {phoneSize !== null && (
+          <div className={styles.phoneNote} data-testid="sized-for-phone">
+            {REMOTE_TERMS.sizedForPhone}
+          </div>
+        )}
+        <div
+          ref={containerRef}
+          className={styles.host}
+          data-sized-for-phone={phoneSize !== null ? '' : undefined}
+        />
         {/* Shortcut expander — the box over the terminal. Per-terminal view-state; the terminal
             itself is untouched by its open/close (refs). `shortcuts` is already scoped to Global +
             the active workspace by makeSelectVisibleShortcuts. */}

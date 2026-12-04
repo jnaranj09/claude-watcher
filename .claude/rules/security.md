@@ -6,6 +6,8 @@ paths:
   - 'docs/threat-model.md'
   - 'src/main/api/**'
   - 'src/main/hooks/**'
+  - 'src/main/remote/**'
+  - 'src/main/files/**'
 ---
 
 # Rule: security
@@ -17,6 +19,15 @@ Each rule below names its sensor, or says "Prose only".
   input, route, upload, image, workflow, deploy script or dependency with network access. The row
   names a check (`test:`, `file:`, `npm:`, `ci:`) or `accepted:` with the reason. Sensor: guard
   `threat-model` (references resolve); whether a row was added is reviewer only.
+- **The remote server (`src/main/remote/remoteServer.ts`) bounds every request itself.** It sets
+  `server.requestTimeout = 0` and runs its own per-request deadline: `REMOTE_REQUEST_TIMEOUT_MS`
+  (300 s) for every request, raised to `REMOTE_FILE_TIMEOUT_MS` (30 min) only after the device
+  token check on a file route (`POST /v1/remote/files`, `GET /v1/remote/files/<offerId>`). The
+  deadline is cancelled when the body is fully read or the socket closes; a request past it gets
+  408 with `Connection: close`, and every refusal that leaves the body unread sends
+  `Connection: close`. Both file routes run `Origin` → 403, then the device token → 401, then the
+  route (T-P10, T-P11). Sensor: `src/main/remote/remoteFiles.test.ts` (request order, deadlines),
+  `src/main/remote/remoteServer.deadline.test.ts`.
 - **No credential for an outside service in the repo, a CI secret or a CI variable**, even
   read-only. CI uses only what the platform gives every run. Sensor: gitleaks in `npm run security` (whole
   history and the uncommitted diff; false positives by fingerprint in `.gitleaksignore`); CI settings are prose only (reviewer).

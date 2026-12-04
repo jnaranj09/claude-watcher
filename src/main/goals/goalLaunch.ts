@@ -199,7 +199,7 @@ export interface StartGoalSessionsDeps {
   workspaces: { get(id: string): { defaultCwd: string | null } | null }
   /** The native folder picker, for Daily tasks only; null = cancelled. */
   pickDirectory(): Promise<string | null>
-  /** The API seam's launch (watchFeed.ts): registers the recipe and asks the renderer to mount
+  /** The API seam's launch (sessionEngine.ts): registers the recipe and asks the renderer to mount
    *  the terminal hidden. Never takes the view. */
   requestLaunch(req: LaunchRequest): { terminalId: string; workspaceId: string }
   isDirectory(path: string): boolean

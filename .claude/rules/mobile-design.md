@@ -1,0 +1,68 @@
+---
+paths:
+  - 'mobile/src/**'
+  - 'mobile/App.tsx'
+  - 'mobile/eslint.config.mjs'
+---
+
+# Rule: the phone app's design system (`mobile/src/ui/`)
+
+Material 3 is the rule book, our own primitives are the parts, and our identity is tokens (spec
+2026-11-25 §9). No UI kit (`react-native-paper`, `@expo/ui`): Alternative O. Only primitives style a
+control; a screen composes them and lays them out with `View`.
+
+- **Touch targets are at least 48 dp, with 8 dp between neighbours.** A small visual gets a 48 dp
+  row (`Chip`) or `hitSlop` (`Switch`). Sensor: `mobile/src/ui/touchTarget.test.tsx` renders every
+  primitive exported from `mobile/src/ui/index.ts` and fails on a pressable under 48 dp or a primitive with
+  no sample. The 8 dp gap: Prose only.
+- **A 4 dp grid; every spacing and size number comes from `tokens.ts`** (`space`, `size`, `touch`,
+  `control`; a literal 0 is allowed). Sensor: `mobile/eslint.config.mjs` (`no-restricted-syntax`).
+- **Every colour is a role in `mobile/src/ui/palette.json`**, the owner's palette 2, Geist Mono (dark
+  and light) plus `ok` (the green Connected dot, a status colour only, from the connection-state
+  mockups); `tokens.ts` reads its colours from that file and holds none of its own. A hex literal
+  anywhere else is a lint error. Sensor: `mobile/eslint.config.mjs`, `mobile/src/ui/palette.test.ts`
+  (tokens equal the file, same roles in both sets, every value a colour) and `contrast.test.ts`.
+- **Text contrast is at least 4.5:1, and 3:1 for large text, icons and outlines**, in both sets.
+  Gold on the light ground is only 1.6:1, so the Needs you disk, indicator and accent use `needsInk`.
+  Sensor: `mobile/src/ui/contrast.test.ts` (every text/background pair a primitive draws).
+- **Text follows the system font size: `allowFontScaling` is never turned off.** Type roles are the
+  M3 scale in `tokens.ts` (`type`). Sensor: `mobile/eslint.config.mjs`.
+- **Status is told by shape as well as colour** (`StatusMark`): Needs you a filled disk with `!`,
+  Working an open ring, Idle a hollow ring with a bar. One exception: the workspace switcher's
+  corner dot (`IconButton` `dot`) is colour only, too small for a shape; its TalkBack name says the
+  status in words. While the desktop does not answer, the list
+  shows no sessions at all, so no status is drawn as live. Prose only.
+- **Pressed and focused states are an M3 state layer** (the content colour at 10 % over the
+  container, `stateLayer`). Prose only.
+- **Edge-to-edge:** content draws under the system bars and the top bar pads the status bar inset
+  (`useSafeAreaInsets`). Prose only.
+- **Back is the plain Android back, not predictive back:** `app.json` keeps
+  `predictiveBackGestureEnabled` off. With it on, Android 13 to 15 never calls `onBackPressed`, and
+  React Native 0.88 adds its own back callback only on API 36, so `useBack` never ran and back left
+  the app. Sensor: `mobile/src/appConfig.test.ts`. A screen or sheet that handles back says so
+  (`useBack`, `Dialog.onDismiss`); a handled back never leaves the app. Prose only.
+- **Every control has a TalkBack name.** `IconButton`, `KeyButton` and `Switch` require a `label` or
+  `name`, `Button` falls back to its label, and Allow and Deny say which key they send. Sensor:
+  `tsc` (the props are required) and `mobile/src/terminal/ExtraKeys.test.tsx`.
+- **Allow and Deny show only while the session is `NeedsPermission` and its pending tool is not
+  `AskUserQuestion`.** Sensor: `mobile/src/screens/sessionModel.test.ts`.
+- **Connection states have one look each** (owner picks, device pass): Connected is a pill in the top
+  bar, only its dot in a compact window (under `windowClass.mediumMin`, so the workspace name keeps
+  the room) (green is a status colour only, and no connection state is blue; blue is the Working status); a state that blocks until the phone acts
+  (removed, update, bad address) is a full page with one big action, except update, which has none
+  (no app updates from the phone: the page names the older app, from the desktop's version in its
+  `welcome` frame: `Update the desktop app` or `Update the phone app`); a passing one (no answer,
+  refused, connecting) is the compact banner card with `Try again`. Sensor:
+  `mobile/src/screens/connectionNotice.test.ts`, `mobile/src/screens/connectionNotice.updateApp.test.ts`.
+- **The phone never submits on its own.** An upload only adds its path to the compose box; only
+  the box's Send types `<paths> <text>` and then Enter (two `input` frames), and a path with
+  whitespace is wrapped in double quotes. Sensor: `mobile/src/screens/TerminalScreen.compose.test.tsx`,
+  `mobile/src/screens/composeModel.test.ts`.
+- **Every action ends in visible feedback**: a running one is `busy` and not pressable again, a
+  failed one shows one `Banner` line from `REMOTE_TERMS` (`useAction`). Prose only.
+- **Past sessions (`PastSessionsScreen`) opens a record by id only** and shows the terminal on the phone;
+  the desktop's active workspace and focus never move. A row is `busy` or `disabled` through
+  `ListItem` while an Open runs. Prose only.
+- **Words:** new words go in `src/shared/copy/remoteTerms.ts`; words the desktop already types by
+  hand stay in `mobile/src/copy.ts` (`DESKTOP_WORDS`), because the desktop's
+  `copyTerms.guard.test.ts` keeps them out of `REMOTE_TERMS`. A screen never types a word. Prose only.

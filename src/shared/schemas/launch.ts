@@ -159,6 +159,9 @@ export const LaunchRequestedSchema = z
 
 export type LaunchRequestedArg = z.infer<typeof LaunchRequestedSchema>
 
+/** The `launch:terminal-gone` push (main → renderer): a terminal id and nothing else. */
+export const LaunchTerminalGoneSchema = z.object({ terminalId: z.string().min(1) }).strict()
+
 /**
  * Deterministic-attention — `session:seen` arg: `{ id }`. Shape-check only (non-empty
  * string; not `.uuid()` for the same reason as SessionRenameSchema: an unknown id must

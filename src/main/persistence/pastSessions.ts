@@ -58,14 +58,16 @@ export interface PastSessionsStoreOptions {
    *  drops its record) has its memory save forgotten and keeps its memory items and commands,
    *  marked `Session deleted`. Called after every
    *  `remove` the disk kept, known id or not (a card deleted before its first prompt has no
-   *  record); never by `removeByWorkspace` or the cap (see `onDropped`). Must not throw:
-   *  index.ts wires `markSessionsDeletedInMemory`. */
+   *  record); never by `removeByWorkspace` or the cap (see `onDropped`). Its uploads folder is
+   *  removed too (file transfer). Must not throw: index.ts wires `markSessionsDeletedInMemory`
+   *  and `markSessionsDeletedInFiles` (`files/filesDeleted.ts`). */
   onRemove?: (sessionId: string) => void
   /** Memory: the ids of records that left WITHOUT a Forget, once their write is done: a workspace
    *  cascade's (the cascade deleted that workspace's items first, so only global ones are left to
    *  mark) and the cap's evictions (at load too). Their sessions' saves are forgotten and their
-   *  items and commands marked `Session deleted`, like a Forget's. Never called with no id. Must not throw: index.ts wires
-   *  `markSessionsDeletedInMemory`. */
+   *  items and commands marked `Session deleted`, like a Forget's, and their uploads folders are
+   *  removed. Never called with no id. Must not throw: index.ts wires
+   *  `markSessionsDeletedInMemory` and `markSessionsDeletedInFiles`. */
   onDropped?: (sessionIds: readonly string[]) => void
 }
 

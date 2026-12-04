@@ -4,9 +4,10 @@
 // One token per session, minted by main at spawn and kept in memory only: a restart drops every
 // token, and a resumed session gets a fresh one. The token says which session calls (the grant);
 // the server's endpoint (`mcpEndpoint.ts`) resolves it on every request. Only a sha256 digest is
-// kept, compared with `timingSafeEqual` (as the API's bearer check does, `api/apiServer.ts`), over
+// kept, compared with `timingSafeEqual` (the shared helper, `net/requestGuards.ts`), over
 // every live grant so the time does not say which one matched. Never logged.
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
+import { bearerToken, digestBuffersEqual, sha256Digest } from '../net/requestGuards'
 
 export interface SessionTokens<G extends { sessionId: string }> {
   /** A fresh token for `grant.sessionId`, replacing any token that session had. */
@@ -19,16 +20,8 @@ export interface SessionTokens<G extends { sessionId: string }> {
   revoke(sessionId: string): void
 }
 
-/** The token of an `Authorization: Bearer <token>` header value, or null. The MCP endpoints
- *  (`mcpEndpoint.ts`) and the memory mod's routes (`memory/modMemoryRoutes.ts`) read it here. */
-export function bearerToken(authorization: string | undefined): string | null {
-  if (authorization === undefined || !authorization.startsWith('Bearer ')) return null
-  return authorization.slice('Bearer '.length)
-}
-
-function sha256(s: string): Buffer {
-  return createHash('sha256').update(s).digest()
-}
+/** Re-exported: the MCP endpoints and the memory mod's routes read it from here. */
+export { bearerToken }
 
 export function createSessionTokens<G extends { sessionId: string }>(
   randomHex: () => string = () => randomBytes(32).toString('hex')
@@ -38,14 +31,14 @@ export function createSessionTokens<G extends { sessionId: string }>(
   return {
     mint(grant) {
       const token = randomHex()
-      grants.set(grant.sessionId, { digest: sha256(token), grant })
+      grants.set(grant.sessionId, { digest: sha256Digest(token), grant })
       return token
     },
     resolve(token) {
-      const digest = sha256(token)
+      const digest = sha256Digest(token)
       let found: G | null = null
       for (const entry of grants.values()) {
-        if (timingSafeEqual(digest, entry.digest)) found = entry.grant
+        if (digestBuffersEqual(digest, entry.digest)) found = entry.grant
       }
       return found
     },

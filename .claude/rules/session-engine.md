@@ -9,6 +9,7 @@ paths:
   - 'src/main/index.ts'
   - 'src/main/ipc/**'
   - 'src/main/window/**'
+  - 'src/main/hub/**'
   - 'src/main/memory/**'
   - 'src/main/mcp/**'
   - 'src/shared/launch/**'
@@ -22,10 +23,33 @@ paths:
 Moved from CLAUDE.md on 2026-10-01 (context budget, technical-taste §5b-19); unchanged. Main owns
 session truth (`state.md`); every input is parsed at one boundary (`zod-boundaries.md`).
 
+- **One engine, for the app's life.** The SessionHub (`src/main/hub/sessionHub.ts`) builds the
+  engine (`hub/sessionEngine.ts` `createSessionEngine`: reducer, rules, tracker, notifier, reminders,
+  tray, hook server, transcript tails, API event hub) once at app-ready, before the window; none
+  under SMOKE. The window attaches its `WindowPort` (`hub/windowView.ts`) on `ready-to-show`; with
+  none attached hooks still reduce and only the pushes are dropped. Window `closed` (quit only):
+  `teardownWindowTerminals`, then `hub.detachWindow()`, then `hub.dispose()` (closes the hook
+  listener). After `dispose` the board takes no writes and `attachWindow` is a no-op
+  (`code=attach_after_dispose`). Sensor: `src/main/hub/sessionHub.test.ts`,
+  `src/main/window/createWindow.hub.test.ts`.
+- **The metric's log lines** (spec 2026-11-25 Goal 1). Entering NeedsPermission logs
+  `code=permission_requested session=<id> ts=<ISO>` once per entry (`hub/permissionMetric.ts`); a
+  `/clear` rebind keeps the open wait, so the new id logs nothing. An approval key logs
+  `code=permission_answered_key session=<id> source=<desktop|phone> ts=<ISO>`. `ts=` comes from the
+  engine's injected `now`. Sensor: `src/main/hub/sessionHub.test.ts`.
+- **The phone's feeds and the sound gate.** The engine hands the remote server the SAME gated,
+  enriched board events the window gets (`hub.onBoardEvent`) and every launched session's raise
+  (`hub.onRaised`, no viewing rule: the phone skips only the terminal it views). The desktop alert
+  SOUND (the raise pushed to the window) is silent while the phone views that session
+  (`isViewedAnywhere`); the desktop POPUP keeps the desktop rule (`isViewingSession`). A subscriber
+  that throws is contained (`code=feed_subscriber_threw`). Alerts are not queued for a phone that is
+  offline: its `state.snapshot` after `welcome` shows what is in Needs you. Sensor:
+  `src/main/hub/soundGate.test.ts`, `src/main/hub/remoteFeed.test.ts`.
+
 - **Min claude 2.1.245, checked at launch** (`pty/claudeVersion.ts`, `MIN_CLAUDE_VERSION` in
   `src/shared/launch/`). Spawn passes `--session-id`, `-n`, `--settings`; an older claude rejects
   them and dies. `CH.sessionLaunch` probes `$SHELL -l -c "<claude> --version"`, refuses with
-  `claude_version` (a toast over the name prompt; Past sessions Open and dead-pane Resume map it
+  `claude_version` (a toast over the name prompt; Past sessions Open (desktop and phone `past.open`) and dead-pane Resume map it
   too). Caches only the OK verdict. **Fails OPEN** on unreadable version (a false block bricks a
   working install). Bump the floor only after re-verifying the three flags. API create: 503
   `claude_version`, refusal reused 30 s (`createClaudeVersionGate`).
@@ -59,8 +83,10 @@ watcher-bridge` right after `--settings` (new and `--resume`), and the env gets
   applies). Context (`ContextDialog`) shows it, `mods/fileHistory.ts` keeps file
   versions (the newest 10 a file, 5 MiB and 200 files in all; past them the file seen longest ago goes), and Restore is the one operator-started write to an operator file (technical-taste
   §5). A goal's `GOALS.md` is the other write into a project: the operator switches it on, then
-  every change rewrites it, a session's `create_task` / `mark_task_done` included. Open in editor takes any absolute path, but never a program (an execute bit or a
-  launcher type: `file_runnable`); History and Restore take only an absolute `.md` path
+  every change rewrites it, a session's `create_task` / `mark_task_done` included. Open in editor takes any absolute path, but never a program (`file_runnable`: an execute bit
+  outside Windows, a `LAUNCHER_TYPES` type on every platform, or a type the Windows or macOS list
+  names for that platform; one check, `src/main/fs/runnable.ts`, which a terminal's Ctrl+click
+  also uses); History and Restore take only an absolute `.md` path
   (`isInstructionPath`), and through a link only when the file it ends at is one too (opened
   no-follow, non-blocking, a regular file: `mods/contextHandlers.ts`, `mods/fileHistory.ts`). A second mod, `src/mod/watcher-memory` (memory phase 3), ships and
   installs the same way into `<userData>/mods/watcher-memory` (`mods/startMods.ts`
@@ -190,6 +216,15 @@ watcher-bridge` right after `--settings` (new and `--resume`), and the env gets
   checks, launches one hidden session per row, then clears it (a refusal keeps it). A planner
   resumed (Past sessions, or the dead pane's Resume) has no goal launch and comes back without its
   tools (known limit); a dead-pane Reopen keeps it.
+- **Files (spec 2026-11-27 file transfer):** every actual spawn calls `filesSpawnExtras`
+  (`files/filesLaunch.ts`). While the phone remote's stored switch is on (paired or not), the
+  session gets `--add-dir <userData>/uploads`; while the hook port is ours too (SEC-6), also its
+  own bearer token, a `--mcp-config` file for `claude-watcher-files` and `send_to_phone` in
+  `--allowedTools`. Fixed at launch: turning the remote on reaches the next spawn only. The tool
+  checks the pairing when called (`no_phone`), resolves a relative path against the session's
+  folder, and never offers a file inside `<userData>` but outside `uploads/` (`not_allowed`,
+  `files/offerStore.ts`). A files failure never fails a launch (`code=files_launch_failed`).
+  Sensor: `src/main/files/filesLaunch.test.ts`, `src/main/files/filesTools.test.ts`.
 - **Memory (spec 2026-11-11 and its phase 2 addendum):** every actual spawn (new, resume,
   Reopen) calls `memorySpawnExtras` (`memory/memoryLaunch.ts`), all or nothing: with `settings.memoryEnabled`
   (read at each spawn), the hook port ours (SEC-6) and the database open, the session gets its
@@ -467,14 +502,17 @@ watcher-bridge` right after `--settings` (new and `--resume`), and the env gets
 - **Missing folder refused before anything registers** (UX-11): `launchService.launch` takes a
   required `isDirectory`, throws `folder_missing` (in-app: a toast over the name prompt "That folder
   no longer exists."; API: 409 before the 503s). Dead-pane Reopen not checked. Hook server unbound → API 503
-  `hooks_unavailable` (after `claude_version`, before `no_window`).
+  `hooks_unavailable` (after `claude_version`; a create has no `no_window`).
 - **Every claude spawn goes through `loginShellRun`** (`pty/claudeBin.ts`: the session, the
   `--version` probe, the headless save call). The command is POSIX-quoted (`shellQuote`), so a
   POSIX login shell (sh, bash, zsh, dash, ksh) reads it as before; any other (fish) reads only
   `exec /bin/sh -c "$CLAUDE_WATCHER_LAUNCH_CMD"`, and `/bin/sh` unsets the var before it execs
   claude. Sensor: `src/main/pty/loginShellRun.test.ts` (real bash and fish).
 - **Identity minted at launch:** `claude --session-id <uuid>`; card synthesized immediately via
-  `reducer.upsertLaunched` (status `Connecting`). Identity = stable `id`, never `pid`.
+  `reducer.upsertLaunched` (status `Connecting`). Identity = stable `id`, never `pid`. Main does
+  both at launch, in `hub.launchAndSpawn` (every in-app launch, the API create, goals launches, Past
+  sessions Open / Import / Resume), before any window mounts the terminal; a dead pane's open
+  re-mints through `CH.terminalOpen` case (b) (`ipc/terminalOpenCases.ts`).
 - **Hooks own every status transition** (POST to `127.0.0.1:9279/h/<token>/`). **Zero footprint:**
   `hookSettingsFile.ts` writes each session's hook block into its own file in userData
   (`<userData>/hooks/<random>.json`, folder 0700, file 0600, `sessionFiles.ts`, shared with the
@@ -515,7 +553,7 @@ watcher-bridge` right after `--settings` (new and `--resume`), and the env gets
   drops it. Quit/close fire no pty onExit, so `archiveBoundSessions` (`pty/launchRemoval.ts`) runs
   first — in `teardownAllSessions` before `destroyAll` (only memory's `quitExtractor` comes
   before it), and in `teardownWindowTerminals` before
-  `teardownWatchFeed`. Never throws (`code=teardown_archive_failed`). `Delete` → reason `delete`:
+  `hub.dispose()`. Never throws (`code=teardown_archive_failed`). `Delete` → reason `delete`:
   no record, earlier record dropped, using the override's `lastSessionId` (`deleteTerminalSession`;
   renderer `sessionId` is a hint). Never touches claude's files. Late `SessionEnd` is idempotent.
 - **Resume:** `Past sessions` reopens with `claude --resume <id>` (`resumeSessionId`; id kept) plus
@@ -553,7 +591,12 @@ watcher-bridge` right after `--settings` (new and `--resume`), and the env gets
   log — has cwd + name). Only the terminal's OWN outermost claude counts (R18) — a nested
   `claude -p` from the Bash tool is never proof; ambiguous → cwd heuristic fallback (cwd +
   single match + alive + 5-min window). Logs: `hook_sessionend_pty_alive`,
-  `hook_session_id_rebound proof=pid|cwd`, `hook_rebind_window_expired`.
+  `hook_session_id_rebound proof=pid|cwd`, `hook_rebind_window_expired`. The card's state moves
+  with it (`window/cardState.ts` `moveCardState`): rename, setup, hook channel token and file, the
+  goals and memory tokens and files, and, with the phone remote's files given, the files server's
+  token and config file, the open offers and the uploads folder's index (`files/`). A removed card
+  drops the files token, file and offers but keeps its uploads; only a delete removes them
+  (`files/filesDeleted.ts`, from the past-sessions delete hooks).
   **Agent view (←) parks the conversation** into a background job outside the pty: the
   terminal's record gets `parkedJobId`, the job's record (`kind:"bg"`, `jobId`) holds the current
   id; the records source lists a parked terminal by the job's id only (spec
@@ -594,7 +637,7 @@ watcher-bridge` right after `--settings` (new and `--resume`), and the env gets
   the prompt for the same `agent_id`'s last `PreToolUse`, only if the tool names match;
   `PreToolUse(AskUserQuestion)` opens its own. Any non-tool status but `NeedsPermission` closes every
   open prompt (a denied one sends no tool event). Enter/`1`/`2` in that terminal → `Working` (R4,
-  `code=permission_answered_key`), except while an AskUserQuestion prompt is open (ST-2: Enter may
+  `code=permission_answered_key source=<desktop|phone> ts=<ISO>`), except while an AskUserQuestion prompt is open (ST-2: Enter may
   answer question 1 only; its PostToolUse is the way out; one with no `tool_use_id` keeps R4). `pendingToolName` and `pendingToolDetail` set only while waiting (R14); the detail is one line
   from `hooks/toolDetail.ts`, follows the name, and shows on the card and on the OS notification's second body line (escaped on Linux, where KDE reads the body as markup: `osNotificationBody`)
   (owner, 2026-10-19; never on the API or Past sessions). A `PermissionRequest` takes the detail of its own
