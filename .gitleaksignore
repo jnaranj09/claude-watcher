@@ -5,3 +5,5 @@
 7585b8eea60d5592522388219365fd07c8651086:src/main/memory/memoryTools.getIds.test.ts:generic-api-key:194
 # `baseline_commit:` in a story file is a git object hash, not a key.
 f066c2fb11f3fabcbe33c3e54634a45adc866275:_bmad-output/implementation-artifacts/3-5-self-instrument-idle-wait-timing-sm-2.md:generic-api-key:2
+# `fileToken` in a pen.dev design file is the editor's per-file token; the owner confirmed the .pen files hold no sensitive data (2026-12-04).
+f8333cc9be8a318a7e322be2f706cc968366c586:design/phone-ui.pen:generic-api-key:6431
