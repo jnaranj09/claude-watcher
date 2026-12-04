@@ -9,6 +9,8 @@ import type { Client } from '../connection/client'
 import { RpcError } from '../connection/rpc'
 import { INITIAL_CONNECTION, useConnectionStore } from '../connection/state'
 import { WORDS } from '../copy'
+import { panOf } from '../ui/testing/gestureHandlerStub'
+import { finishAnimations } from '../ui/testing/reanimatedStub'
 import { BackHandler } from '../ui/testing/reactNativeStub'
 import { useBoardStore } from './boardStore'
 import { ClientProvider } from './ClientContext'
@@ -355,9 +357,21 @@ describe('PastSessionsScreen', () => {
     expect(useNavStore.getState().route).toEqual({ name: 'list' })
   })
 
-  /** The list's pull-to-refresh control (a prop of the ScrollView, not a child). */
-  const refresh = (tree: ReactTestRenderer): { refreshing: boolean; onRefresh: () => void } =>
-    tree.root.find((n) => String(n.type) === 'ScrollView').props.refreshControl.props
+  /** The list's pull (`PullScroll`): `onRefresh` drags past `pullArm` and releases through the
+   *  gesture stub; `refreshing` is the indicator saying Refreshing, once its spring has settled. */
+  const refresh = (tree: ReactTestRenderer): { refreshing: boolean; onRefresh: () => void } => ({
+    get refreshing(): boolean {
+      act(() => {
+        finishAnimations()
+      })
+      return texts(tree).includes('Refreshing')
+    },
+    onRefresh: () => {
+      const pan = panOf(tree)
+      pan.drag(80)
+      pan.release()
+    }
+  })
 
   const searchFields = (tree: ReactTestRenderer): unknown[] =>
     tree.root.findAll(
