@@ -44,7 +44,9 @@ const modal = (tree: ReactTestRenderer): ReactTestInstance[] =>
   tree.root.findAll((n) => String(n.type) === 'Modal')
 
 const panel = (tree: ReactTestRenderer): ReactTestInstance =>
-  tree.root.find((n) => String(n.type) === 'Animated.View' && n.props.accessibilityViewIsModal)
+  tree.root.find(
+    (n) => String(n.type) === 'Animated.View' && n.props.accessibilityLabel !== undefined
+  )
 
 const scrim = (tree: ReactTestRenderer): ReactTestInstance =>
   tree.root.find((n) => String(n.type) === 'Pressable' && n.props.accessible === false)
@@ -79,6 +81,8 @@ describe('Dialog motion', () => {
     expect(modal(tree)[0]?.props.navigationBarTranslucent).toBe(true)
     expect(panel(tree).props.accessibilityLabel).toBe('Rename')
     expect(panel(tree).props.pointerEvents).toBe('auto')
+    expect(panel(tree).props.accessibilityViewIsModal).toBe(true)
+    expect(panel(tree).props.importantForAccessibility).toBe('auto')
   })
 
   it('Hidden + visible false stays Hidden: nothing is mounted and nothing animates', async () => {
@@ -145,6 +149,9 @@ describe('Dialog motion', () => {
       expect(modal(tree)).toHaveLength(1)
       expect(panel(tree).props.pointerEvents).toBe('none')
       expect(scrimLayer(tree).props.pointerEvents).toBe('none')
+      // TalkBack can no longer reach (and double-tap) a leaving action
+      expect(panel(tree).props.importantForAccessibility).toBe('no-hide-descendants')
+      expect(panel(tree).props.accessibilityViewIsModal).toBe(false)
       const timings = calls('withTiming')
       // dialog: scale to 0.96 and fade out; sheet: slide down; both: scrim fades out
       expect(timings).toHaveLength(variant === 'dialog' ? 3 : 2)
@@ -217,6 +224,11 @@ describe('Dialog motion', () => {
     await update(tree, { visible: true, title: 'New' })
     expect(texts(tree)).toEqual(['New'])
     expect(panel(tree).props.pointerEvents).toBe('auto')
+    expect(panel(tree).props.importantForAccessibility).toBe('auto')
+    expect(panel(tree).props.accessibilityViewIsModal).toBe(true)
+    // from where the exit left it (scale 0.96, clear), not reset to the enter's 0.92 start
+    expect(style(tree).transform).toEqual([{ scale: 0.96 }])
+    expect(style(tree).opacity).toBe(0)
     expect(calls('withSpring').map((c) => c.args[0])).toEqual([1, 1])
   })
 

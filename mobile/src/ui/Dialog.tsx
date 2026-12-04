@@ -8,7 +8,8 @@
 // or fades and scales to 0.96 (dialog) and the scrim fades out, all over `motion.exit`; then the
 // `Modal` unmounts. One phase value drives it (`DialogPhase`); a leaving panel shows the payload it
 // had when it closed (a caller may empty its props on close: `SessionActions` renders
-// `<Dialog visible={false} title="" />`), takes no touches, and back or the scrim do nothing more.
+// `<Dialog visible={false} title="" />`), takes no touches, is hidden from TalkBack, and back or the
+// scrim do nothing more.
 // Under reduced motion a close unmounts at once.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
@@ -209,7 +210,10 @@ export function Dialog({
           />
         </Animated.View>
         <Animated.View
-          accessibilityViewIsModal
+          // While it leaves, TalkBack loses the panel too: `pointerEvents` alone may not stop a
+          // TalkBack double-tap, which could press a leaving Archive.
+          accessibilityViewIsModal={!leaving}
+          importantForAccessibility={leaving ? 'no-hide-descendants' : 'auto'}
           accessibilityLabel={payload.title}
           pointerEvents={touches}
           style={[
