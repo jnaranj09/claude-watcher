@@ -23,6 +23,15 @@ export default defineConfig({
       { find: /^.*\.png$/, replacement: here('./src/ui/testing/htmlAssetStub.ts') },
       { find: /^.*\.html$/, replacement: here('./src/ui/testing/htmlAssetStub.ts') },
       {
+        find: /^react-native-reanimated$/,
+        replacement: here('./src/ui/testing/reanimatedStub.tsx')
+      },
+      {
+        find: /^react-native-gesture-handler$/,
+        replacement: here('./src/ui/testing/gestureHandlerStub.tsx')
+      },
+      { find: /^expo-haptics$/, replacement: here('./src/ui/testing/hapticsStub.ts') },
+      {
         find: /^react-native-safe-area-context$/,
         replacement: here('./src/ui/testing/safeAreaStub.tsx')
       }

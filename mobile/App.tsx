@@ -4,7 +4,8 @@
 // (`modules/remote-service`).
 import Constants from 'expo-constants'
 import { useEffect, useState } from 'react'
-import { AppState, Linking, StatusBar, useColorScheme, View } from 'react-native'
+import { AppState, Linking, StatusBar, useColorScheme } from 'react-native'
+import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import {
   createFilesNative,
   createRemoteNative,
@@ -118,7 +119,9 @@ export function App(): React.JSX.Element {
     <SafeAreaProvider>
       <ClientProvider value={client}>
         <StatusBar barStyle={scheme === 'light' ? 'dark-content' : 'light-content'} />
-        <View style={{ flex: 1, backgroundColor: colors.bg }}>{screen}</View>
+        <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
+          {screen}
+        </GestureHandlerRootView>
       </ClientProvider>
     </SafeAreaProvider>
   )

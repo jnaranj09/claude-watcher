@@ -2,7 +2,7 @@
 // a test can read a primitive's styles, `hitSlop` and accessibility props. Real React Native cannot
 // load under Node (Flow-typed sources), and the sensors need props, not pixels. Only what `src/ui`
 // and the screens use is here.
-import { createElement, type ReactElement, type ReactNode } from 'react'
+import { act, createElement, useState, type ReactElement, type ReactNode } from 'react'
 
 type Props = Record<string, unknown> & { children?: ReactNode }
 
@@ -19,16 +19,42 @@ export const KeyboardAvoidingView = host('KeyboardAvoidingView')
 export const ActivityIndicator = host('ActivityIndicator')
 export const Image = host('Image')
 
-/** A `Pressable` resolves its function `style` and `children` as if not pressed. */
+/** A `Pressable` is not pressed until a test presses it: `pressIn(node)` / `pressOut(node)` (below)
+ *  re-render it with `pressed: true` / `false`, so its function `style` and `children` resolve for
+ *  that state, and call the caller's `onPressIn` / `onPressOut`. */
 export function Pressable(props: Props): ReactElement {
-  const { style, children, ...rest } = props
+  const [pressed, setPressed] = useState(false)
+  const { style, children, onPressIn, onPressOut, ...rest } = props
   const resolvedStyle =
-    typeof style === 'function' ? (style as (s: object) => unknown)({ pressed: false }) : style
+    typeof style === 'function' ? (style as (s: object) => unknown)({ pressed }) : style
   const resolvedChildren =
-    typeof children === 'function'
-      ? (children as (s: object) => ReactNode)({ pressed: false })
-      : children
-  return createElement('Pressable', { ...rest, style: resolvedStyle }, resolvedChildren)
+    typeof children === 'function' ? (children as (s: object) => ReactNode)({ pressed }) : children
+  return createElement(
+    'Pressable',
+    {
+      ...rest,
+      style: resolvedStyle,
+      onPressIn: (e: unknown) => {
+        setPressed(true)
+        if (typeof onPressIn === 'function') (onPressIn as (e: unknown) => void)(e)
+      },
+      onPressOut: (e: unknown) => {
+        setPressed(false)
+        if (typeof onPressOut === 'function') (onPressOut as (e: unknown) => void)(e)
+      }
+    },
+    resolvedChildren
+  )
+}
+
+type PressNode = { props: Record<string, unknown> }
+/** Test hook: a finger goes down on the 'Pressable' host `node` (a react-test-renderer instance). */
+export function pressIn(node: PressNode): void {
+  act(() => (node.props.onPressIn as (e: object) => void)({}))
+}
+/** Test hook: the finger leaves it. */
+export function pressOut(node: PressNode): void {
+  act(() => (node.props.onPressOut as (e: object) => void)({}))
 }
 
 export function Modal(props: Props): ReactElement | null {
