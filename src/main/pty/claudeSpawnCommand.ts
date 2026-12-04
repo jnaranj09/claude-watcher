@@ -60,8 +60,11 @@ export interface ClaudeSpawnDeps {
   ) => MemorySpawnExtras
   /** The files part (`files/filesLaunch.ts` `filesSpawnExtras`): the uploads folder for
    *  `--add-dir`, and the files server's config and tool. Absent: no files part, and the command
-   *  is what it was before files existed. */
-  filesSpawnExtras?: (sessionId: string, previousSessionId: string | null) => FilesSpawnExtras
+   *  is what it was before files existed. `undefined` is allowed so a caller passes its own
+   *  optional seam straight through. */
+  filesSpawnExtras?:
+    | ((sessionId: string, previousSessionId: string | null) => FilesSpawnExtras)
+    | undefined
   /** A resume spawn: memory records where the transcript ends now when the session has no save
    *  row (`Extractor.resumed`), so its history is never saved. Never throws. */
   memoryResumed: (sessionId: string, workspaceId: string) => void

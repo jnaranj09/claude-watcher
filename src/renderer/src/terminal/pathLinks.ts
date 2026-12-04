@@ -4,7 +4,8 @@
 // opens it; the renderer only hands over the text it saw. URLs stay with the web-links addon.
 import type { ILink, ILinkProvider, Terminal } from '@xterm/xterm'
 import { REMOTE_TERMS } from '../copy/terms'
-import { isOpenGesture } from './terminalLinks'
+import { toast } from '../stores/toastStore'
+import { createLinkClickGuard, isOpenGesture } from './terminalLinks'
 
 const LOG_PREFIX = '[claude-watcher][links]'
 const MAX_CANDIDATES_PER_LINE = 20
@@ -118,5 +119,39 @@ export function createPathLinkProvider(
           }
         )
     }
+  }
+}
+
+/** The real seams behind a terminal's path links: main through the preload's `window.links`, read
+ *  at call time, and the app's error toast. */
+export const windowPathSeams: Pick<PathLinkOpts, 'check' | 'open' | 'toastError'> = {
+  check: (id, candidates) => window.links.checkPaths(id, candidates),
+  open: (id, text) => window.links.openPath(id, text),
+  toastError: (message) => {
+    toast.error(message)
+  }
+}
+
+/** Wires Ctrl+click (Cmd+click on macOS) on file paths into an opened terminal: the link provider,
+ *  and its click guard on `container` in the CAPTURE phase, so a gesture click on a hovered path is
+ *  taken before xterm sees it. Returns the detach (the provider goes with the terminal). */
+export function attachPathLinks(
+  term: Terminal,
+  container: HTMLElement,
+  terminalId: string,
+  isMac: boolean,
+  seams: Pick<PathLinkOpts, 'check' | 'open' | 'toastError'> = windowPathSeams
+): () => void {
+  const opts = { ...seams, isMac }
+  const guard = createLinkClickGuard({
+    open: (text) => openPathWithFeedback(terminalId, text, opts),
+    isMac
+  })
+  term.registerLinkProvider(createPathLinkProvider(term, terminalId, { ...opts, guard }))
+  container.addEventListener('mousedown', guard.onMouseDown, true)
+  container.addEventListener('mouseup', guard.onMouseUp, true)
+  return () => {
+    container.removeEventListener('mousedown', guard.onMouseDown, true)
+    container.removeEventListener('mouseup', guard.onMouseUp, true)
   }
 }

@@ -396,7 +396,7 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
     carrySessionGoal,
     goalSpawnExtras,
     memorySpawnExtras,
-    ...(deps.filesSpawnExtras === undefined ? {} : { filesSpawnExtras: deps.filesSpawnExtras }),
+    filesSpawnExtras: deps.filesSpawnExtras,
     memoryResumed,
     activeWorkspaceId,
     claudeAutoMemory,
