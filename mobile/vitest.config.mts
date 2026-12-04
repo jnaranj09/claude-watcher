@@ -30,6 +30,7 @@ export default defineConfig({
         find: /^react-native-gesture-handler$/,
         replacement: here('./src/ui/testing/gestureHandlerStub.tsx')
       },
+      { find: /^react-native-worklets$/, replacement: here('./src/ui/testing/workletsStub.ts') },
       { find: /^expo-haptics$/, replacement: here('./src/ui/testing/hapticsStub.ts') },
       {
         find: /^react-native-safe-area-context$/,

@@ -7,6 +7,7 @@
 //                        is recorded in `.calls` as [method, args] and returns the same gesture.
 //   GestureDetector      renders a 'GestureDetector' host that keeps its `gesture` prop.
 //   GestureHandlerRootView  renders a 'GestureHandlerRootView' host.
+//   LegacyScrollView     (added for PullScroll) renders a 'ScrollView' host that keeps every prop.
 //   panOf(tree)          the first GestureDetector under a react-test-renderer tree (anything with
 //                        `root.findAllByType`) as { drag(dy), release() }: the first `drag` fires
 //                        onStart, each `drag(dy)` fires onUpdate with translationY = dy, `release()`
@@ -68,6 +69,10 @@ export function GestureDetector(props: Props): ReactElement {
 
 export function GestureHandlerRootView(props: Props): ReactElement {
   return createElement('GestureHandlerRootView', props, props.children)
+}
+
+export function LegacyScrollView(props: Props): ReactElement {
+  return createElement('ScrollView', props, props.children)
 }
 
 interface TreeLike {

@@ -43,6 +43,17 @@ const SAMPLES: Record<string, ReactElement[]> = {
     <ui.PhotoTile key="p" uri="file:///p.jpg" label="p.jpg" selected onPress={noop} />,
     <ui.PhotoTile key="q" uri="file:///q.jpg" label="q.jpg" selected={false} onPress={noop} />
   ],
+  PullIndicator: [
+    <ui.PullScroll key="pi" busy onRefresh={() => Promise.resolve()}>
+      <ui.PullIndicator state="armed" progress={{ value: 1 } as never} />
+      <ui.Button label="OK" onPress={noop} />
+    </ui.PullScroll>
+  ],
+  PullScroll: [
+    <ui.PullScroll key="ps" onRefresh={() => Promise.resolve()}>
+      <ui.ListItem title="Row" onPress={noop} />
+    </ui.PullScroll>
+  ],
   Switch: [<ui.Switch key="s" label="Phone access" value onValueChange={noop} />],
   TextField: [<ui.TextField key="t" label="Folder" value="" onChangeText={noop} />],
   Dialog: [

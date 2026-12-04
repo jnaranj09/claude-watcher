@@ -23,6 +23,9 @@
 //   useSharedValue(v)    a stable plain { value }.
 //   useAnimatedStyle(fn) the style fn() returns on this render.
 //   LayoutAnimationConfig  host that keeps its props (`skipEntering`, `skipExiting`).
+//   createAnimatedComponent(C)  (added for PullScroll; also on the default export) a component that renders C with every prop;
+//                        mounts are logged like Animated.View's.
+//   Easing               (added for PullIndicator) `linear` as a plain function of t.
 //   reset()              clears mountLog, animationCalls, the pending list and reduced motion.
 import { createElement, useEffect, useRef, type ReactElement, type ReactNode } from 'react'
 
@@ -54,7 +57,11 @@ function animatedHost(name: string): (props: Props) => ReactElement {
 const AnimatedView = animatedHost('Animated.View')
 const AnimatedScrollView = animatedHost('Animated.ScrollView')
 
-const Animated = { View: AnimatedView, ScrollView: AnimatedScrollView }
+const Animated = {
+  View: AnimatedView,
+  ScrollView: AnimatedScrollView,
+  createAnimatedComponent
+}
 export default Animated
 export { Animated, AnimatedView as View, AnimatedScrollView as ScrollView }
 
@@ -152,6 +159,25 @@ export function runOnJS<A extends unknown[], R>(fn: (...args: A) => R): (...args
 
 export function cancelAnimation(): void {
   // Animations are records; there is nothing running to cancel.
+}
+
+export function createAnimatedComponent<P extends object>(
+  Component: (props: P) => ReactElement | null
+): (props: P) => ReactElement {
+  return function AnimatedComponent(props) {
+    const key = keyOf(props as Props)
+    useEffect(() => {
+      mountLog.push({ key, event: 'mount' })
+      return () => {
+        mountLog.push({ key, event: 'unmount' })
+      }
+    }, [key])
+    return createElement(Component, props)
+  }
+}
+
+export const Easing = {
+  linear: (t: number): number => t
 }
 
 export function LayoutAnimationConfig(props: Props): ReactElement {
