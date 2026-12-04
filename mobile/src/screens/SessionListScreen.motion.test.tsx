@@ -9,8 +9,10 @@ import type { Client } from '../connection/client'
 import { INITIAL_CONNECTION, useConnectionStore } from '../connection/state'
 import { motion } from '../ui/tokens'
 import { pressIn, pressOut } from '../ui/testing/reactNativeStub'
+import { panOf } from '../ui/testing/gestureHandlerStub'
 import {
   animationCalls,
+  finishAnimations,
   mountLog,
   reset as resetReanimated,
   type Builder
@@ -385,5 +387,36 @@ describe('SessionListScreen motion: what a held card does', () => {
     })
     expect(keys(tree)).toEqual(['header:working', 'b'])
     expect(entries(tree).every((n) => n.props.layout !== undefined)).toBe(true)
+  })
+})
+
+// The device pass's pull bug: the pull grows the box above the list, so every row's layout changes
+// each frame. With `layout` on, Reanimated animated each row to its new place on its own spring, so
+// the rows trailed and bounced behind the indicator (the indicator clipped under the top bar while
+// the list still hung low). While the pull moves the list, no row runs a layout animation.
+describe('SessionListScreen motion: the pull moves the list (device pass)', () => {
+  const layouts = (tree: ReactTestRenderer): unknown[] => entries(tree).map((n) => n.props.layout)
+
+  it('no row runs a layout animation from the first drag until the box has sprung back', async () => {
+    useBoardStore.getState().applySnapshot([needs('n'), card({ id: 'a' })])
+    const tree = await render()
+    expect(layouts(tree).every((l) => l !== undefined)).toBe(true)
+    const pan = panOf(tree)
+    await act(async () => {
+      pan.drag(30)
+    })
+    expect(layouts(tree)).toEqual(layouts(tree).map(() => undefined))
+    await act(async () => {
+      pan.drag(90)
+    })
+    await act(async () => {
+      pan.release()
+    })
+    // Refreshing, then the resync resolved: the box still springs back.
+    expect(layouts(tree)).toEqual(layouts(tree).map(() => undefined))
+    await act(async () => {
+      finishAnimations()
+    })
+    expect(layouts(tree).every((l) => l !== undefined)).toBe(true)
   })
 })

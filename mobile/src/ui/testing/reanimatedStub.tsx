@@ -38,8 +38,11 @@
 //                        keys the current updater returns onto what the view already has (the
 //                        mapper's `updateProps`): a key the current updater stops returning keeps its
 //                        old value. A remounted view starts over.
-//   reset()              clears mountLog, animationCalls, the pending list, reduced motion and
-//                        native styles.
+//   setSpringValue(f)    (added for the pull box's spring past 0, device pass 2026-12-04) the value
+//                        a numeric `withSpring(to)` returns becomes f(to) (default: `to`), to model
+//                        a frame where the spring has passed its target (`to => to - 10`).
+//   reset()              clears mountLog, animationCalls, the pending list, reduced motion, native
+//                        styles and the spring value.
 import {
   createElement,
   useEffect,
@@ -162,8 +165,15 @@ function record<T>(fn: string, target: T, args: unknown[]): T {
   return target
 }
 
+let springValue: (to: number) => number = (to) => to
+
+export function setSpringValue(f: (to: number) => number): void {
+  springValue = f
+}
+
 export function withSpring<T>(to: T, ...rest: unknown[]): T {
-  return record('withSpring', to, [to, ...rest])
+  const shown = (typeof to === 'number' ? springValue(to) : to) as T
+  return record('withSpring', shown, [to, ...rest])
 }
 export function withTiming<T>(to: T, ...rest: unknown[]): T {
   return record('withTiming', to, [to, ...rest])
@@ -268,4 +278,5 @@ export function reset(): void {
   pending = []
   reducedMotion = false
   nativeStyles = false
+  springValue = (to) => to
 }

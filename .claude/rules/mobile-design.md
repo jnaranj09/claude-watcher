@@ -41,7 +41,8 @@ control; a screen composes them and lays them out with `View`.
   on the list's first show and a new Needs-you card pops; pull-to-refresh is `PullScroll` and
   `PullIndicator`, never `RefreshControl`; a new screen slides in by direction and every old screen
   fades out. Sheets (`Dialog`) and screens never overshoot. **The press hold:** while a finger is down on
-  the list, no card moves. Reduced motion: springs keep `ReduceMotion.System`, `Dialog` unmounts at
+  the list, no card moves. While a pull pushes the list down, no card runs its move animation (`PullScroll`
+  `onMovingChange`): each would chase every frame's new place and trail the indicator. Reduced motion: springs keep `ReduceMotion.System`, `Dialog` unmounts at
   once, the pull indicator still follows the finger but does not spin. No RN `Animated`, no
   `ReduceMotion.Never` or `Always`, `withRepeat` only in `PullIndicator`. Haptics only the pull armed (Light), Allow
   and Deny (Medium) and a launch that succeeded (Success), all in `mobile/src/ui/haptics.ts`; no other

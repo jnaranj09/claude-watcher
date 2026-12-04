@@ -3,6 +3,8 @@
 // machine. The gesture only feeds events; this component runs each effect the machine returns once
 // (`tick` → a light haptic, `resync` → `onRefresh`, `showBanner`/`clearBanner` →
 // `onFailedChange`). The screen owns its Banner and bumps `reset` when a snapshot lands.
+// The indicator's box grows in the layout, so every child below it moves each frame of a pull:
+// `onMovingChange` tells the screen, which turns off its children's layout animations meanwhile.
 import {
   useCallback,
   useEffect,
@@ -48,6 +50,10 @@ export interface PullScrollProps {
   reset?: number
   /** Called with true when a refresh fails and false when that failure clears. */
   onFailedChange?(failed: boolean): void
+  /** Called with true when the indicator's box starts to push the content down and false once it
+   *  has sprung back to 0. A child with a layout animation must not run it meanwhile: it would
+   *  chase each frame's new place on its own spring and trail behind the indicator. */
+  onMovingChange?(moving: boolean): void
   contentContainerStyle?: StyleProp<ViewStyle>
   children: ReactNode
   testID?: string
@@ -108,6 +114,7 @@ export function PullScroll({
   busy = false,
   reset,
   onFailedChange,
+  onMovingChange,
   contentContainerStyle,
   children,
   testID,
@@ -158,6 +165,7 @@ export function PullScroll({
   const kind = shownKind(state, busy)
   const [last, setLast] = useState<PullIndicatorState | null>(kind)
   if (kind !== null && kind !== last) setLast(kind)
+  const shown = kind ?? last
   const kindRef = useRef(kind)
   const clearLast = useCallback(() => {
     if (kindRef.current === null) setLast(null)
@@ -222,9 +230,21 @@ export function PullScroll({
     [base, offset, follow, height, active, sendDrag, sendRelease]
   )
 
+  // The box is open from the first state the pull shows until it has sprung back (`last` clears).
+  const moving = shown !== null
+  const movingChange = useRef(onMovingChange)
+  useEffect(() => {
+    movingChange.current = onMovingChange
+  })
+  useEffect(() => {
+    movingChange.current?.(moving)
+  }, [moving])
+
   const progress = useDerivedValue(() => Math.min(1, height.value / motion.pullArm))
-  const indicatorStyle = useAnimatedStyle(() => ({ height: height.value }))
-  const shown = kind ?? last
+  // The spring back (`motion.springSnappy`) passes 0 for a few frames. A negative height is no
+  // height to the layout: the box took its content's height, and the indicator and the list jumped
+  // back to the Refreshing place after the pull (device pass).
+  const indicatorStyle = useAnimatedStyle(() => ({ height: Math.max(0, height.value) }))
 
   return (
     <GestureDetector gesture={pan}>

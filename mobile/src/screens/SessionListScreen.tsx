@@ -83,6 +83,9 @@ export function SessionListScreen(): React.JSX.Element {
   const open = useNavStore((s) => s.open)
   const pullRef = useRef<PullScrollHandle>(null)
   const [pullFailed, setPullFailed] = useState(false)
+  // The pull's box is pushing the list down (`PullScroll` `onMovingChange`): no card runs a layout
+  // animation meanwhile, or each would chase every frame's new place and trail the indicator.
+  const [pullMoving, setPullMoving] = useState(false)
   // Counts the snapshots applied: a new one ends a failed pull (PullScroll `reset`).
   const snapshotSeq = useBoardStore((s) => s.snapshotSeq)
 
@@ -92,12 +95,14 @@ export function SessionListScreen(): React.JSX.Element {
   const presses = useRef(0)
 
   // A disconnect unmounts the list, which drops the failed pull: the Banner must not return on
-  // reconnect. It also unmounts the pressed rows with no press-out, so it ends the hold.
+  // reconnect. It also unmounts the pressed rows with no press-out, so it ends the hold, and the
+  // scroll view mid-pull, so it ends the pull's move.
   const [seenState, setSeenState] = useState(state)
   if (seenState !== state) {
     setSeenState(state)
     if (state !== 'connected') {
       setPullFailed(false)
+      setPullMoving(false)
       setHeld(null)
     }
   }
@@ -251,6 +256,7 @@ export function SessionListScreen(): React.JSX.Element {
           onRefresh={() => client.resync()}
           reset={snapshotSeq}
           onFailedChange={setPullFailed}
+          onMovingChange={setPullMoving}
           contentContainerStyle={{
             paddingBottom: space.xxl,
             gap: space.sm,
@@ -261,7 +267,7 @@ export function SessionListScreen(): React.JSX.Element {
           <SessionRows
             key={workspaceId ?? ''}
             columns={shown}
-            held={held !== null}
+            held={held !== null || pullMoving}
             snapshotSeq={snapshotSeq}
             row={row}
           />
@@ -336,7 +342,8 @@ const move = LinearTransition.springify()
 
 /** The list's rows and headers. It mounts with the scroll view (so a reconnect mounts it again) and
  *  owns the rest of the motion state: the previous columns for the pop and the stagger flag read
- *  at mount. `columns` is what the screen shows (the frozen copy while `held`). */
+ *  at mount. `columns` is what the screen shows (the frozen copy during the press hold); `held`
+ *  turns the cards' move off (the press hold, or a pull pushing the list down). */
 function SessionRows({
   columns,
   held,

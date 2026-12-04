@@ -5,7 +5,11 @@ import { createRef } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { panOf } from './testing/gestureHandlerStub'
 import { calls as hapticCalls, reset as resetHaptics } from './testing/hapticsStub'
-import { finishAnimations, reset as resetReanimated } from './testing/reanimatedStub'
+import {
+  finishAnimations,
+  reset as resetReanimated,
+  setSpringValue
+} from './testing/reanimatedStub'
 import { reset as resetWorklets, scheduled } from './testing/workletsStub'
 import { StyleSheet, Text } from 'react-native'
 import { PullScroll, type PullScrollHandle } from './PullScroll'
@@ -253,5 +257,17 @@ describe('PullScroll', () => {
       fail(new Error('late'))
     })
     expect(onFailedChange).not.toHaveBeenCalled()
+  })
+
+  // Device pass: the box's spring back (motion.springSnappy) passes 0 for a few frames. A negative
+  // height is no height to the layout, so the box took its content's height (the whole indicator):
+  // the indicator and the list jumped back down to the Refreshing place, twice, after the pull.
+  it('a spring that passes 0 never gives the box a negative height', async () => {
+    const tree = await render({})
+    const release = await drag(tree, 40)
+    setSpringValue((to) => to - 10)
+    await release()
+    await settle()
+    expect(boxHeight(tree)).toBe(0)
   })
 })
