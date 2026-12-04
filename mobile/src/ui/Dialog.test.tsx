@@ -3,7 +3,13 @@
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Text } from 'react-native'
-import { animationCalls, finishAnimations, reset, setReducedMotion } from './testing/reanimatedStub'
+import {
+  animationCalls,
+  finishAnimations,
+  reset,
+  setNativeStyles,
+  setReducedMotion
+} from './testing/reanimatedStub'
 import { Dialog, type DialogProps } from './Dialog'
 import { motion } from './tokens'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -63,9 +69,7 @@ const style = (tree: ReactTestRenderer): Record<string, unknown> =>
   Object.assign({}, ...[panel(tree).props.style].flat()) as Record<string, unknown>
 
 const texts = (tree: ReactTestRenderer): string[] =>
-  tree.root
-    .findAll((n) => String(n.type) === 'Text')
-    .map((n) => [n.props.children].flat().join(''))
+  tree.root.findAll((n) => String(n.type) === 'Text').map((n) => [n.props.children].flat().join(''))
 
 const calls = (fn: string): { args: unknown[] }[] => animationCalls.filter((c) => c.fn === fn)
 
@@ -274,5 +278,31 @@ describe('Dialog motion', () => {
     const tree = await render({ visible: true })
     await update(tree, { visible: false })
     expect(modal(tree)).toHaveLength(0)
+  })
+})
+
+// The device pass's More actions bug: `SessionActions` renders `<Dialog visible={false} />` (the
+// default `dialog` variant) until a session is picked, then a `variant="sheet"` Dialog in the same
+// place. On a device the panel's first frame takes the animated style the hook was FIRST given
+// (the dialog's: opacity 0, from the Hidden reset), and the sheet's style never writes `opacity`,
+// so the panel stayed clear: only the scrim showed. `setNativeStyles` applies styles that way.
+describe('Dialog variant chosen after the first render (native style application)', () => {
+  it('first rendered hidden as a dialog, opened as a sheet: the panel is not left clear', async () => {
+    setNativeStyles(true)
+    const tree = await render({ visible: false, variant: 'dialog', title: '' })
+    await update(tree, { visible: true, variant: 'sheet', title: 'cw-1' })
+    expect(style(tree).opacity ?? 1).toBe(1)
+    await finish()
+    expect(style(tree).opacity ?? 1).toBe(1)
+    expect(style(tree).transform).toEqual([{ translateY: 0 }])
+  })
+
+  it('first rendered hidden as a sheet, opened as a dialog: the panel is not left off screen', async () => {
+    setNativeStyles(true)
+    const tree = await render({ visible: false, variant: 'sheet', title: '' })
+    await update(tree, { visible: true, variant: 'dialog', title: 'Rename' })
+    await finish()
+    expect(style(tree).opacity).toBe(1)
+    expect(style(tree).transform).toEqual([{ scale: 1 }])
   })
 })

@@ -21,7 +21,7 @@
 //   useAnimatedScrollHandler(h)  returns (offset) => h.onScroll({ contentOffset: { x: 0, y: offset } })
 //                        (h is the handler function or { onScroll }).
 //   useSharedValue(v)    a stable plain { value }.
-//   useAnimatedStyle(fn) the style fn() returns on this render.
+//   useAnimatedStyle(fn) the style fn() returns on this render (see `setNativeStyles`).
 //   LayoutAnimationConfig  host that keeps its props (`skipEntering`, `skipExiting`).
 //   createAnimatedComponent(C)  (added for PullScroll; also on the default export) a component that renders C with every prop;
 //                        mounts are logged like Animated.View's.
@@ -30,8 +30,24 @@
 //   withSequence(...a)   (added for the list's Needs-you pop, D4) returns its last step at once and
 //                        pushes { fn: 'withSequence', args: steps } to `animationCalls` (each step
 //                        a `withSpring`/`withTiming` already recorded, so its value is the target).
-//   reset()              clears mountLog, animationCalls, the pending list and reduced motion.
-import { createElement, useEffect, useRef, type ReactElement, type ReactNode } from 'react'
+//   setNativeStyles(b)   (added for the More actions sheet that never showed, device pass 2026-12-04)
+//                        off by default. On: `useAnimatedStyle` returns a handle and `Animated.View`
+//                        applies it the way Reanimated does on a device. A view's first render gets
+//                        what the hook's FIRST updater returns now (Reanimated keeps `initial.updater`
+//                        for the hook's life: `PropsFilter`), and every render after writes only the
+//                        keys the current updater returns onto what the view already has (the
+//                        mapper's `updateProps`): a key the current updater stops returning keeps its
+//                        old value. A remounted view starts over.
+//   reset()              clears mountLog, animationCalls, the pending list, reduced motion and
+//                        native styles.
+import {
+  createElement,
+  useEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode
+} from 'react'
 
 type Props = Record<string, unknown> & { children?: ReactNode }
 
@@ -45,16 +61,51 @@ function keyOf(props: Props): string {
   return typeof key === 'string' ? key : ''
 }
 
+const NATIVE_STYLE = Symbol('nativeStyle')
+let nativeStyles = false
+
+interface NativeStyleHandle {
+  [NATIVE_STYLE]: true
+  first: () => Record<string, unknown>
+  current: () => Record<string, unknown>
+}
+
+function isNativeHandle(style: unknown): style is NativeStyleHandle {
+  return typeof style === 'object' && style !== null && NATIVE_STYLE in style
+}
+
+/** `setNativeStyles`: each handle in the style (by its place in the flattened list) becomes what
+ *  the view holds; `applied` keeps that per mounted view. */
+function applyNativeStyles(
+  style: unknown,
+  applied: { current: Record<string, unknown>[] | null }
+): unknown {
+  const list = [style].flat(Infinity)
+  if (!list.some(isNativeHandle)) return style
+  const firstRender = applied.current === null
+  const held = applied.current ?? []
+  const out = list.map((entry, i) => {
+    if (!isNativeHandle(entry)) return entry
+    const base = firstRender ? { ...entry.first() } : (held[i] ?? {})
+    held[i] = { ...base, ...entry.current() }
+    return { ...held[i] }
+  })
+  applied.current = held
+  return out
+}
+
 function animatedHost(name: string): (props: Props) => ReactElement {
   return function AnimatedHost(props) {
     const key = keyOf(props)
+    const applied = useRef<Record<string, unknown>[] | null>(null)
     useEffect(() => {
       mountLog.push({ key, event: 'mount' })
       return () => {
         mountLog.push({ key, event: 'unmount' })
       }
     }, [key])
-    return createElement(name, props, props.children)
+    const style = applyNativeStyles(props.style, applied)
+    return createElement(name, style === props.style ? props : { ...props, style }, props.children)
   }
 }
 
@@ -158,8 +209,20 @@ export function useSharedValue<T>(initial: T): { value: T } {
   return ref.current
 }
 
+export function setNativeStyles(on: boolean): void {
+  nativeStyles = on
+}
+
 export function useAnimatedStyle<T>(fn: () => T): T {
-  return fn()
+  // The hook's first updater, kept for its life (a state initializer that returns it).
+  const [first] = useState(() => fn)
+  if (!nativeStyles) return fn()
+  const handle: NativeStyleHandle = {
+    [NATIVE_STYLE]: true,
+    first: first as () => Record<string, unknown>,
+    current: fn as () => Record<string, unknown>
+  }
+  return handle as T
 }
 
 export function useDerivedValue<T>(fn: () => T): { value: T } {
@@ -204,4 +267,5 @@ export function reset(): void {
   animationCalls.length = 0
   pending = []
   reducedMotion = false
+  nativeStyles = false
 }

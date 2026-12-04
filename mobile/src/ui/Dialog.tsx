@@ -162,11 +162,17 @@ export function Dialog({
   }, [phase, shownVariant, height, offset, scale, opacity, scrim, enterDone, exitDone])
 
   const sheet = shownVariant === 'sheet'
-  const panelMotion = useAnimatedStyle(() =>
-    sheet
-      ? { transform: [{ translateY: offset.value }] }
-      : { opacity: opacity.value, transform: [{ scale: scale.value }] }
-  )
+  // One animated style per variant, neither reading a React value. Reanimated gives a view's first
+  // frame the style the hook was FIRST given and later only writes the keys the style returns: one
+  // style that branched on `sheet` kept the dialog's `opacity: 0` on a sheet that first rendered as
+  // a hidden dialog (`SessionActions`), so the More actions sheet never showed. The panel is keyed
+  // by variant, so a variant change mounts a fresh view with nothing left from the other style.
+  const sheetMotion = useAnimatedStyle(() => ({ transform: [{ translateY: offset.value }] }))
+  const dialogMotion = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [{ scale: scale.value }]
+  }))
+  const panelMotion = sheet ? sheetMotion : dialogMotion
   const scrimMotion = useAnimatedStyle(() => ({ opacity: scrim.value }))
 
   const leaving = next.phase === 'leaving'
@@ -205,6 +211,7 @@ export function Dialog({
           />
         </Animated.View>
         <Animated.View
+          key={shownVariant}
           // While it leaves, TalkBack loses the panel too: `pointerEvents` alone may not stop a
           // TalkBack double-tap, which could press a leaving Archive.
           accessibilityViewIsModal={!leaving}
