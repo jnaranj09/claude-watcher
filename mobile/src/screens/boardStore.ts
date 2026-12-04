@@ -1,12 +1,15 @@
 // The phone's copy of the board: `state.snapshot` replaces it, `state.delta` edits it. View-state
 // only: main owns session truth, and the phone never invents or changes a card. It is emptied when
 // a socket starts connecting, so a stale list is never shown as live (spec CUJ 6).
+// `snapshotSeq` counts the snapshots applied (never deltas, never `clear`): the session list's pull
+// reads it to end a failed refresh when a snapshot lands.
 import { create } from 'zustand'
 import type { RemoteDelta, RemoteSession } from '@shared/remote/protocol'
 import type { ColumnKey } from './sessionModel'
 
 interface BoardStore {
   sessions: Record<string, RemoteSession>
+  snapshotSeq: number
   applySnapshot(sessions: readonly RemoteSession[]): void
   applyDelta(delta: RemoteDelta): void
   clear(): void
@@ -14,8 +17,12 @@ interface BoardStore {
 
 export const useBoardStore = create<BoardStore>((set) => ({
   sessions: {},
+  snapshotSeq: 0,
   applySnapshot: (sessions) =>
-    set({ sessions: Object.fromEntries(sessions.map((s) => [s.id, s])) }),
+    set((state) => ({
+      sessions: Object.fromEntries(sessions.map((s) => [s.id, s])),
+      snapshotSeq: state.snapshotSeq + 1
+    })),
   applyDelta: (delta) =>
     set((state) => {
       if (delta.type === 'session.removed') {

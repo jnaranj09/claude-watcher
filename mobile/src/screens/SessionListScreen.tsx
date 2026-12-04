@@ -6,15 +6,17 @@
 // Connected is a pill in the bar (only its dot in a compact window). While the desktop does not
 // answer the body shows no sessions, only
 // `Sessions show here when the desktop answers.` under the banner card: a status is never shown as
-// live.
-import { useEffect, useState } from 'react'
+// live. Pulling the list down resyncs from the desktop (`PullScroll`); a failed pull shows a Banner
+// with `Try again` until a snapshot lands, a new pull starts, or the desktop stops answering.
+import { useEffect, useRef, useState } from 'react'
 import addPng from '../../assets/icons/add.png'
 import historyPng from '../../assets/icons/history.png'
 import morePng from '../../assets/icons/more.png'
 import workspacesPng from '../../assets/icons/workspaces.png'
-import { ScrollView, useWindowDimensions, View } from 'react-native'
+import { useWindowDimensions, View } from 'react-native'
 import { WORDS } from '../copy'
 import { useConnectionStore } from '../connection/state'
+import { Banner } from '../ui/Banner'
 import { ConnectedPill } from '../ui/ConnectedPill'
 import { CountPill } from '../ui/CountPill'
 import { EmptyState } from '../ui/EmptyState'
@@ -23,6 +25,7 @@ import { Dialog } from '../ui/Dialog'
 import { IconButton } from '../ui/IconButton'
 import { ListItem } from '../ui/ListItem'
 import { NeedsCard } from '../ui/NeedsCard'
+import { PullScroll, type PullScrollHandle } from '../ui/PullScroll'
 import { StatusMark } from '../ui/StatusMark'
 import { TopBar } from '../ui/TopBar'
 import { useColors } from '../ui/theme'
@@ -61,6 +64,17 @@ export function SessionListScreen(): React.JSX.Element {
   const [launchSheet, setLaunchSheet] = useState(false)
   const [actionsFor, setActionsFor] = useState<RemoteSession | null>(null)
   const open = useNavStore((s) => s.open)
+  const pullRef = useRef<PullScrollHandle>(null)
+  const [pullFailed, setPullFailed] = useState(false)
+  // Counts the snapshots applied: a new one ends a failed pull (PullScroll `reset`).
+  const snapshotSeq = useBoardStore((s) => s.snapshotSeq)
+
+  // A disconnect unmounts the list, which drops the failed pull: the Banner must not return on reconnect.
+  const [seenState, setSeenState] = useState(state)
+  if (seenState !== state) {
+    setSeenState(state)
+    if (state !== 'connected') setPullFailed(false)
+  }
 
   // The workspaces come with the connection: load them each time the socket is welcomed.
   useEffect(() => {
@@ -162,10 +176,28 @@ export function SessionListScreen(): React.JSX.Element {
         ]}
       />
       <ConnectionBanner />
+      {connected && pullFailed ? (
+        <Banner
+          tone="error"
+          lines={[WORDS.loadFailed]}
+          actionLabel={WORDS.tryAgain}
+          onAction={() => pullRef.current?.tryAgain()}
+        />
+      ) : null}
       {!connected ? (
         <EmptyState icon="noAnswer" text={WORDS.sessionsShowHere} />
       ) : (
-        <ScrollView contentContainerStyle={{ paddingBottom: space.xxl, gap: space.sm }}>
+        <PullScroll
+          ref={pullRef}
+          onRefresh={() => client.resync()}
+          reset={snapshotSeq}
+          onFailedChange={setPullFailed}
+          contentContainerStyle={{
+            paddingBottom: space.xxl,
+            gap: space.sm,
+            ...(empty ? { flexGrow: 1 } : {})
+          }}
+        >
           {empty ? <EmptyState icon="idle" text={WORDS.emptyColumn} /> : null}
           {COLUMN_ORDER.filter((key) => columns[key].length > 0).map((key) => (
             <View key={key} style={{ gap: space.sm }}>
@@ -177,7 +209,7 @@ export function SessionListScreen(): React.JSX.Element {
               {columns[key].map((session) => row(session, key))}
             </View>
           ))}
-        </ScrollView>
+        </PullScroll>
       )}
 
       <Dialog
