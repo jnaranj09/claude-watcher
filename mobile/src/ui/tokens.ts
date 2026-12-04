@@ -30,8 +30,6 @@ export interface ColorRoles {
   onTertiary: string
   needs: string
   onNeeds: string
-  needsCtr: string
-  onNeedsCtr: string
   needsInk: string
   working: string
   idle: string
@@ -154,6 +152,16 @@ export const motion = {
   popScale: 1.03,
   pullArm: 72,
   pullMax: 120,
+  /** One turn of the pull indicator's spin, in ms. */
+  spin: 900,
+  /** Degrees the pull indicator's arc turns over a full pull (progress 0..1). */
+  pullTurn: 180,
+  /** Fraction of the pull indicator's ring drawn while refreshing. */
+  refreshingArc: 0.75,
+  /** A dialog's scale where its enter starts. */
+  dialogFromScale: 0.92,
+  /** A dialog's scale where its leave ends. */
+  dialogLeaveScale: 0.96,
   resyncTimeout: RPC_TIMEOUT_MS
 } as const
 

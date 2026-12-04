@@ -391,7 +391,7 @@ describe('PastSessionsScreen', () => {
     expect(rows(tree)).toEqual([`beta, ${WORDS.open}`, `alpha, ${WORDS.open}`])
   })
 
-  it('the pull spinner stops once the reload answers', async () => {
+  it('the pull indicator stops once the reload answers', async () => {
     let answer: (value: unknown) => void = () => undefined
     let first = true
     const { tree } = await render({

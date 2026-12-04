@@ -22,6 +22,11 @@ describe('motion tokens', () => {
     expect(motion.popScale).toBe(1.03)
     expect(motion.pullArm).toBe(72)
     expect(motion.pullMax).toBe(120)
+    expect(motion.spin).toBe(900)
+    expect(motion.pullTurn).toBe(180)
+    expect(motion.refreshingArc).toBe(0.75)
+    expect(motion.dialogFromScale).toBe(0.92)
+    expect(motion.dialogLeaveScale).toBe(0.96)
   })
 
   it('waits for a resync as long as an rpc', () => {
@@ -41,6 +46,11 @@ describe('motion tokens', () => {
         'popScale',
         'pullArm',
         'pullMax',
+        'spin',
+        'pullTurn',
+        'refreshingArc',
+        'dialogFromScale',
+        'dialogLeaveScale',
         'resyncTimeout'
       ].sort()
     )

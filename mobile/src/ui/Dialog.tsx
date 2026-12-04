@@ -3,9 +3,9 @@
 // `.claude/rules/mobile-design.md`); the scrim does too. Actions are `Button`s the screen passes in.
 //
 // Motion (phone-motion D5, D9) plays inside the `Modal` (its own `animationType` is `none`): a sheet
-// slides up from below the screen (`motion.springSettle`), a dialog scales 0.92 → 1 and fades in
+// slides up from below the screen (`motion.springSettle`), a dialog scales `motion.dialogFromScale` → 1 and fades in
 // (`motion.spring`), the scrim fades in over `motion.exit`. On close the panel slides down (sheet)
-// or fades and scales to 0.96 (dialog) and the scrim fades out, all over `motion.exit`; then the
+// or fades and scales to `motion.dialogLeaveScale` (dialog) and the scrim fades out, all over `motion.exit`; then the
 // `Modal` unmounts. One phase value drives it (`DialogPhase`); a leaving panel shows the payload it
 // had when it closed (a caller may empty its props on close: `SessionActions` renders
 // `<Dialog visible={false} title="" />`), takes no touches, is hidden from TalkBack, and back or the
@@ -57,11 +57,6 @@ type DialogPhase =
   | { phase: 'entering' | 'shown' | 'leaving'; payload: DialogPayload }
 
 const HIDDEN: DialogPhase = { phase: 'hidden' }
-
-/** A dialog's scale where its enter starts and where its leave ends (D5). Not `motion` tokens:
- *  nothing else uses them (0.96 equals `motion.pressScale` by chance). */
-const DIALOG_FROM_SCALE = 0.92
-const DIALOG_LEAVE_SCALE = 0.96
 
 const leaveTiming = { duration: motion.exit, easing: Easing.in(Easing.ease) }
 
@@ -122,7 +117,7 @@ export function Dialog({
   }, [])
 
   const offset = useSharedValue(height)
-  const scale = useSharedValue(DIALOG_FROM_SCALE)
+  const scale = useSharedValue<number>(motion.dialogFromScale)
   const opacity = useSharedValue(0)
   const scrim = useSharedValue(0)
 
@@ -132,7 +127,7 @@ export function Dialog({
     if (phase === 'hidden') {
       // The next enter starts from off screen / small and clear.
       offset.value = height
-      scale.value = DIALOG_FROM_SCALE
+      scale.value = motion.dialogFromScale
       opacity.value = 0
       scrim.value = 0
       return
@@ -162,7 +157,7 @@ export function Dialog({
       offset.value = withTiming(height, leaveTiming, onEnd)
     } else {
       opacity.value = withTiming(0, leaveTiming)
-      scale.value = withTiming(DIALOG_LEAVE_SCALE, leaveTiming, onEnd)
+      scale.value = withTiming(motion.dialogLeaveScale, leaveTiming, onEnd)
     }
   }, [phase, shownVariant, height, offset, scale, opacity, scrim, enterDone, exitDone])
 
