@@ -6,6 +6,8 @@
 // draws a spinner at the row's end; a busy or `disabled` row is not pressable and tells TalkBack so.
 import type { ReactNode } from 'react'
 import { ActivityIndicator, Image, Pressable, View, type ImageSourcePropType } from 'react-native'
+import Animated from 'react-native-reanimated'
+import { usePressScale } from './pressScale'
 import { Text } from './Text'
 import { useColors, withAlpha } from './theme'
 import { size, space, stateLayer } from './tokens'
@@ -28,6 +30,9 @@ export interface ListItemProps {
   /** Drawn after the meta, at the row's end (decorative: say it in `accessibilityLabel`). */
   trailing?: ReactNode
   onPress: () => void
+  /** A finger goes down on it / leaves it (the session list holds its layout meanwhile, D4). */
+  onPressIn?: () => void
+  onPressOut?: () => void
   /** This row's action is running: a spinner at the end, not pressable, announced busy. */
   busy?: boolean
   /** Not pressable now (another row's action runs): dimmed, announced disabled. */
@@ -51,6 +56,8 @@ export function ListItem({
   danger = false,
   trailing,
   onPress,
+  onPressIn,
+  onPressOut,
   busy = false,
   disabled = false,
   accessibilityLabel,
@@ -58,62 +65,72 @@ export function ListItem({
   testID
 }: ListItemProps): React.JSX.Element {
   const c = useColors()
+  const press = usePressScale({ onPressIn, onPressOut })
   const off = disabled || busy
   // An empty text is no line: a blank second line pushed the title above the icon (the launch
   // sheet's Folder row before a folder is picked).
   const supporting = supportingText === '' ? undefined : supportingText
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={
-        accessibilityLabel ?? (supporting === undefined ? title : `${title}, ${supporting}`)
-      }
-      accessibilityHint={accessibilityHint}
-      accessibilityState={{ selected, disabled: off, busy }}
-      disabled={off}
-      onPress={onPress}
-      testID={testID}
-      style={({ pressed }) => ({
-        minHeight: supporting === undefined ? size.listItem : size.listItemTwo,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: space.lg,
-        paddingVertical: space.sm,
-        paddingHorizontal: space.lg,
-        backgroundColor: pressed
-          ? withAlpha(c.on, stateLayer.pressed)
-          : selected
-            ? c.surfHi
-            : 'transparent',
-        opacity: disabled && !busy ? stateLayer.disabled : 1
-      })}
-    >
-      {leading}
-      {icon !== undefined ? (
-        <Image
-          source={icon}
-          accessible={false}
-          importantForAccessibility="no"
-          style={{ width: size.icon, height: size.icon, tintColor: danger ? c.error : c.onVar }}
-        />
-      ) : null}
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text variant="bodyLarge" tone={danger ? 'error' : 'on'} numberOfLines={1}>
-          {title}
-        </Text>
-        {supporting !== undefined ? (
-          <Text variant="bodyMedium" tone={supportingTone} mono={supportingMono} numberOfLines={1}>
-            {supporting}
+    <Animated.View style={press.style}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          accessibilityLabel ?? (supporting === undefined ? title : `${title}, ${supporting}`)
+        }
+        accessibilityHint={accessibilityHint}
+        accessibilityState={{ selected, disabled: off, busy }}
+        disabled={off}
+        onPress={onPress}
+        onPressIn={press.onPressIn}
+        onPressOut={press.onPressOut}
+        testID={testID}
+        style={({ pressed }) => ({
+          minHeight: supporting === undefined ? size.listItem : size.listItemTwo,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.lg,
+          paddingVertical: space.sm,
+          paddingHorizontal: space.lg,
+          backgroundColor: pressed
+            ? withAlpha(c.on, stateLayer.pressed)
+            : selected
+              ? c.surfHi
+              : 'transparent',
+          opacity: disabled && !busy ? stateLayer.disabled : 1
+        })}
+      >
+        {leading}
+        {icon !== undefined ? (
+          <Image
+            source={icon}
+            accessible={false}
+            importantForAccessibility="no"
+            style={{ width: size.icon, height: size.icon, tintColor: danger ? c.error : c.onVar }}
+          />
+        ) : null}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text variant="bodyLarge" tone={danger ? 'error' : 'on'} numberOfLines={1}>
+            {title}
+          </Text>
+          {supporting !== undefined ? (
+            <Text
+              variant="bodyMedium"
+              tone={supportingTone}
+              mono={supportingMono}
+              numberOfLines={1}
+            >
+              {supporting}
+            </Text>
+          ) : null}
+        </View>
+        {meta !== undefined ? (
+          <Text variant="labelSmall" tone="onVar">
+            {meta}
           </Text>
         ) : null}
-      </View>
-      {meta !== undefined ? (
-        <Text variant="labelSmall" tone="onVar">
-          {meta}
-        </Text>
-      ) : null}
-      {trailing}
-      {busy ? <ActivityIndicator color={c.onVar} /> : null}
-    </Pressable>
+        {trailing}
+        {busy ? <ActivityIndicator color={c.onVar} /> : null}
+      </Pressable>
+    </Animated.View>
   )
 }

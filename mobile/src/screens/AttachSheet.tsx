@@ -117,7 +117,9 @@ export function AttachSheet({ visible, onClose, onPick }: AttachSheetProps): Rea
               hand(
                 selected.flatMap((id) => {
                   const photo = recent.find((p) => p.id === id)
-                  return photo === undefined ? [] : [{ uri: photo.uri, name: photo.name, size: null }]
+                  return photo === undefined
+                    ? []
+                    : [{ uri: photo.uri, name: photo.name, size: null }]
                 })
               )
             }
@@ -125,7 +127,7 @@ export function AttachSheet({ visible, onClose, onPick }: AttachSheetProps): Rea
         ) : undefined
       }
     >
-      {pick.failed ? <Banner tone="error" lines={[WORDS.uploadFailed]} /> : null}
+      {pick.failed ? <Banner inset={false} tone="error" lines={[WORDS.uploadFailed]} /> : null}
       {recent.length > 0 ? (
         <ScrollView
           horizontal

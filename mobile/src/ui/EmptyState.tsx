@@ -1,13 +1,15 @@
-// An empty body: a 48 dp line icon (tinted `onVar`) and one line. For a list with nothing to show
-// (the Idle moon) and the desktop not answering (a crossed-out desktop), and a sheet with nothing
-// to pick. The icon is decorative (`accessible={false}`): the line under it is what TalkBack reads.
+// An empty body: a 48 dp line icon (tinted `onVar`) and one line, for a list with nothing to show
+// (the Idle moon) and the desktop not answering (a crossed-out desktop). It fills the space it is
+// given and centres, the same box as `StatePage`, and rises in once (`FadeInDown`, no loop). The
+// icon is decorative (`accessible={false}`): the line under it is what TalkBack reads.
 // The art is PNG at 1x/2x/3x (`assets/icons/`, drawn white, tinted here), so no vector library.
-import { Image, View } from 'react-native'
+import { Image } from 'react-native'
+import Animated, { FadeInDown } from 'react-native-reanimated'
 import idlePng from '../../assets/icons/empty-idle.png'
 import noAnswerPng from '../../assets/icons/empty-no-answer.png'
 import { Text } from './Text'
 import { useColors } from './theme'
-import { size, space } from './tokens'
+import { motion, size, space } from './tokens'
 
 const ICONS = { idle: idlePng, noAnswer: noAnswerPng }
 
@@ -16,7 +18,19 @@ export type EmptyIcon = keyof typeof ICONS
 export function EmptyState({ icon, text }: { icon: EmptyIcon; text: string }): React.JSX.Element {
   const c = useColors()
   return (
-    <View style={{ alignItems: 'center', gap: space.lg, padding: space.xxxl }}>
+    <Animated.View
+      entering={FadeInDown.springify()
+        .damping(motion.spring.damping)
+        .stiffness(motion.spring.stiffness)
+        .mass(motion.spring.mass)}
+      style={{
+        flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+        gap: space.lg,
+        padding: space.xxxl
+      }}
+    >
       <Image
         source={ICONS[icon]}
         accessible={false}
@@ -26,6 +40,6 @@ export function EmptyState({ icon, text }: { icon: EmptyIcon; text: string }): R
       <Text variant="bodyMedium" tone="onVar">
         {text}
       </Text>
-    </View>
+    </Animated.View>
   )
 }

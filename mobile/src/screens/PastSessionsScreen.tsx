@@ -1,12 +1,13 @@
 // Past sessions (spec 2026-12-01-phone-past-sessions "Phone"): the ended sessions of the workspace
 // the list shows, newest end first (main sorts), searchable by name. Loads on mount, when the shown
-// workspace changes, on pull-to-refresh and on `Try again`; the pull spinner also shows the first
-// load. The top bar names the workspace it lists; Search shows only when there are rows to search. A tap resumes the record on the desktop (`past.open`, the desktop's own Open) and goes to
-// its terminal. `already_open` goes to the live card's terminal when the board has it, else says
+// workspace changes, on a pull (`PullScroll`, the session list's pull) and on `Try again`; the pull
+// indicator also shows the first load. The top bar names the workspace it lists; Search shows only
+// when there are rows to search. A tap resumes the record on the desktop (`past.open`, the
+// desktop's own Open) and goes to its terminal. `already_open` goes to the live card's terminal when the board has it, else says
 // so; any other refusal is one line and the list reloads, so a record that vanished goes away.
 // While the desktop does not answer, no rows: only the line and the connection banner.
-import { useCallback, useEffect, useState } from 'react'
-import { RefreshControl, ScrollView, View } from 'react-native'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { View } from 'react-native'
 import { filterPastByName, relativeEnded } from '@shared/pastSessionView'
 import type { RemotePastSession } from '@shared/schemas/pastSession'
 import backPng from '../../assets/icons/back.png'
@@ -15,6 +16,7 @@ import { WORDS } from '../copy'
 import { Banner } from '../ui/Banner'
 import { EmptyState } from '../ui/EmptyState'
 import { ListItem } from '../ui/ListItem'
+import { PullScroll } from '../ui/PullScroll'
 import { TextField } from '../ui/TextField'
 import { TopBar } from '../ui/TopBar'
 import { useColors } from '../ui/theme'
@@ -50,7 +52,13 @@ export function PastSessionsScreen(): React.JSX.Element {
   const now = useNow()
   const [load, setLoad] = useState(0)
   const [loaded, setLoaded] = useState<Loaded | null>(null)
-  const [pulled, setPulled] = useState(false)
+  /** Settles the pull's promise: by its load's answer, or when the workspace changes or the screen
+   *  unmounts, so a pull is never left pending. */
+  const settlePull = useRef<(() => void) | null>(null)
+  const endPull = useCallback((): void => {
+    settlePull.current?.()
+    settlePull.current = null
+  }, [])
   const [query, setQuery] = useState('')
   /** A refused Open's line. A change of the shown workspace clears it (below), so going back to
    *  the workspace it was refused in never shows it again. */
@@ -74,6 +82,7 @@ export function PastSessionsScreen(): React.JSX.Element {
   useEffect(() => {
     if (!connected || workspaceId === null) return
     let live = true
+
     loadPastSessions(client, workspaceId)
       .then(
         (rows) => {
@@ -84,20 +93,33 @@ export function PastSessionsScreen(): React.JSX.Element {
         }
       )
       .finally(() => {
-        if (live) setPulled(false)
+        if (live) endPull()
       })
     return () => {
       live = false
     }
-  }, [client, connected, workspaceId, load])
+  }, [client, connected, workspaceId, load, endPull])
+
+  // A pull still waiting when the shown workspace changes, the desktop stops answering or the
+  // screen unmounts ends there. (Not in the load effect: a pull's own reload re-runs that cleanup.)
+  useEffect(() => endPull, [connected, workspaceId, endPull])
 
   const reload = (): void => setLoad((n) => n + 1)
+  /** `PullScroll`'s refresh: reload and wait for that load's answer. Never rejects. */
+  const pullReload = (): Promise<void> => {
+    if (workspaceId === null) return Promise.resolve()
+    endPull()
+    return new Promise<void>((resolve) => {
+      settlePull.current = resolve
+      reload()
+    })
+  }
   const current = loaded !== null && loaded.workspaceId === workspaceId ? loaded : null
   const failed = current !== null && 'failed' in current
   const rows = current !== null && 'rows' in current ? current.rows : null
   const shown = rows === null ? [] : filterPastByName(rows, query)
-  // The first load of a workspace shows the pull spinner: a progress mark with no word to type.
-  const refreshing = pulled || (connected && workspaceId !== null && current === null)
+  // The first load of a workspace shows the pull indicator: a progress mark with no word to type.
+  const busy = connected && workspaceId !== null && current === null
 
   const openRow = (row: RemotePastSession): void => {
     setRefusal(null)
@@ -156,20 +178,14 @@ export function PastSessionsScreen(): React.JSX.Element {
             />
           ) : null}
           {refusal !== null ? <Banner tone="error" lines={[refusal]} /> : null}
-          <ScrollView
-            contentContainerStyle={{ paddingBottom: space.xxl, gap: space.sm }}
-            refreshControl={
-              <RefreshControl
-                refreshing={refreshing}
-                onRefresh={() => {
-                  if (workspaceId === null) return
-                  setPulled(true)
-                  reload()
-                }}
-                colors={[c.primary]}
-                progressBackgroundColor={c.surfHi}
-              />
-            }
+          <PullScroll
+            onRefresh={pullReload}
+            busy={busy}
+            contentContainerStyle={{
+              paddingBottom: space.xxl,
+              gap: space.sm,
+              ...(empty !== null ? { flexGrow: 1 } : {})
+            }}
           >
             {rows !== null && rows.length > 0 ? (
               <View style={{ padding: space.lg }}>
@@ -190,7 +206,7 @@ export function PastSessionsScreen(): React.JSX.Element {
                 }}
               />
             ))}
-          </ScrollView>
+          </PullScroll>
         </>
       )}
     </View>

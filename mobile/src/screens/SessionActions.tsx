@@ -83,7 +83,7 @@ export function SessionActions({
 
   return (
     <Dialog visible variant="sheet" title={session.sessionName} onDismiss={close} actions={actions}>
-      {action.failed ? <Banner tone="error" lines={[WORDS.actionFailed]} /> : null}
+      {action.failed ? <Banner inset={false} tone="error" lines={[WORDS.actionFailed]} /> : null}
       {mode === 'rename' ? (
         <TextField label={WORDS.sessionName} value={name} onChangeText={setName} autoFocus />
       ) : mode === 'delete' ? null : (

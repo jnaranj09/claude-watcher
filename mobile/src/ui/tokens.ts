@@ -5,6 +5,7 @@
 // every text/background pair below. Only this file may hold raw colours and spacing numbers
 // (`eslint.config.mjs` bans them elsewhere under `src/`).
 
+import { RPC_TIMEOUT_MS } from '../connection/constants'
 import palette from './palette.json'
 
 export interface ColorRoles {
@@ -29,8 +30,6 @@ export interface ColorRoles {
   onTertiary: string
   needs: string
   onNeeds: string
-  needsCtr: string
-  onNeedsCtr: string
   needsInk: string
   working: string
   idle: string
@@ -96,7 +95,6 @@ export const size = {
   dot: 8,
   /** The switcher's corner dot: `dot` plus a 2 dp ring each side. */
   cornerDot: 12,
-  cardAccent: 4,
   /** An upload's progress bar. */
   progressBar: 4,
   /** A recent photo in the attach sheet. */
@@ -139,6 +137,36 @@ export const monoFamily = 'monospace'
 
 /** M3 state layers: the content colour over the container at these opacities. */
 export const stateLayer = { hover: 0.08, pressed: 0.1, focus: 0.1, disabled: 0.38 } as const
+
+/** Motion (phone-motion design). Springs feed Reanimated's `withSpring`; times are in ms, distances
+ *  in dp, scales are unitless. `resyncTimeout` is how long a pull waits for the resync, the same as
+ *  one rpc. */
+export const motion = {
+  spring: { damping: 14, stiffness: 180, mass: 1 },
+  springSnappy: { damping: 18, stiffness: 320, mass: 0.8 },
+  springSettle: { damping: 26, stiffness: 220, mass: 1, overshootClamping: true },
+  stagger: 40,
+  staggerCap: 8,
+  exit: 180,
+  pressScale: 0.96,
+  popScale: 1.03,
+  pullArm: 72,
+  pullMax: 120,
+  /** One turn of the pull indicator's spin, in ms. */
+  spin: 900,
+  /** Degrees the pull indicator's arc turns over a full pull (progress 0..1). */
+  pullTurn: 180,
+  /** Fraction of the pull indicator's ring drawn while refreshing. */
+  refreshingArc: 0.75,
+  /** A dialog's scale where its enter starts. */
+  dialogFromScale: 0.92,
+  /** A dialog's scale where its leave ends. */
+  dialogLeaveScale: 0.96,
+  /** The shortest time a pull shows `Refreshing`, in ms: one full spin, so an instant answer
+   *  still reads as a refresh. A slower answer ends it when it lands. */
+  refreshMin: 900,
+  resyncTimeout: RPC_TIMEOUT_MS
+} as const
 
 /** The switch's track (M3: 52 x 32), and the width of a chip's visible body. */
 export const control = {

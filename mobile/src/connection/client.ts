@@ -1,15 +1,16 @@
 // The phone's connection client (spec §9 "JS"): one socket, owned by native code, seen here through
 // `RemoteNative`. It sends `hello` on every open (native sends one too, so alerts reach a phone
-// whose JS is not running; a repeated `hello` only gets a fresh snapshot), parses and fans out
-// main's frames, settles RPCs, and feeds the state store. No ping and no ping timer: main pings,
+// whose JS is not running; a repeated `hello` gets a fresh snapshot, which is also how a pull
+// resyncs), parses and fans out main's frames, settles RPCs, and feeds the state store. No ping and no ping timer: main pings,
 // the native library pongs. It never logs a frame, only a path and a code.
 // `zodConfig` MUST stay the first import: zod picks JIT when a schema is built (see zodConfig.ts).
 import './zodConfig'
 import { PROTOCOL_VERSION, type MainFrame, type PhoneFrame } from '@shared/remote/protocol'
 import { RPC_TIMEOUT_MS } from './constants'
 import { encodePhoneFrame, parseMainFrame } from './frames'
-import { createRpc, type Rpc } from './rpc'
+import { createRpc, RpcError, type Rpc, type RpcFailureCode } from './rpc'
 import { useConnectionStore, type ConnectionInput, type ConnectionState } from './state'
+import { motion } from '../ui/tokens'
 import { NativeStateEventSchema, type NativeStartConfig, type RemoteNative } from './transport'
 
 export interface ClientOptions {
@@ -35,6 +36,10 @@ export interface Client {
   send(frame: PhoneFrame): boolean
   /** An RPC; rejects with `RpcError` (`rpc_timeout` after 15 s, `not_connected`, or main's code). */
   request(command: string, input?: object): Promise<unknown>
+  /** Pull to refresh: send `hello` and resolve on the next `state.snapshot` that arrives after the
+   *  call. A second call while one is pending returns the same promise. Rejects with `RpcError`
+   *  `not_connected` or `resync_timeout`. */
+  resync(): Promise<void>
   /** Every main frame except `welcome` and `rpc.result` (the board, the terminal, alerts, errors). */
   onFrame(listener: (frame: MainFrame) => void): () => void
   dispose(): void
@@ -52,6 +57,12 @@ export function createClient(options: ClientOptions): Client {
   const listeners = new Set<(frame: MainFrame) => void>()
   let lastConfig: { url: string; token: string } | null = null
   let welcomeTimer: ReturnType<typeof setTimeout> | null = null
+  let pendingResync: {
+    promise: Promise<void>
+    resolve: () => void
+    reject: (error: RpcError) => void
+    timer: ReturnType<typeof setTimeout>
+  } | null = null
 
   const send = (frame: PhoneFrame): boolean => native.send(encodePhoneFrame(frame))
   const rpc: Rpc = createRpc({
@@ -74,6 +85,37 @@ export function createClient(options: ClientOptions): Client {
     }, timeoutMs)
   }
 
+  function endResync(code: RpcFailureCode | null): void {
+    const pending = pendingResync
+    if (pending === null) return
+    pendingResync = null
+    clearTimeout(pending.timer)
+    if (code === null) pending.resolve()
+    else {
+      log(`${LOG} code=${code}`)
+      pending.reject(new RpcError(code, null))
+    }
+  }
+
+  function resync(): Promise<void> {
+    if (pendingResync !== null) return pendingResync.promise
+    const current = NativeStateEventSchema.safeParse(native.currentState())
+    if (!current.success || current.data.kind !== 'open') {
+      log(`${LOG} code=not_connected`)
+      return Promise.reject(new RpcError('not_connected', null))
+    }
+    hello()
+    let resolve!: () => void
+    let reject!: (error: RpcError) => void
+    const promise = new Promise<void>((res, rej) => {
+      resolve = res
+      reject = rej
+    })
+    const timer = setTimeout(() => endResync('resync_timeout'), motion.resyncTimeout)
+    pendingResync = { promise, resolve, reject, timer }
+    return promise
+  }
+
   function onState(raw: unknown): void {
     const parsed = NativeStateEventSchema.safeParse(raw)
     if (!parsed.success) {
@@ -86,6 +128,7 @@ export function createClient(options: ClientOptions): Client {
     else if (event.kind !== 'connecting') {
       clearWelcomeTimer()
       rpc.rejectAll()
+      endResync('not_connected')
     }
   }
 
@@ -108,6 +151,7 @@ export function createClient(options: ClientOptions): Client {
       return
     }
     if (frame.type === 'welcome') return
+    if (frame.type === 'state.snapshot') endResync(null)
     for (const listener of [...listeners]) listener(frame)
   }
 
@@ -162,10 +206,12 @@ export function createClient(options: ClientOptions): Client {
       native.stop()
       clearWelcomeTimer()
       rpc.rejectAll()
+      endResync('not_connected')
       apply({ type: 'paired', hasToken: false }, now())
     },
     send,
     request: (command, input) => rpc.call(command, input),
+    resync,
     onFrame(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
@@ -175,6 +221,7 @@ export function createClient(options: ClientOptions): Client {
       offState()
       clearWelcomeTimer()
       rpc.rejectAll()
+      endResync('not_connected')
       listeners.clear()
     }
   }

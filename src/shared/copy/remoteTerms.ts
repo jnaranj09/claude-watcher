@@ -133,6 +133,11 @@ export const REMOTE_TERMS = {
   /** Failure lines of the phone's actions. */
   actionFailed: 'Could not do that. Try again.',
   loadFailed: 'Could not load the list. Try again.',
+  /** The pull indicator's line (spec 2026-12-04-phone-motion `## Copy`): Pulling, Armed,
+   *  Refreshing. A failed refresh reuses `loadFailed` and `tryAgain`. */
+  pullToRefresh: 'Pull to refresh',
+  releaseToRefresh: 'Release to refresh',
+  refreshing: 'Refreshing',
 
   // ---- File transfer (spec 2026-11-27-file-transfer `## Copy`). `Open` is the desktop's word and
   //  is NOT here: the phone takes it from `DESKTOP_WORDS` (`mobile/src/copy.ts`). ----------------

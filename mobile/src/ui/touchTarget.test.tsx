@@ -108,7 +108,9 @@ const NOT_INTERACTIVE = new Set([
   'CountPill',
   'ProgressBar',
   'EmptyState',
-  'SectionHeader'
+  'SectionHeader',
+  'PullIndicator',
+  'PullScroll'
 ])
 const HOOKS = new Set(['useColors', 'withAlpha', 'useSafeAreaInsets'])
 

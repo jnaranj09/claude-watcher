@@ -2,14 +2,17 @@
 // of the workspace the phone shows, searchable by name; a tap opens one on the desktop and goes to
 // its terminal. Every refusal is one line; while the desktop does not answer, no rows.
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RemoteSession } from '@shared/remote/protocol'
 import type { RemotePastSession } from '@shared/schemas/pastSession'
 import type { Client } from '../connection/client'
 import { RpcError } from '../connection/rpc'
 import { INITIAL_CONNECTION, useConnectionStore } from '../connection/state'
 import { WORDS } from '../copy'
+import { panOf } from '../ui/testing/gestureHandlerStub'
+import { finishAnimations } from '../ui/testing/reanimatedStub'
 import { BackHandler } from '../ui/testing/reactNativeStub'
+import { motion } from '../ui/tokens'
 import { useBoardStore } from './boardStore'
 import { ClientProvider } from './ClientContext'
 import { useNavStore } from './navStore'
@@ -100,6 +103,8 @@ const calls = (request: ReturnType<typeof vi.fn>, command: string): unknown[][] 
   request.mock.calls.filter((c) => c[0] === command)
 
 describe('PastSessionsScreen', () => {
+  afterEach(() => vi.useRealTimers())
+
   beforeEach(() => {
     useConnectionStore.setState({ ...INITIAL_CONNECTION, state: 'connected' })
     useWorkspaceStore.setState({
@@ -355,9 +360,21 @@ describe('PastSessionsScreen', () => {
     expect(useNavStore.getState().route).toEqual({ name: 'list' })
   })
 
-  /** The list's pull-to-refresh control (a prop of the ScrollView, not a child). */
-  const refresh = (tree: ReactTestRenderer): { refreshing: boolean; onRefresh: () => void } =>
-    tree.root.find((n) => String(n.type) === 'ScrollView').props.refreshControl.props
+  /** The list's pull (`PullScroll`): `onRefresh` drags past `pullArm` and releases through the
+   *  gesture stub; `refreshing` is the indicator saying Refreshing, once its spring has settled. */
+  const refresh = (tree: ReactTestRenderer): { refreshing: boolean; onRefresh: () => void } => ({
+    get refreshing(): boolean {
+      act(() => {
+        finishAnimations()
+      })
+      return texts(tree).includes('Refreshing')
+    },
+    onRefresh: () => {
+      const pan = panOf(tree)
+      pan.drag(80)
+      pan.release()
+    }
+  })
 
   const searchFields = (tree: ReactTestRenderer): unknown[] =>
     tree.root.findAll(
@@ -377,7 +394,8 @@ describe('PastSessionsScreen', () => {
     expect(rows(tree)).toEqual([`beta, ${WORDS.open}`, `alpha, ${WORDS.open}`])
   })
 
-  it('the pull spinner stops once the reload answers', async () => {
+  it('the pull indicator stops once the reload answers', async () => {
+    vi.useFakeTimers()
     let answer: (value: unknown) => void = () => undefined
     let first = true
     const { tree } = await render({
@@ -397,6 +415,9 @@ describe('PastSessionsScreen', () => {
     expect(refresh(tree).refreshing).toBe(true)
     await act(async () => {
       answer({ sessions: [past('a', 'alpha', HOUR)] })
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(motion.refreshMin)
     })
     expect(refresh(tree).refreshing).toBe(false)
   })
