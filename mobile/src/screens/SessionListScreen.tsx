@@ -1,5 +1,5 @@
 // The session list, "B" (owner, device pass D6): one scrolling list under a heading per board column
-// with its count, no tabs. Needs you sessions are large gold cards that show the pending command;
+// with its count, no tabs. Needs you sessions are large cards with a gold border that show the pending command;
 // Working and Idle are compact rows. One workspace at a time: the layers icon on the left, or the
 // workspace name beside it, opens the switcher (a sheet), and its corner dot shows the top status in the OTHER workspaces (gold Needs
 // you, blue Working, grey Idle); each sheet row shows its workspace's count pills.

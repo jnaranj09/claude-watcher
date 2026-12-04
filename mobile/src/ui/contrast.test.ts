@@ -52,6 +52,8 @@ const PAIRS: Pair[] = [
   { fg: 'onSecondaryCtr', bg: 'secondaryCtr', min: TEXT, use: 'secondary container' },
   { fg: 'onNeeds', bg: 'needs', min: TEXT, use: 'Needs you mark and badge' },
   { fg: 'needsInk', bg: 'bg', min: LARGE, use: 'Needs you tab indicator' },
+  { fg: 'needsInk', bg: 'bg', min: LARGE, use: 'the Needs you ring and the card border' },
+  { fg: 'onVar', bg: 'bg', min: TEXT, use: 'the command line on a Needs you card' },
   { fg: 'bg', bg: 'needsInk', min: TEXT, use: 'the ! in the Needs you disk' },
   { fg: 'onNeedsCtr', bg: 'needsCtr', min: TEXT, use: 'pending command on a Needs you card' },
   { fg: 'on', bg: 'needsCtr', min: TEXT, use: 'card title' },

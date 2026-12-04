@@ -1,13 +1,12 @@
-// A session's status by SHAPE as well as colour (owner pick, 2026-11-26): Needs you is a filled disk
-// with `!`, Working an open ring, Idle a hollow ring with a bar.
+// A session's status by SHAPE as well as colour: Needs you is an open gold ring (owner change,
+// 2026-12-04; it was a disk with `!`), Working a ring in the working colour, Idle a ring with a bar.
 import { View } from 'react-native'
-import { Text } from './Text'
 import { useColors } from './theme'
 import { shape, size } from './tokens'
 
 export type Status = 'needs' | 'working' | 'idle'
 
-// The disk is `needsInk`, not `needs`: on the light ground gold (1.6:1) fails the 3:1 line for icons,
+// The ring is `needsInk`, not `needs`: on the light ground gold (1.6:1) fails the 3:1 line for icons,
 // and `needsInk` is the same gold in the dark set (`contrast.test.ts`).
 export function StatusMark({ status }: { status: Status }): React.JSX.Element {
   const c = useColors()
@@ -23,11 +22,10 @@ export function StatusMark({ status }: { status: Status }): React.JSX.Element {
   switch (status) {
     case 'needs':
       return (
-        <View {...hidden} style={[box, { backgroundColor: c.needsInk }]}>
-          <Text variant="labelMedium" tone="bg">
-            !
-          </Text>
-        </View>
+        <View
+          {...hidden}
+          style={[box, { borderWidth: size.outlineFocus, borderColor: c.needsInk }]}
+        />
       )
     case 'working':
       return (

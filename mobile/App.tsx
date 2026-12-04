@@ -1,11 +1,13 @@
 // The phone app's root: one connection client for every screen, the board wired to it, and the
 // screen the connection state and the route pick (pairing, the removed/update screens, the session
-// list, a terminal, Past sessions, the share screen). The socket itself lives in native code
+// list, a terminal, Past sessions, the share screen), each in a keyed `Animated.View` that slides or
+// fades it in (`screens/transition.ts`). The socket itself lives in native code
 // (`modules/remote-service`).
 import Constants from 'expo-constants'
 import { useEffect, useState } from 'react'
 import { AppState, Linking, StatusBar, useColorScheme } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
+import Animated from 'react-native-reanimated'
 import {
   createFilesNative,
   createRemoteNative,
@@ -27,6 +29,7 @@ import { ShareScreen } from './src/screens/ShareScreen'
 import { takeShares, watchShareRoute } from './src/screens/shareFlow'
 import { StateScreen } from './src/screens/StateScreen'
 import { TerminalScreen } from './src/screens/TerminalScreen'
+import { screenEntering, screenExiting, screenKey, slideDirection } from './src/screens/transition'
 import { connectionView } from './src/screens/connectionNotice'
 import { parseTerminalLink, useNavStore } from './src/screens/navStore'
 import { SafeAreaProvider } from './src/ui/insets'
@@ -115,12 +118,26 @@ export function App(): React.JSX.Element {
   else if (route.name === 'past') screen = <PastSessionsScreen />
   else screen = <SessionListScreen />
 
+  // Each screen is one keyed `Animated.View` (D7). The first screen does not animate in; a later one
+  // comes in by the direction from the screen before it.
+  const key = screenKey(state, page, route)
+  const [seen, setSeen] = useState({ key, prev: key })
+  if (seen.key !== key) setSeen({ key, prev: seen.key })
+  const entering = seen.prev === key ? undefined : screenEntering(slideDirection(seen.prev, key))
+
   return (
     <SafeAreaProvider>
       <ClientProvider value={client}>
         <StatusBar barStyle={scheme === 'light' ? 'dark-content' : 'light-content'} />
         <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
-          {screen}
+          <Animated.View
+            key={key}
+            style={{ flex: 1 }}
+            entering={entering as never}
+            exiting={screenExiting(key) as never}
+          >
+            {screen}
+          </Animated.View>
         </GestureHandlerRootView>
       </ClientProvider>
     </SafeAreaProvider>

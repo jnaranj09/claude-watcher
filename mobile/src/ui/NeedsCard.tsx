@@ -1,4 +1,4 @@
-// A Needs you session as a large gold card (owner pick: list C with B's cards): the name, what it
+// A Needs you session as a large card with a 2 dp gold border and no fill (owner picks: list C with B's cards, then the open look, 2026-12-04): the name, what it
 // waits for (`Bash: npm run test`, in monospace) and how long. The whole card is the touch target;
 // its More actions button is a separate IconButton beside it.
 import { Pressable, View } from 'react-native'
@@ -49,9 +49,10 @@ export function NeedsCard({
           paddingBottom: space.lg,
           paddingHorizontal: space.lg,
           borderRadius: shape.md,
-          borderLeftWidth: size.cardAccent,
-          borderLeftColor: c.needsInk,
-          backgroundColor: pressed ? withAlpha(c.on, stateLayer.pressed) : c.needsCtr
+          borderWidth: size.outlineFocus,
+          borderColor: c.needsInk,
+          // No fill at rest; only the pressed state layer fills.
+          backgroundColor: pressed ? withAlpha(c.on, stateLayer.pressed) : undefined
         })}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
@@ -67,7 +68,7 @@ export function NeedsCard({
           {name}
         </Text>
         {command !== undefined ? (
-          <Text variant="bodySmall" tone="onNeedsCtr" mono numberOfLines={2}>
+          <Text variant="bodySmall" tone="onVar" mono numberOfLines={2}>
             {command}
           </Text>
         ) : null}
