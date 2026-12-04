@@ -1,11 +1,36 @@
 // A modal: `dialog` (centred) or `sheet` (from the bottom, over the list). The system back gesture
 // closes it (`onRequestClose`, the plain Android back; predictive back stays off,
 // `.claude/rules/mobile-design.md`); the scrim does too. Actions are `Button`s the screen passes in.
-import type { ReactNode } from 'react'
-import { KeyboardAvoidingView, Modal, Pressable, ScrollView, View } from 'react-native'
+//
+// Motion (phone-motion D5, D9) plays inside the `Modal` (its own `animationType` is `none`): a sheet
+// slides up from below the screen (`motion.springSettle`), a dialog scales 0.92 → 1 and fades in
+// (`motion.spring`), the scrim fades in over `motion.exit`. On close the panel slides down (sheet)
+// or fades and scales to 0.96 (dialog) and the scrim fades out, all over `motion.exit`; then the
+// `Modal` unmounts. One phase value drives it (`DialogPhase`); a leaving panel shows the payload it
+// had when it closed (a caller may empty its props on close: `SessionActions` renders
+// `<Dialog visible={false} title="" />`), takes no touches, and back or the scrim do nothing more.
+// Under reduced motion a close unmounts at once.
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Pressable,
+  ScrollView,
+  View,
+  useWindowDimensions
+} from 'react-native'
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+  withTiming
+} from 'react-native-reanimated'
+import { scheduleOnRN } from 'react-native-worklets'
 import { Text } from './Text'
 import { useColors } from './theme'
-import { shape, size, space } from './tokens'
+import { motion, shape, size, space } from './tokens'
 
 export interface DialogProps {
   visible: boolean
@@ -14,6 +39,57 @@ export interface DialogProps {
   variant?: 'dialog' | 'sheet'
   children?: ReactNode
   actions?: ReactNode
+}
+
+type Variant = 'dialog' | 'sheet'
+
+interface DialogPayload {
+  title: string
+  children: ReactNode
+  actions: ReactNode
+  variant: Variant
+}
+
+/** The spec's Dialog table: `hidden` has no Modal; every other phase holds what the panel shows. */
+type DialogPhase =
+  | { phase: 'hidden' }
+  | { phase: 'entering' | 'shown' | 'leaving'; payload: DialogPayload }
+
+const HIDDEN: DialogPhase = { phase: 'hidden' }
+
+/** A dialog's scale where its enter starts and where its leave ends (D5). Not `motion` tokens:
+ *  nothing else uses them (0.96 equals `motion.pressScale` by chance). */
+const DIALOG_FROM_SCALE = 0.92
+const DIALOG_LEAVE_SCALE = 0.96
+
+const leaveTiming = { duration: motion.exit, easing: Easing.in(Easing.ease) }
+
+function samePayload(a: DialogPayload, b: DialogPayload): boolean {
+  return (
+    a.title === b.title &&
+    a.children === b.children &&
+    a.actions === b.actions &&
+    a.variant === b.variant
+  )
+}
+
+/** The table's rows for a prop change (`visible` and the payload); the animation ends are
+ *  `enterDone` / `exitDone` in the component. Returns `current` when nothing changes. */
+function nextPhase(
+  current: DialogPhase,
+  visible: boolean,
+  props: DialogPayload,
+  reduced: boolean
+): DialogPhase {
+  if (current.phase === 'hidden') return visible ? { phase: 'entering', payload: props } : current
+  if (visible) {
+    // Leaving + visible true → Entering with the new payload; Entering/Shown store new props.
+    if (current.phase === 'leaving') return { phase: 'entering', payload: props }
+    return samePayload(current.payload, props) ? current : { phase: current.phase, payload: props }
+  }
+  if (reduced) return HIDDEN
+  // Leaving keeps the payload it closed with, whatever the props say now.
+  return current.phase === 'leaving' ? current : { phase: 'leaving', payload: current.payload }
 }
 
 export function Dialog({
@@ -25,41 +101,131 @@ export function Dialog({
   actions
 }: DialogProps): React.JSX.Element {
   const c = useColors()
-  const sheet = variant === 'sheet'
+  const reduced = useReducedMotion()
+  const { height } = useWindowDimensions()
+  const props: DialogPayload = { title, children, actions, variant }
+  const [state, setState] = useState<DialogPhase>(() => nextPhase(HIDDEN, visible, props, reduced))
+  const next = nextPhase(state, visible, props, reduced)
+  if (next !== state) setState(next)
+
+  // Each enter or exit gets a number; an animation end only acts if it is still the latest, so the
+  // end of an exit that a reopen replaced never hides the new one.
+  const run = useRef(0)
+  const enterDone = useCallback((id: number) => {
+    if (id !== run.current) return
+    setState((s) => (s.phase === 'entering' ? { phase: 'shown', payload: s.payload } : s))
+  }, [])
+  const exitDone = useCallback((id: number) => {
+    if (id !== run.current) return
+    setState((s) => (s.phase === 'leaving' ? HIDDEN : s))
+  }, [])
+
+  const offset = useSharedValue(height)
+  const scale = useSharedValue(DIALOG_FROM_SCALE)
+  const opacity = useSharedValue(0)
+  const scrim = useSharedValue(0)
+
+  const phase = next.phase
+  const shownVariant = next.phase === 'hidden' ? variant : next.payload.variant
+  useEffect(() => {
+    if (phase === 'hidden') {
+      // The next enter starts from off screen / small and clear.
+      offset.value = height
+      scale.value = DIALOG_FROM_SCALE
+      opacity.value = 0
+      scrim.value = 0
+      return
+    }
+    if (phase === 'shown') return
+    run.current += 1
+    const id = run.current
+    if (phase === 'entering') {
+      scrim.value = withTiming(1, { duration: motion.exit })
+      const onEnd = (finished?: boolean): void => {
+        if (finished === true) scheduleOnRN(enterDone, id)
+      }
+      if (shownVariant === 'sheet') {
+        offset.value = withSpring(0, motion.springSettle, onEnd)
+      } else {
+        offset.value = 0
+        opacity.value = withSpring(1, motion.spring)
+        scale.value = withSpring(1, motion.spring, onEnd)
+      }
+      return
+    }
+    scrim.value = withTiming(0, leaveTiming)
+    const onEnd = (finished?: boolean): void => {
+      if (finished === true) scheduleOnRN(exitDone, id)
+    }
+    if (shownVariant === 'sheet') {
+      offset.value = withTiming(height, leaveTiming, onEnd)
+    } else {
+      opacity.value = withTiming(0, leaveTiming)
+      scale.value = withTiming(DIALOG_LEAVE_SCALE, leaveTiming, onEnd)
+    }
+  }, [phase, shownVariant, height, offset, scale, opacity, scrim, enterDone, exitDone])
+
+  const sheet = shownVariant === 'sheet'
+  const panelMotion = useAnimatedStyle(() =>
+    sheet
+      ? { transform: [{ translateY: offset.value }] }
+      : { opacity: opacity.value, transform: [{ scale: scale.value }] }
+  )
+  const scrimMotion = useAnimatedStyle(() => ({ opacity: scrim.value }))
+
+  const leaving = next.phase === 'leaving'
+  const touches = leaving ? 'none' : 'auto'
+  // Back and the scrim close it once; while it leaves they do nothing more.
+  const dismiss = (): void => {
+    if (!leaving) onDismiss()
+  }
+  const payload = next.phase === 'hidden' ? props : next.payload
   return (
     <Modal
-      visible={visible}
+      visible={next.phase !== 'hidden'}
       transparent
-      animationType="fade"
+      animationType="none"
       statusBarTranslucent
       navigationBarTranslucent
-      onRequestClose={onDismiss}
+      onRequestClose={dismiss}
     >
       <KeyboardAvoidingView
         behavior="padding"
-        style={{ flex: 1, justifyContent: sheet ? 'flex-end' : 'center', backgroundColor: c.scrim }}
+        style={{ flex: 1, justifyContent: sheet ? 'flex-end' : 'center' }}
       >
         {/* The scrim: a second way out of the modal; TalkBack uses the back gesture instead. */}
-        <Pressable
-          importantForAccessibility="no"
-          accessible={false}
-          onPress={onDismiss}
-          style={{ flex: 1, position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }}
-        />
-        <View
+        <Animated.View
+          pointerEvents={touches}
+          style={[
+            { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: c.scrim },
+            scrimMotion
+          ]}
+        >
+          <Pressable
+            importantForAccessibility="no"
+            accessible={false}
+            onPress={dismiss}
+            style={{ flex: 1 }}
+          />
+        </Animated.View>
+        <Animated.View
           accessibilityViewIsModal
-          accessibilityLabel={title}
-          style={{
-            backgroundColor: sheet ? c.surfLo : c.surfHi,
-            borderTopLeftRadius: shape.xl,
-            borderTopRightRadius: shape.xl,
-            borderBottomLeftRadius: sheet ? 0 : shape.xl,
-            borderBottomRightRadius: sheet ? 0 : shape.xl,
-            marginHorizontal: sheet ? 0 : space.xxl,
-            maxHeight: '90%',
-            padding: space.xxl,
-            gap: space.lg
-          }}
+          accessibilityLabel={payload.title}
+          pointerEvents={touches}
+          style={[
+            {
+              backgroundColor: sheet ? c.surfLo : c.surfHi,
+              borderTopLeftRadius: shape.xl,
+              borderTopRightRadius: shape.xl,
+              borderBottomLeftRadius: sheet ? 0 : shape.xl,
+              borderBottomRightRadius: sheet ? 0 : shape.xl,
+              marginHorizontal: sheet ? 0 : space.xxl,
+              maxHeight: '90%',
+              padding: space.xxl,
+              gap: space.lg
+            },
+            panelMotion
+          ]}
         >
           {sheet ? (
             <View
@@ -73,7 +239,7 @@ export function Dialog({
             />
           ) : null}
           <Text variant="titleLarge" accessibilityRole="header">
-            {title}
+            {payload.title}
           </Text>
           {/* The ScrollView clips its children. A field's width is a fractional px count, and
               Android rounding cut the last column of its right border. The inset (cancelled by
@@ -84,14 +250,14 @@ export function Dialog({
             style={{ flexGrow: 0, marginHorizontal: -size.outlineFocus }}
             contentContainerStyle={{ gap: space.md, paddingHorizontal: size.outlineFocus }}
           >
-            {children}
+            {payload.children}
           </ScrollView>
-          {actions !== undefined ? (
+          {payload.actions !== undefined ? (
             <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: space.sm }}>
-              {actions}
+              {payload.actions}
             </View>
           ) : null}
-        </View>
+        </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
   )
