@@ -3,8 +3,9 @@
 import type { RemoteErrorCode } from '@shared/remote/protocol'
 import { RPC_TIMEOUT_MS } from './constants'
 
-/** `not_connected`: the socket was not open when the call was made, or it closed before the answer. */
-export type RpcFailureCode = RemoteErrorCode | 'not_connected'
+/** `not_connected`: the socket was not open when the call was made, or it closed before the answer.
+ *  `resync_timeout`: a `resync()` got no `state.snapshot` in `motion.resyncTimeout`. */
+export type RpcFailureCode = RemoteErrorCode | 'not_connected' | 'resync_timeout'
 
 export class RpcError extends Error {
   constructor(
