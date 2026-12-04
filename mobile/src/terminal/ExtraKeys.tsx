@@ -9,6 +9,7 @@ import { ScrollView, View } from 'react-native'
 import { ALLOW_KEY, DENY_KEY } from '@shared/remote/keys'
 import { WORDS } from '../copy'
 import { Button } from '../ui/Button'
+import { impactMedium } from '../ui/haptics'
 import { KeyButton, type KeyRepeat } from '../ui/KeyButton'
 import { useColors } from '../ui/theme'
 import { space } from '../ui/tokens'
@@ -32,7 +33,10 @@ export function ApprovalStrip({ onSend, disabled = false }: ApprovalStripProps):
         label={WORDS.deny}
         accessibilityLabel={WORDS.denyLabel}
         disabled={disabled}
-        onPress={() => onSend(DENY_KEY)}
+        onPress={() => {
+          impactMedium()
+          onSend(DENY_KEY)
+        }}
         testID="deny"
       />
       <Button
@@ -40,7 +44,10 @@ export function ApprovalStrip({ onSend, disabled = false }: ApprovalStripProps):
         label={WORDS.allow}
         accessibilityLabel={WORDS.allowLabel}
         disabled={disabled}
-        onPress={() => onSend(ALLOW_KEY)}
+        onPress={() => {
+          impactMedium()
+          onSend(ALLOW_KEY)
+        }}
         testID="allow"
       />
     </View>

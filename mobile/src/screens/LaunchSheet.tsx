@@ -12,6 +12,7 @@ import { Banner } from '../ui/Banner'
 import { Button } from '../ui/Button'
 import { Chip } from '../ui/Chip'
 import { Dialog } from '../ui/Dialog'
+import { notifySuccess } from '../ui/haptics'
 import { ListItem } from '../ui/ListItem'
 import { Text } from '../ui/Text'
 import { TextField } from '../ui/TextField'
@@ -108,6 +109,7 @@ export function LaunchSheet({ visible, onClose, onLaunched }: LaunchSheetProps):
     if (request === null) return
     void launch.run(async () => {
       const terminalId = await launchSession(client, request)
+      notifySuccess()
       setName('')
       onClose()
       onLaunched(terminalId)

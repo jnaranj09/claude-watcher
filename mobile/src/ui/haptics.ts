@@ -1,0 +1,17 @@
+// The two haptics the phone fires (phone-motion D6): Allow/Deny and a launch that succeeded. Fire
+// and forget: a missing vibrator never blocks or fails the action; it logs a code only.
+import * as Haptics from 'expo-haptics'
+
+function failed(): void {
+  console.warn('[claude-watcher][haptics] code=haptics_failed')
+}
+
+/** Allow or Deny was pressed. */
+export function impactMedium(): void {
+  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(failed)
+}
+
+/** A launch succeeded. */
+export function notifySuccess(): void {
+  Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(failed)
+}

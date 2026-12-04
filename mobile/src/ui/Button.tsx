@@ -1,6 +1,8 @@
 // A button: filled, tonal, outlined, text, or `deny` (an outlined error button, for Deny). 48 dp
 // tall at least, with an M3 pressed state layer. Screens never style a button; they pick a variant.
 import { Pressable } from 'react-native'
+import Animated from 'react-native-reanimated'
+import { usePressScale } from './pressScale'
 import { Text } from './Text'
 import { useColors, withAlpha } from './theme'
 import { shape, size, space, stateLayer, touch, type ColorRoles } from './tokens'
@@ -45,38 +47,43 @@ export function Button({
   const c = useColors()
   const off = disabled || busy
   const look = LOOK[variant]
+  const press = usePressScale()
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ disabled: off, busy }}
-      disabled={off}
-      onPress={onPress}
-      testID={testID}
-      style={({ pressed }) => [
-        {
-          minHeight: touch.min,
-          minWidth: touch.min,
-          paddingHorizontal: variant === 'text' ? space.md : space.xl,
-          borderRadius: shape.sm,
-          borderWidth: size.hairline,
-          borderColor: look.border === null ? 'transparent' : c[look.border],
-          backgroundColor: pressed
-            ? withAlpha(c[look.fg], stateLayer.pressed)
-            : look.bg === null
-              ? 'transparent'
-              : c[look.bg],
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: space.sm,
-          opacity: off ? stateLayer.disabled : 1
-        },
-        fill ? { flex: 1 } : null
-      ]}
-    >
-      <Text variant="labelLarge" tone={look.fg}>
-        {label}
-      </Text>
-    </Pressable>
+    <Animated.View style={[press.style, fill ? { flex: 1 } : null]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel ?? label}
+        accessibilityState={{ disabled: off, busy }}
+        disabled={off}
+        onPress={onPress}
+        onPressIn={press.onPressIn}
+        onPressOut={press.onPressOut}
+        testID={testID}
+        style={({ pressed }) => [
+          {
+            minHeight: touch.min,
+            minWidth: touch.min,
+            paddingHorizontal: variant === 'text' ? space.md : space.xl,
+            borderRadius: shape.sm,
+            borderWidth: size.hairline,
+            borderColor: look.border === null ? 'transparent' : c[look.border],
+            backgroundColor: pressed
+              ? withAlpha(c[look.fg], stateLayer.pressed)
+              : look.bg === null
+                ? 'transparent'
+                : c[look.bg],
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: space.sm,
+            opacity: off ? stateLayer.disabled : 1
+          },
+          fill ? { flex: 1 } : null
+        ]}
+      >
+        <Text variant="labelLarge" tone={look.fg}>
+          {label}
+        </Text>
+      </Pressable>
+    </Animated.View>
   )
 }
