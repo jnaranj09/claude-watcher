@@ -11,6 +11,7 @@ import { panOf, reset as resetGestures } from '../ui/testing/gestureHandlerStub'
 import { reset as resetHaptics } from '../ui/testing/hapticsStub'
 import { finishAnimations, reset as resetReanimated } from '../ui/testing/reanimatedStub'
 import { reset as resetWorklets } from '../ui/testing/workletsStub'
+import { PullScroll } from '../ui/PullScroll'
 import { ClientProvider } from './ClientContext'
 import { useNavStore } from './navStore'
 import { PastSessionsScreen } from './PastSessionsScreen'
@@ -156,6 +157,52 @@ describe('PastSessionsScreen pull', () => {
     await settle()
     expect(texts(tree)).not.toContain('Refreshing')
     expect(texts(tree)).toContain('ops')
+  })
+
+  /** Starts a pull through PullScroll's own `onRefresh` prop and reports whether its promise settled. */
+  async function startPull(tree: ReactTestRenderer): Promise<{ settled: () => boolean }> {
+    let settled = false
+    await act(async () => {
+      const onRefresh = tree.root.findByType(PullScroll).props.onRefresh as () => Promise<void>
+      void onRefresh().then(() => {
+        settled = true
+      })
+    })
+    return { settled: () => settled }
+  }
+
+  it('a workspace change settles the pending pull even while the new workspace has not answered', async () => {
+    const tree = await render()
+    await answer(0, [past('a')])
+    const p = await startPull(tree)
+    expect(p.settled()).toBe(false)
+    await act(async () => {
+      useWorkspaceStore.setState({ picked: 'w2' })
+    })
+    expect(pending[2]?.workspaceId).toBe('w2')
+    expect(p.settled()).toBe(true)
+  })
+
+  it('unmounting mid-pull settles the promise', async () => {
+    const tree = await render()
+    await answer(0, [past('a')])
+    const p = await startPull(tree)
+    expect(p.settled()).toBe(false)
+    await act(async () => {
+      tree.unmount()
+    })
+    expect(p.settled()).toBe(true)
+  })
+
+  it('a disconnect mid-pull settles the promise', async () => {
+    const tree = await render()
+    await answer(0, [past('a')])
+    const p = await startPull(tree)
+    expect(p.settled()).toBe(false)
+    await act(async () => {
+      useConnectionStore.setState({ state: 'noAnswer' })
+    })
+    expect(p.settled()).toBe(true)
   })
 
   it('a pull with an empty list is possible and the content grows to centre the empty state', async () => {
