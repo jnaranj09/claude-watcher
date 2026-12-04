@@ -115,8 +115,8 @@ function OfferRow({ offer, download, now, openFailed, onOpen }: RowProps): React
         </View>
         {action}
       </View>
-      {failure !== null ? <Banner tone="error" lines={[failure]} /> : null}
-      {openFailed ? <Banner tone="error" lines={[WORDS.fileOpenFailed]} /> : null}
+      {failure !== null ? <Banner inset={false} tone="error" lines={[failure]} /> : null}
+      {openFailed ? <Banner inset={false} tone="error" lines={[WORDS.fileOpenFailed]} /> : null}
     </View>
   )
 }

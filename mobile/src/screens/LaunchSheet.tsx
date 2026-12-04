@@ -132,8 +132,8 @@ export function LaunchSheet({ visible, onClose, onLaunched }: LaunchSheetProps):
         </>
       }
     >
-      {loadFailed ? <Banner tone="error" lines={[WORDS.loadFailed]} /> : null}
-      {launch.failed ? <Banner tone="error" lines={[WORDS.launchFailed]} /> : null}
+      {loadFailed ? <Banner inset={false} tone="error" lines={[WORDS.loadFailed]} /> : null}
+      {launch.failed ? <Banner inset={false} tone="error" lines={[WORDS.launchFailed]} /> : null}
       <>
         <Text variant="titleSmall" tone="onVar">
           {WORDS.template}
