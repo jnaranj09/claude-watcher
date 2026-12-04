@@ -123,19 +123,15 @@ export function App(): React.JSX.Element {
   const key = screenKey(state, page, route)
   const [seen, setSeen] = useState({ key, prev: key })
   if (seen.key !== key) setSeen({ key, prev: seen.key })
-  const entering = seen.prev === key ? undefined : screenEntering(slideDirection(seen.prev, key))
+  const enter =
+    seen.prev === key ? {} : { entering: screenEntering(slideDirection(seen.prev, key)) }
 
   return (
     <SafeAreaProvider>
       <ClientProvider value={client}>
         <StatusBar barStyle={scheme === 'light' ? 'dark-content' : 'light-content'} />
         <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
-          <Animated.View
-            key={key}
-            style={{ flex: 1 }}
-            entering={entering as never}
-            exiting={screenExiting(key) as never}
-          >
+          <Animated.View key={key} style={{ flex: 1 }} {...enter} exiting={screenExiting}>
             {screen}
           </Animated.View>
         </GestureHandlerRootView>

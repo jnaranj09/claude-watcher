@@ -1,5 +1,6 @@
-// A session's status by SHAPE as well as colour: Needs you is an open gold ring (owner change,
-// 2026-12-04; it was a disk with `!`), Working a ring in the working colour, Idle a ring with a bar.
+// A session's status as a ring in its colour. Needs you is an open gold ring (owner change, D11,
+// 2026-12-04; it was a disk with `!`), so it and Working are both open rings that differ by colour
+// only; Idle is a ring with a bar.
 import { View } from 'react-native'
 import { useColors } from './theme'
 import { shape, size } from './tokens'
