@@ -148,6 +148,8 @@ them:
   dialogs, rows touching each other, and a search box glued to its list were all rejected.
 - **Icons are quiet.** "I want the icons less visually llamative" (eye-catching): smaller and
   simpler.
+- **The phone app is lively** (owner's pick, 2026-12-04): springs, staggers, press scale; the desktop
+  stays quiet. Details in `docs/ux/look.md`.
 - **Same meaning, same look.** The same pill or button in two places must look identical, and a
   test pins it.
 - **Fix it in the app, not the theme, when the fix is general.** "I want it removed from the app

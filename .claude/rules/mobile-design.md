@@ -23,15 +23,32 @@ control; a screen composes them and lays them out with `View`.
   anywhere else is a lint error. Sensor: `mobile/eslint.config.mjs`, `mobile/src/ui/palette.test.ts`
   (tokens equal the file, same roles in both sets, every value a colour) and `contrast.test.ts`.
 - **Text contrast is at least 4.5:1, and 3:1 for large text, icons and outlines**, in both sets.
-  Gold on the light ground is only 1.6:1, so the Needs you disk, indicator and accent use `needsInk`.
+  Gold on the light ground is only 1.6:1, so the Needs you ring, card border and tab indicator use `needsInk`.
   Sensor: `mobile/src/ui/contrast.test.ts` (every text/background pair a primitive draws).
 - **Text follows the system font size: `allowFontScaling` is never turned off.** Type roles are the
   M3 scale in `tokens.ts` (`type`). Sensor: `mobile/eslint.config.mjs`.
-- **Status is told by shape as well as colour** (`StatusMark`): Needs you a filled disk with `!`,
-  Working an open ring, Idle a hollow ring with a bar. One exception: the workspace switcher's
+- **Status is told by shape and ring colour as well as the word** (`StatusMark`): Needs you and
+  Working are both open rings and differ by colour (gold `needsInk`, blue; owner's pick, 2026-12-04);
+  the Needs-you card's 2 dp `needsInk` border and its section header carry it apart, and the
+  status word is always shown. Idle is a ring with a bar. One exception: the workspace switcher's
   corner dot (`IconButton` `dot`) is colour only, too small for a shape; its TalkBack name says the
   status in words. While the desktop does not answer, the list
-  shows no sessions at all, so no status is drawn as live. Prose only.
+  shows no sessions at all, so no status is drawn as live. Sensor: `mobile/src/ui/StatusMark.test.tsx`,
+  `mobile/src/ui/contrast.test.ts`.
+- **Motion is lively, and every number is a `motion` token** (`tokens.ts`; owner's pick 2026-12-04,
+  `docs/ux/look.md`). Press scale on `Button`, `IconButton`, `ListItem` and `NeedsCard`; cards stagger in
+  on the list's first show and a new Needs-you card pops; pull-to-refresh is `PullScroll` and
+  `PullIndicator`, never `RefreshControl`; a new screen slides in by direction and every old screen
+  fades out. Sheets (`Dialog`) and screens never overshoot. **The press hold:** while a finger is down on
+  the list, no card moves. Reduced motion: springs keep `ReduceMotion.System`, `Dialog` unmounts at
+  once, the pull indicator still follows the finger but does not spin. No RN `Animated`, no
+  `ReduceMotion.Never` or `Always`, `withRepeat` only in `PullIndicator`. Haptics only on Allow and
+  Deny and on a launch that succeeded (`mobile/src/ui/haptics.ts`); no other press vibrates. Sensor:
+  `mobile/src/ui/motion.guard.test.ts`, `mobile/src/ui/tokens.motion.test.ts`,
+  `mobile/src/screens/SessionListScreen.motion.test.tsx`, `mobile/src/ui/Dialog.test.tsx`.
+- **`design/phone-ui.pen` is the component library:** one component per primitive in `mobile/src/ui/`,
+  light and dark, icons in `design/assets/icons/`. A change to a primitive's look updates its
+  component in the same change. Prose only.
 - **Pressed and focused states are an M3 state layer** (the content colour at 10 % over the
   container, `stateLayer`). Prose only.
 - **Edge-to-edge:** content draws under the system bars and the top bar pads the status bar inset
