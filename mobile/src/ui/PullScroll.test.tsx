@@ -5,8 +5,9 @@ import { createRef } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { panOf } from './testing/gestureHandlerStub'
 import { calls as hapticCalls, reset as resetHaptics } from './testing/hapticsStub'
-import { reset as resetReanimated } from './testing/reanimatedStub'
-import { Text } from 'react-native'
+import { finishAnimations, reset as resetReanimated } from './testing/reanimatedStub'
+import { reset as resetWorklets, scheduled } from './testing/workletsStub'
+import { StyleSheet, Text } from 'react-native'
 import { PullScroll, type PullScrollHandle } from './PullScroll'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -73,7 +74,26 @@ async function drag(tree: ReactTestRenderer, ...dys: number[]): Promise<() => Pr
 beforeEach(() => {
   resetHaptics()
   resetReanimated()
+  resetWorklets()
 })
+
+/** The indicator's box springs back; the stub finishes it by hand. */
+async function settle(): Promise<void> {
+  await act(async () => {
+    finishAnimations()
+  })
+}
+
+/** The height of the box that holds the indicator. */
+function boxHeight(tree: ReactTestRenderer): unknown {
+  const box = tree.root.find(
+    (n) =>
+      String(n.type) === 'Animated.View' &&
+      Array.isArray(n.props.style) &&
+      StyleSheet.flatten(n.props.style).overflow === 'hidden'
+  )
+  return StyleSheet.flatten(box.props.style).height
+}
 afterEach(() => vi.restoreAllMocks())
 
 describe('PullScroll', () => {
@@ -126,6 +146,8 @@ describe('PullScroll', () => {
     await act(async () => {
       finish()
     })
+    expect(lines(tree)).toEqual(['Refreshing'])
+    await settle()
     expect(lines(tree)).toEqual([])
   })
 
@@ -136,6 +158,7 @@ describe('PullScroll', () => {
       await drag(tree, 40)
     )()
     expect(onRefresh).not.toHaveBeenCalled()
+    await settle()
     expect(lines(tree)).toEqual([])
   })
 
@@ -147,6 +170,7 @@ describe('PullScroll', () => {
       await drag(tree, 80)
     )()
     expect(onFailedChange.mock.calls).toEqual([[true]])
+    await settle()
     expect(lines(tree)).toEqual([])
     await act(async () => {
       tree.update(element({ onRefresh, onFailedChange, reset: 1 }))
@@ -168,6 +192,31 @@ describe('PullScroll', () => {
     expect(onRefresh).toHaveBeenCalledTimes(2)
     expect(onFailedChange.mock.calls).toEqual([[true], [false], [true]])
     expect(tree).toBeDefined()
+  })
+
+  it('the indicator stays drawn until its box has sprung back, then goes', async () => {
+    const tree = await render({})
+    await (
+      await drag(tree, 40)
+    )()
+    expect(lines(tree)).toEqual(['Pull to refresh'])
+    await settle()
+    expect(lines(tree)).toEqual([])
+  })
+
+  it('dragging back to where the pull started closes the box', async () => {
+    const tree = await render({})
+    await drag(tree, 80, 0)
+    expect(boxHeight(tree)).toBe(0)
+  })
+
+  it('a drag while scrolled down never crosses to the React Native thread', async () => {
+    const tree = await render({})
+    await scrollTo(tree, 10)
+    await (
+      await drag(tree, 20, 40, 80)
+    )()
+    expect(scheduled.count).toBe(0)
   })
 
   it('a pull while scrolled down shows no indicator', async () => {

@@ -7,6 +7,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -145,20 +146,36 @@ export function PullScroll({
     dispatch({ type: 'snapshot' })
   }, [reset, dispatch])
 
-  // The scroll offset, the drag's start once the list is at the top, the indicator's height, and
-  // whether the finger drives that height (not while a refresh holds it at rest).
+  // The scroll offset, the drag's start once the list is at the top, the indicator's height,
+  // whether the finger drives that height (not while a refresh holds it at rest), and whether this
+  // gesture has become a pull (only then does a frame cross to the React Native thread).
   const offset = useSharedValue(0)
   const base = useSharedValue(0)
   const height = useSharedValue(0)
   const follow = useSharedValue(true)
+  const active = useSharedValue(false)
   const scrollRef = useRef(null)
 
+  // The indicator stays drawn, in its last state, until its box has sprung back to 0.
   const kind = shownKind(state, busy)
+  const [last, setLast] = useState<PullIndicatorState | null>(kind)
+  if (kind !== null && kind !== last) setLast(kind)
+  const kindRef = useRef(kind)
+  const clearLast = useCallback(() => {
+    if (kindRef.current === null) setLast(null)
+  }, [])
   useEffect(() => {
+    kindRef.current = kind
     follow.value = state.kind !== 'refreshing'
     if (kind === 'pulling' || kind === 'armed') return
-    height.value = withSpring(kind === 'refreshing' ? REST_HEIGHT : 0, motion.springSnappy)
-  }, [kind, state.kind, follow, height])
+    if (kind === 'refreshing') {
+      height.value = withSpring(REST_HEIGHT, motion.springSnappy)
+      return
+    }
+    height.value = withSpring(0, motion.springSnappy, (finished) => {
+      if (finished === true) scheduleOnRN(clearLast)
+    })
+  }, [kind, state.kind, follow, height, clearLast])
 
   const onScroll = useAnimatedScrollHandler((e) => {
     offset.value = e.contentOffset.y
@@ -179,26 +196,37 @@ export function PullScroll({
   )
   const sendRelease = useCallback(() => dispatch({ type: 'release' }), [dispatch])
 
-  const pan = Gesture.Pan()
-    .simultaneousWithExternalGesture(scrollRef)
-    .cancelsTouchesInView(true)
-    .onStart(() => {
-      base.value = 0
-    })
-    .onUpdate((e) => {
-      // While the list is scrolled down the pull waits: it counts from where the top was reached.
-      const atTop = offset.value <= 0
-      if (!atTop) base.value = e.translationY
-      const distance = Math.max(0, e.translationY - base.value)
-      if (atTop && distance > 0 && follow.value) height.value = rubberBand(distance)
-      scheduleOnRN(sendDrag, distance, atTop)
-    })
-    .onFinalize(() => {
-      scheduleOnRN(sendRelease)
-    })
+  const pan = useMemo(
+    () =>
+      Gesture.Pan()
+        .simultaneousWithExternalGesture(scrollRef)
+        .cancelsTouchesInView(true)
+        .onStart(() => {
+          base.value = 0
+          active.value = false
+        })
+        .onUpdate((e) => {
+          // While the list is scrolled down the pull waits: it counts from where the top was
+          // reached.
+          const atTop = offset.value <= 0
+          if (!atTop) base.value = e.translationY
+          const distance = Math.max(0, e.translationY - base.value)
+          if (atTop && distance > 0) active.value = true
+          if (!active.value) return
+          if (atTop && follow.value) height.value = rubberBand(distance)
+          scheduleOnRN(sendDrag, distance, atTop)
+        })
+        .onFinalize(() => {
+          if (!active.value) return
+          active.value = false
+          scheduleOnRN(sendRelease)
+        }),
+    [base, offset, follow, height, active, sendDrag, sendRelease]
+  )
 
   const progress = useDerivedValue(() => Math.min(1, height.value / motion.pullArm))
   const indicatorStyle = useAnimatedStyle(() => ({ height: height.value }))
+  const shown = kind ?? last
 
   return (
     <GestureDetector gesture={pan}>
@@ -210,7 +238,7 @@ export function PullScroll({
         {...(testID === undefined ? {} : { testID })}
       >
         <Animated.View style={[{ overflow: 'hidden', justifyContent: 'flex-end' }, indicatorStyle]}>
-          {kind === null ? null : <PullIndicator state={kind} progress={progress} />}
+          {shown === null ? null : <PullIndicator state={shown} progress={progress} />}
         </Animated.View>
         {children}
       </AnimatedScrollView>

@@ -3,7 +3,9 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it } from 'vitest'
 import { animationCalls, reset, setReducedMotion } from './testing/reanimatedStub'
+import { StyleSheet } from 'react-native'
 import { PullIndicator } from './PullIndicator'
+import { darkColors } from './tokens'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 type Kind = 'pulling' | 'armed' | 'refreshing'
@@ -38,6 +40,23 @@ describe('PullIndicator', () => {
   it('spins while refreshing', async () => {
     await render('refreshing')
     expect(repeats()).toBe(1)
+  })
+
+  it('draws a part ring while refreshing, even at full progress, so the spin shows', async () => {
+    let tree: ReactTestRenderer | undefined
+    await act(async () => {
+      tree = create(<PullIndicator state="refreshing" progress={{ value: 1 } as never} />)
+    })
+    const arc = (tree as ReactTestRenderer).root.find((n) => String(n.type) === 'Animated.View')
+    const style = StyleSheet.flatten(arc.props.style)
+    const borders = [
+      style.borderTopColor,
+      style.borderRightColor,
+      style.borderBottomColor,
+      style.borderLeftColor
+    ]
+    expect(borders.filter((b) => b === darkColors.on)).toHaveLength(3)
+    expect(borders.filter((b) => b === 'transparent')).toHaveLength(1)
   })
 
   it('builds no spin under reduced motion', async () => {

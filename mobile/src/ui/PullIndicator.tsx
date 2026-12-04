@@ -1,7 +1,7 @@
 // The pull-to-refresh indicator (phone-motion D2, D9; canvas `PullIndicator/*`): a `surfHi` disk
 // with an `on` arc that grows with the pull, and one line under it that names the state. The arc is
 // plain Views (a ring whose borders are transparent except the arc's quarters, turned by progress):
-// no SVG library. While Refreshing the arc spins: the app's one looping animation
+// no SVG library. While Refreshing the arc is a fixed three quarters and spins: the app's one looping animation
 // (`motion.guard.test.ts`). Under reduced motion it stays still and the line tells the state.
 import { useEffect } from 'react'
 import { View } from 'react-native'
@@ -40,8 +40,10 @@ const SPIN_MS = 900
 const TURN = 360
 /** The arc turns half a turn over the pull, so it moves as it grows. */
 const PULL_TURN = 180
-/** The ring's four borders: a quarter shows once the progress passes its start. */
+/** The ring's four borders: a quarter shows once the progress passes its start. While Refreshing
+ *  the arc is three quarters whatever the progress: a whole ring would hide the spin. */
 const QUARTERS = [0, 0.25, 0.5, 0.75] as const
+const REFRESHING_PROGRESS = 0.75
 
 export function PullIndicator({ state, progress }: PullIndicatorProps): React.JSX.Element {
   const c = useColors()
@@ -62,8 +64,9 @@ export function PullIndicator({ state, progress }: PullIndicatorProps): React.JS
   }, [state, reduced, spin])
 
   const on = c.on
+  const refreshing = state === 'refreshing'
   const arc = useAnimatedStyle(() => {
-    const p = Math.min(1, Math.max(0, progress.value))
+    const p = refreshing ? REFRESHING_PROGRESS : Math.min(1, Math.max(0, progress.value))
     const quarter = (i: 0 | 1 | 2 | 3): string => (p > QUARTERS[i] ? on : 'transparent')
     return {
       borderTopColor: quarter(0),
