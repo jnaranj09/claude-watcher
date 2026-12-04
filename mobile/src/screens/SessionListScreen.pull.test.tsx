@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RemoteSession } from '@shared/remote/protocol'
 import type { Client } from '../connection/client'
 import { INITIAL_CONNECTION, useConnectionStore } from '../connection/state'
+import { pressIn, pressOut } from '../ui/testing/reactNativeStub'
 import { type PanGesture, panOf, reset as resetGestures } from '../ui/testing/gestureHandlerStub'
 import { calls as hapticCalls, reset as resetHaptics } from '../ui/testing/hapticsStub'
 import { finishAnimations, reset as resetReanimated } from '../ui/testing/reanimatedStub'
@@ -29,6 +30,8 @@ const card = (id: string): RemoteSession => ({
   id
 })
 
+const realOpen = useNavStore.getState().open
+let open: ReturnType<typeof vi.fn<(id: string) => void>>
 let resync: ReturnType<typeof vi.fn<() => Promise<void>>>
 
 async function render(): Promise<ReactTestRenderer> {
@@ -76,6 +79,8 @@ const press = async (tree: ReactTestRenderer, label: string): Promise<void> => {
 }
 
 beforeEach(() => {
+  open = vi.fn()
+  useNavStore.setState({ open })
   resync = vi.fn(() => Promise.resolve())
   resetGestures()
   resetHaptics()
@@ -84,7 +89,10 @@ beforeEach(() => {
   useConnectionStore.setState({ ...INITIAL_CONNECTION, state: 'connected' })
   useBoardStore.getState().applySnapshot([card('a')])
 })
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  useNavStore.setState({ open: realOpen })
+})
 
 describe('SessionListScreen pull', () => {
   it('a drag up or a scrolled list stays Idle', async () => {
@@ -166,15 +174,53 @@ describe('SessionListScreen pull', () => {
   })
 
   it('a pull that starts on a card cancels touches in view and never opens the terminal', async () => {
-    const open = vi.fn()
-    const prev = useNavStore.getState().open
-    useNavStore.setState({ open })
     const tree = await render()
     const detector = tree.root.findAllByType('GestureDetector' as never)[0]
     const gesture = detector?.props.gesture as PanGesture
+    // The real guard is this flag: the native layer cancels the card's press once the pan wins.
+    // The stub never turns a release into `onPress`, so `open` staying untouched only shows that
+    // the pull path itself never calls it.
     expect(gesture.calls).toContainEqual(['cancelsTouchesInView', [true]])
+    const cardButton = tree.root.find(
+      (n) =>
+        String(n.type) === 'Pressable' &&
+        String(n.props.accessibilityLabel).endsWith('Open terminal')
+    )
+    pressIn(cardButton)
     await pull(tree, 80)
+    pressOut(cardButton)
     expect(open).not.toHaveBeenCalled()
-    useNavStore.setState({ open: prev })
+  })
+
+  it('a resync still pending across a disconnect and reconnect never shows a Banner when it fails', async () => {
+    let fail: (e: Error) => void = () => {}
+    resync.mockImplementationOnce(
+      () =>
+        new Promise<void>((_, reject) => {
+          fail = reject
+        })
+    )
+    const tree = await render()
+    const noBanner = (): void => {
+      expect(texts(tree)).not.toContain(WORDS.loadFailed)
+    }
+    await pull(tree, 80)
+    noBanner()
+    await act(async () => {
+      useConnectionStore.setState({ state: 'noAnswer' })
+    })
+    noBanner()
+    await act(async () => {
+      useConnectionStore.setState({ state: 'connected' })
+    })
+    noBanner()
+    await act(async () => {
+      fail(new Error('resync_timeout'))
+    })
+    noBanner()
+    expect(texts(tree)).not.toContain('Try again')
+    await pull(tree, 80)
+    expect(resync).toHaveBeenCalledTimes(2)
+    noBanner()
   })
 })

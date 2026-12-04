@@ -54,6 +54,27 @@ describe('SessionListScreen empty body', () => {
     })
   })
 
+  it('connected with sessions: the content does not grow', async () => {
+    useConnectionStore.setState({ ...INITIAL_CONNECTION, state: 'connected' })
+    useBoardStore.getState().applySnapshot([
+      {
+        id: 'a',
+        sessionName: 'a',
+        projectPath: '/p',
+        status: 'Working',
+        column: 'working',
+        enteredColumnAt: 1,
+        pid: 1,
+        workspaceId: 'w',
+        tagIds: [],
+        terminalId: 't-a'
+      }
+    ])
+    const tree = await render()
+    const scroll = tree.root.find((n) => n.props.contentContainerStyle !== undefined)
+    expect(StyleSheet.flatten(scroll.props.contentContainerStyle)).not.toHaveProperty('flexGrow')
+  })
+
   it('not connected: the same box', async () => {
     useConnectionStore.setState({ ...INITIAL_CONNECTION, state: 'noAnswer' })
     expect(box(await render())).toMatchObject({
