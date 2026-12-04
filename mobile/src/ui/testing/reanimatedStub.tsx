@@ -25,7 +25,11 @@
 //   LayoutAnimationConfig  host that keeps its props (`skipEntering`, `skipExiting`).
 //   createAnimatedComponent(C)  (added for PullScroll; also on the default export) a component that renders C with every prop;
 //                        mounts are logged like Animated.View's.
-//   Easing               (added for PullIndicator) `linear` as a plain function of t.
+//   Easing               (added for PullIndicator) `linear` as a plain function of t; (added for the
+//                        list's exit, D4) `ease` the same, and `in(f)` returns f.
+//   withSequence(...a)   (added for the list's Needs-you pop, D4) returns its last step at once and
+//                        pushes { fn: 'withSequence', args: steps } to `animationCalls` (each step
+//                        a `withSpring`/`withTiming` already recorded, so its value is the target).
 //   reset()              clears mountLog, animationCalls, the pending list and reduced motion.
 import { createElement, useEffect, useRef, type ReactElement, type ReactNode } from 'react'
 
@@ -113,6 +117,11 @@ export function withRepeat<T>(animation: T, ...rest: unknown[]): T {
   return record('withRepeat', animation, [animation, ...rest])
 }
 
+export function withSequence<T>(...steps: T[]): T {
+  animationCalls.push({ fn: 'withSequence', args: steps, callback: undefined })
+  return steps[steps.length - 1] as T
+}
+
 export function finishAnimations(): void {
   const run = pending
   pending = []
@@ -177,7 +186,9 @@ export function createAnimatedComponent<P extends object>(
 }
 
 export const Easing = {
-  linear: (t: number): number => t
+  linear: (t: number): number => t,
+  ease: (t: number): number => t,
+  in: (f: (t: number) => number): ((t: number) => number) => f
 }
 
 export function LayoutAnimationConfig(props: Props): ReactElement {

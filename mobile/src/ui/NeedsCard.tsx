@@ -15,6 +15,9 @@ export interface NeedsCardProps {
   age: string
   accessibilityLabel: string
   onPress: () => void
+  /** A finger goes down on it / leaves it (the session list holds its layout meanwhile, D4). */
+  onPressIn?: () => void
+  onPressOut?: () => void
 }
 
 export function NeedsCard({
@@ -23,7 +26,9 @@ export function NeedsCard({
   command,
   age,
   accessibilityLabel,
-  onPress
+  onPress,
+  onPressIn,
+  onPressOut
 }: NeedsCardProps): React.JSX.Element {
   const c = useColors()
   return (
@@ -31,6 +36,8 @@ export function NeedsCard({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       onPress={onPress}
+      onPressIn={onPressIn}
+      onPressOut={onPressOut}
       style={({ pressed }) => ({
         flex: 1,
         minWidth: 0,

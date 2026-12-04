@@ -8,7 +8,23 @@
 // `Sessions show here when the desktop answers.` under the banner card: a status is never shown as
 // live. Pulling the list down resyncs from the desktop (`PullScroll`); a failed pull shows a Banner
 // with `Try again` until a snapshot lands, a new pull starts, or the desktop stops answering.
+// Card motion (phone-motion D4): the rows are one flat keyed list (`listEntries`), so a card that
+// changes column moves instead of mounting again; the first show after start or a reconnect
+// staggers the cards in (`staggerShown`), any other mount shows them at once; a card that moves into
+// Needs you pops; and while a finger is down on a row the list renders a frozen copy, so nothing
+// moves, arrives or leaves under it until the finger lifts.
 import { useEffect, useRef, useState } from 'react'
+import Animated, {
+  Easing,
+  FadeInDown,
+  FadeOut,
+  LayoutAnimationConfig,
+  LinearTransition,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring
+} from 'react-native-reanimated'
 import addPng from '../../assets/icons/add.png'
 import historyPng from '../../assets/icons/history.png'
 import morePng from '../../assets/icons/more.png'
@@ -29,11 +45,12 @@ import { PullScroll, type PullScrollHandle } from '../ui/PullScroll'
 import { StatusMark } from '../ui/StatusMark'
 import { TopBar } from '../ui/TopBar'
 import { useColors } from '../ui/theme'
-import { space, windowClass } from '../ui/tokens'
+import { motion, space, windowClass } from '../ui/tokens'
 import { selectColumn, useBoardStore } from './boardStore'
 import { useClient } from './ClientContext'
 import { ConnectionBanner } from './ConnectionBanner'
 import { LaunchSheet } from './LaunchSheet'
+import { columnsById, entryDelay, listEntries, poppedIds, type Columns } from './listItems'
 import { useNavStore } from './navStore'
 import { loadWorkspaces } from './remoteData'
 import { useNow } from './useNow'
@@ -96,7 +113,7 @@ export function SessionListScreen(): React.JSX.Element {
   // plain calls below that read the same `workspaceId` (react-hooks/preserve-manual-memoization).
   const columns = Object.fromEntries(
     COLUMN_ORDER.map((key) => [key, selectColumn(sessions, key, workspaceId)])
-  ) as Record<ColumnKey, RemoteSession[]>
+  ) as Columns
   const byWorkspace = countsByWorkspace(sessions)
   const elsewhere = elsewhereStatus(byWorkspace, workspaceId)
   const shownName = workspace?.name ?? WORDS.sessions
@@ -107,12 +124,11 @@ export function SessionListScreen(): React.JSX.Element {
     workspaces.find((w) => w.id === s.workspaceId)?.name ?? null
   const empty = COLUMN_ORDER.every((key) => columns[key].length === 0)
 
-  const row = (session: RemoteSession, key: ColumnKey): React.JSX.Element => {
+  const row = (session: RemoteSession, key: ColumnKey, hold: Hold): React.JSX.Element => {
     const label = `${cardLabel(session, workspaceName(session), now)}. ${WORDS.openTerminal}`
     const command = pendingCommand(session)
     return (
       <View
-        key={session.id}
         style={{
           flexDirection: 'row',
           alignItems: 'center',
@@ -129,6 +145,7 @@ export function SessionListScreen(): React.JSX.Element {
             age={ageLabel(session.enteredColumnAt, now)}
             accessibilityLabel={label}
             onPress={() => open(session.terminalId)}
+            {...hold}
           />
         ) : (
           <View style={{ flex: 1 }}>
@@ -139,6 +156,7 @@ export function SessionListScreen(): React.JSX.Element {
               leading={<StatusMark status={statusOf(session)} />}
               accessibilityLabel={label}
               onPress={() => open(session.terminalId)}
+              {...hold}
             />
           </View>
         )}
@@ -146,6 +164,7 @@ export function SessionListScreen(): React.JSX.Element {
           icon={morePng}
           label={`${WORDS.moreActions}: ${session.sessionName}`}
           onPress={() => setActionsFor(session)}
+          {...hold}
         />
       </View>
     )
@@ -199,16 +218,7 @@ export function SessionListScreen(): React.JSX.Element {
           }}
         >
           {empty ? <EmptyState icon="idle" text={WORDS.emptyColumn} /> : null}
-          {COLUMN_ORDER.filter((key) => columns[key].length > 0).map((key) => (
-            <View key={key} style={{ gap: space.sm }}>
-              <SectionHeader
-                label={columnLabel(key)}
-                count={columns[key].length}
-                tone={key === 'needs-you' ? 'needsInk' : 'onVar'}
-              />
-              {columns[key].map((session) => row(session, key))}
-            </View>
-          ))}
+          <SessionRows columns={columns} snapshotSeq={snapshotSeq} row={row} />
         </PullScroll>
       )}
 
@@ -254,5 +264,139 @@ export function SessionListScreen(): React.JSX.Element {
         onGone={() => undefined}
       />
     </View>
+  )
+}
+
+/** A row's press handlers: a finger down on any of its pressables holds the whole list (D4). */
+interface Hold {
+  onPressIn: () => void
+  onPressOut: () => void
+}
+
+// Fresh builders per row: Reanimated's builder methods change the instance they are called on, so a
+// shared one would carry one row's delay to the next. None sets `reduceMotion` (D9: System).
+const enter = (): FadeInDown =>
+  FadeInDown.springify()
+    .damping(motion.spring.damping)
+    .stiffness(motion.spring.stiffness)
+    .mass(motion.spring.mass)
+const leave = (): FadeOut => FadeOut.duration(motion.exit).easing(Easing.in(Easing.ease))
+const move = (): LinearTransition =>
+  LinearTransition.springify()
+    .damping(motion.spring.damping)
+    .stiffness(motion.spring.stiffness)
+    .mass(motion.spring.mass)
+
+/** The list's rows and headers. It mounts with the scroll view (so a reconnect mounts it again) and
+ *  owns the motion state: the press hold, the previous columns for the pop, the stagger flag read
+ *  at mount. */
+function SessionRows({
+  columns,
+  snapshotSeq,
+  row
+}: {
+  columns: Columns
+  snapshotSeq: number
+  row: (session: RemoteSession, column: ColumnKey, hold: Hold) => React.JSX.Element
+}): React.JSX.Element {
+  // Cards already shown once since start or the last `clear()`: this mount shows them at once.
+  const [skipEntering] = useState(() => useBoardStore.getState().staggerShown)
+  const staggerShown = useBoardStore((s) => s.staggerShown)
+  const markStaggerShown = useBoardStore((s) => s.markStaggerShown)
+  // The columns frozen at press-in (`null` = live): a finger is down on a row (I3).
+  const [held, setHeld] = useState<Columns | null>(null)
+  const shown = held ?? columns
+  const entries = listEntries(shown)
+  const hold: Hold = {
+    onPressIn: () => setHeld((h) => h ?? columns),
+    onPressOut: () => setHeld(null)
+  }
+
+  const hasCards = entries.length > 0
+  useEffect(() => {
+    if (hasCards && !staggerShown) markStaggerShown()
+  }, [hasCards, staggerShown, markStaggerShown])
+
+  // The pop: compare each render's columns with the last render of this mount. A snapshot (or a
+  // mount) replaces the board, so it never pops.
+  const pops = useRef(new Map<string, () => void>())
+  const last = useRef<{ byId: Record<string, ColumnKey>; seq: number } | null>(null)
+  const byId = columnsById(shown)
+  useEffect(() => {
+    const before = last.current
+    last.current = { byId, seq: snapshotSeq }
+    if (before === null || before.seq !== snapshotSeq) return
+    for (const id of poppedIds(before.byId, byId)) pops.current.get(id)?.()
+  }, [byId, snapshotSeq])
+  const register = (id: string, pop: () => void): (() => void) => {
+    pops.current.set(id, pop)
+    return () => {
+      if (pops.current.get(id) === pop) pops.current.delete(id)
+    }
+  }
+
+  return (
+    <LayoutAnimationConfig skipEntering={skipEntering}>
+      {entries.map((entry, index) => (
+        <MotionEntry
+          key={entry.key}
+          id={entry.key}
+          entering={staggerShown ? enter() : enter().delay(entryDelay(index))}
+          layout={held === null ? move() : undefined}
+          register={register}
+        >
+          {'session' in entry ? (
+            row(entry.session, entry.column, hold)
+          ) : (
+            <SectionHeader
+              label={columnLabel(entry.column)}
+              count={entry.count}
+              tone={entry.column === 'needs-you' ? 'needsInk' : 'onVar'}
+            />
+          )}
+        </MotionEntry>
+      ))}
+    </LayoutAnimationConfig>
+  )
+}
+
+/** One row or header: enters, leaves and moves (D4); a row also pops when told to. */
+function MotionEntry({
+  id,
+  entering,
+  layout,
+  register,
+  children
+}: {
+  id: string
+  entering: FadeInDown
+  layout: LinearTransition | undefined
+  register: (id: string, pop: () => void) => () => void
+  children: React.ReactNode
+}): React.JSX.Element {
+  // Reanimated reads `entering` only when the view mounts: keep the one it mounted with.
+  const [enteredWith] = useState(entering)
+  const scale = useSharedValue(1)
+  const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }))
+  useEffect(
+    () =>
+      register(id, () => {
+        scale.value = withSequence(
+          withSpring(motion.popScale, motion.spring),
+          withSpring(1, motion.spring)
+        )
+      }),
+    [id, register, scale]
+  )
+  return (
+    <Animated.View
+      testID={id}
+      entering={enteredWith}
+      exiting={leave()}
+      {...(layout === undefined ? {} : { layout })}
+      style={popStyle}
+    >
+      {children}
+    </Animated.View>
   )
 }

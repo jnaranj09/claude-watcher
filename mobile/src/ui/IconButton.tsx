@@ -21,6 +21,9 @@ export interface IconButtonProps {
   badge?: number
   label: string
   onPress: () => void
+  /** A finger goes down on it / leaves it (the session list holds its layout meanwhile, D4). */
+  onPressIn?: () => void
+  onPressOut?: () => void
   tone?: keyof ColorRoles
   disabled?: boolean
   testID?: string
@@ -39,6 +42,8 @@ export function IconButton({
   badge = 0,
   label,
   onPress,
+  onPressIn,
+  onPressOut,
   tone = 'onVar',
   disabled = false,
   testID
@@ -51,6 +56,8 @@ export function IconButton({
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
+      onPressIn={onPressIn}
+      onPressOut={onPressOut}
       testID={testID}
       style={({ pressed }) => ({
         width: touch.min,

@@ -28,6 +28,9 @@ export interface ListItemProps {
   /** Drawn after the meta, at the row's end (decorative: say it in `accessibilityLabel`). */
   trailing?: ReactNode
   onPress: () => void
+  /** A finger goes down on it / leaves it (the session list holds its layout meanwhile, D4). */
+  onPressIn?: () => void
+  onPressOut?: () => void
   /** This row's action is running: a spinner at the end, not pressable, announced busy. */
   busy?: boolean
   /** Not pressable now (another row's action runs): dimmed, announced disabled. */
@@ -51,6 +54,8 @@ export function ListItem({
   danger = false,
   trailing,
   onPress,
+  onPressIn,
+  onPressOut,
   busy = false,
   disabled = false,
   accessibilityLabel,
@@ -72,6 +77,8 @@ export function ListItem({
       accessibilityState={{ selected, disabled: off, busy }}
       disabled={off}
       onPress={onPress}
+      onPressIn={onPressIn}
+      onPressOut={onPressOut}
       testID={testID}
       style={({ pressed }) => ({
         minHeight: supporting === undefined ? size.listItem : size.listItemTwo,
