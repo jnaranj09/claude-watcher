@@ -86,12 +86,24 @@ export function SessionListScreen(): React.JSX.Element {
   // Counts the snapshots applied: a new one ends a failed pull (PullScroll `reset`).
   const snapshotSeq = useBoardStore((s) => s.snapshotSeq)
 
-  // A disconnect unmounts the list, which drops the failed pull: the Banner must not return on reconnect.
+  // The press hold (D4, I3): the columns frozen at the first finger's press-in (`null` = live).
+  // `presses` counts the fingers down, so lifting one of two keeps the hold.
+  const [held, setHeld] = useState<Columns | null>(null)
+  const presses = useRef(0)
+
+  // A disconnect unmounts the list, which drops the failed pull: the Banner must not return on
+  // reconnect. It also unmounts the pressed rows with no press-out, so it ends the hold.
   const [seenState, setSeenState] = useState(state)
   if (seenState !== state) {
     setSeenState(state)
-    if (state !== 'connected') setPullFailed(false)
+    if (state !== 'connected') {
+      setPullFailed(false)
+      setHeld(null)
+    }
   }
+  useEffect(() => {
+    if (state !== 'connected') presses.current = 0
+  }, [state])
 
   // The workspaces come with the connection: load them each time the socket is welcomed.
   useEffect(() => {
@@ -114,6 +126,19 @@ export function SessionListScreen(): React.JSX.Element {
   const columns = Object.fromEntries(
     COLUMN_ORDER.map((key) => [key, selectColumn(sessions, key, workspaceId)])
   ) as Columns
+  // What the list shows: the frozen copy while a finger is down, so the empty state (and the
+  // content's `flexGrow`) cannot appear above a held card either.
+  const shown = held ?? columns
+  const hold: Hold = {
+    onPressIn: () => {
+      presses.current += 1
+      if (presses.current === 1) setHeld(columns)
+    },
+    onPressOut: () => {
+      presses.current = Math.max(0, presses.current - 1)
+      if (presses.current === 0) setHeld(null)
+    }
+  }
   const byWorkspace = countsByWorkspace(sessions)
   const elsewhere = elsewhereStatus(byWorkspace, workspaceId)
   const shownName = workspace?.name ?? WORDS.sessions
@@ -122,11 +147,16 @@ export function SessionListScreen(): React.JSX.Element {
   const now = useNow()
   const workspaceName = (s: RemoteSession): string | null =>
     workspaces.find((w) => w.id === s.workspaceId)?.name ?? null
-  const empty = COLUMN_ORDER.every((key) => columns[key].length === 0)
+  const empty = COLUMN_ORDER.every((key) => shown[key].length === 0)
 
-  const row = (session: RemoteSession, key: ColumnKey, hold: Hold): React.JSX.Element => {
+  const row = (session: RemoteSession, key: ColumnKey): React.JSX.Element => {
     const label = `${cardLabel(session, workspaceName(session), now)}. ${WORDS.openTerminal}`
     const command = pendingCommand(session)
+    // A held card may show a session that left while the finger was down: a tap on it does
+    // nothing, as when its row unmounted under the finger before the hold.
+    const ifLive = (action: () => void) => (): void => {
+      if (useBoardStore.getState().sessions[session.id] !== undefined) action()
+    }
     return (
       <View
         style={{
@@ -144,7 +174,7 @@ export function SessionListScreen(): React.JSX.Element {
             {...(command === null ? {} : { command })}
             age={ageLabel(session.enteredColumnAt, now)}
             accessibilityLabel={label}
-            onPress={() => open(session.terminalId)}
+            onPress={ifLive(() => open(session.terminalId))}
             {...hold}
           />
         ) : (
@@ -155,7 +185,7 @@ export function SessionListScreen(): React.JSX.Element {
               meta={ageLabel(session.enteredColumnAt, now)}
               leading={<StatusMark status={statusOf(session)} />}
               accessibilityLabel={label}
-              onPress={() => open(session.terminalId)}
+              onPress={ifLive(() => open(session.terminalId))}
               {...hold}
             />
           </View>
@@ -163,7 +193,7 @@ export function SessionListScreen(): React.JSX.Element {
         <IconButton
           icon={morePng}
           label={`${WORDS.moreActions}: ${session.sessionName}`}
-          onPress={() => setActionsFor(session)}
+          onPress={ifLive(() => setActionsFor(session))}
           {...hold}
         />
       </View>
@@ -218,7 +248,7 @@ export function SessionListScreen(): React.JSX.Element {
           }}
         >
           {empty ? <EmptyState icon="idle" text={WORDS.emptyColumn} /> : null}
-          <SessionRows columns={columns} snapshotSeq={snapshotSeq} row={row} />
+          <SessionRows columns={shown} held={held !== null} snapshotSeq={snapshotSeq} row={row} />
         </PullScroll>
       )}
 
@@ -288,29 +318,24 @@ const move = (): LinearTransition =>
     .mass(motion.spring.mass)
 
 /** The list's rows and headers. It mounts with the scroll view (so a reconnect mounts it again) and
- *  owns the motion state: the press hold, the previous columns for the pop, the stagger flag read
- *  at mount. */
+ *  owns the rest of the motion state: the previous columns for the pop and the stagger flag read
+ *  at mount. `columns` is what the screen shows (the frozen copy while `held`). */
 function SessionRows({
   columns,
+  held,
   snapshotSeq,
   row
 }: {
   columns: Columns
+  held: boolean
   snapshotSeq: number
-  row: (session: RemoteSession, column: ColumnKey, hold: Hold) => React.JSX.Element
+  row: (session: RemoteSession, column: ColumnKey) => React.JSX.Element
 }): React.JSX.Element {
   // Cards already shown once since start or the last `clear()`: this mount shows them at once.
   const [skipEntering] = useState(() => useBoardStore.getState().staggerShown)
   const staggerShown = useBoardStore((s) => s.staggerShown)
   const markStaggerShown = useBoardStore((s) => s.markStaggerShown)
-  // The columns frozen at press-in (`null` = live): a finger is down on a row (I3).
-  const [held, setHeld] = useState<Columns | null>(null)
-  const shown = held ?? columns
-  const entries = listEntries(shown)
-  const hold: Hold = {
-    onPressIn: () => setHeld((h) => h ?? columns),
-    onPressOut: () => setHeld(null)
-  }
+  const entries = listEntries(columns)
 
   const hasCards = entries.length > 0
   useEffect(() => {
@@ -321,7 +346,7 @@ function SessionRows({
   // mount) replaces the board, so it never pops.
   const pops = useRef(new Map<string, () => void>())
   const last = useRef<{ byId: Record<string, ColumnKey>; seq: number } | null>(null)
-  const byId = columnsById(shown)
+  const byId = columnsById(columns)
   useEffect(() => {
     const before = last.current
     last.current = { byId, seq: snapshotSeq }
@@ -342,11 +367,11 @@ function SessionRows({
           key={entry.key}
           id={entry.key}
           entering={staggerShown ? enter() : enter().delay(entryDelay(index))}
-          layout={held === null ? move() : undefined}
+          layout={held ? undefined : move()}
           register={register}
         >
           {'session' in entry ? (
-            row(entry.session, entry.column, hold)
+            row(entry.session, entry.column)
           ) : (
             <SectionHeader
               label={columnLabel(entry.column)}

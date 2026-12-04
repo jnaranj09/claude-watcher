@@ -1,6 +1,7 @@
 // Card motion on the session list (phone-motion D4, I3): one flat keyed list, so a column change is a
 // move; a stagger on the first show only; a pop when a card moves into Needs you; and while a finger
 // is down on a row, nothing in the list moves, mounts or leaves.
+import { StyleSheet } from 'react-native'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RemoteSession } from '@shared/remote/protocol'
@@ -14,8 +15,11 @@ import {
   reset as resetReanimated,
   type Builder
 } from '../ui/testing/reanimatedStub'
+import { WORDS } from '../copy'
+import { EmptyState } from '../ui/EmptyState'
 import { ClientProvider } from './ClientContext'
 import { useBoardStore } from './boardStore'
+import { useNavStore } from './navStore'
 import { entryDelay } from './listItems'
 import { SessionListScreen } from './SessionListScreen'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -279,6 +283,107 @@ describe('SessionListScreen motion: press hold (I3)', () => {
     pressIn(target)
     expect(entries(tree).map((n) => n.props.layout)).toEqual(entries(tree).map(() => undefined))
     pressOut(target)
+    expect(entries(tree).every((n) => n.props.layout !== undefined)).toBe(true)
+  })
+})
+
+describe('SessionListScreen motion: what a held card does', () => {
+  const remove = (id: string): Promise<void> =>
+    act(async () => {
+      useBoardStore
+        .getState()
+        .applyDelta({ type: 'session.removed', id, sessionName: id, projectPath: '/p' })
+    })
+  const grows = (tree: ReactTestRenderer): unknown =>
+    StyleSheet.flatten(
+      tree.root.find((n) => n.props.contentContainerStyle !== undefined).props.contentContainerStyle
+    ).flexGrow
+  const moreOf = (tree: ReactTestRenderer, id: string): ReactTestInstance =>
+    tree.root.find(
+      (n) => String(n.type) === 'Pressable' && n.props.accessibilityLabel === `More actions: ${id}`
+    )
+  const realOpen = useNavStore.getState().open
+  afterEach(() => useNavStore.setState({ open: realOpen }))
+
+  it('the only card leaving under a finger shows no empty state until press-out', async () => {
+    useBoardStore.getState().applySnapshot([card({ id: 'a' })])
+    const tree = await render()
+    pressIn(cardPress(tree, 'a'))
+    await remove('a')
+    expect(tree.root.findAllByType(EmptyState)).toHaveLength(0)
+    expect(keys(tree)).toContain('a')
+    expect(grows(tree)).toBeUndefined()
+    pressOut(cardPress(tree, 'a'))
+    expect(tree.root.findAllByType(EmptyState)).toHaveLength(1)
+    expect(grows(tree)).toBe(1)
+  })
+
+  it('a tap on a held card whose session left opens nothing', async () => {
+    const open = vi.fn<(id: string) => void>()
+    useNavStore.setState({ open })
+    useBoardStore.getState().applySnapshot([card({ id: 'a' })])
+    const tree = await render()
+    pressIn(cardPress(tree, 'a'))
+    await remove('a')
+    await act(async () => {
+      ;(cardPress(tree, 'a').props.onPress as () => void)()
+    })
+    expect(open).not.toHaveBeenCalled()
+  })
+
+  it('More on a held card whose session left opens no actions sheet', async () => {
+    useBoardStore.getState().applySnapshot([card({ id: 'a' })])
+    const tree = await render()
+    pressIn(moreOf(tree, 'a'))
+    await remove('a')
+    await act(async () => {
+      ;(moreOf(tree, 'a').props.onPress as () => void)()
+    })
+    expect(
+      tree.root.findAll(
+        (n) => String(n.type) === 'Pressable' && n.props.accessibilityLabel === WORDS.rename
+      )
+    ).toHaveLength(0)
+  })
+
+  it('More on a live card still opens the actions sheet', async () => {
+    useBoardStore.getState().applySnapshot([card({ id: 'a' })])
+    const tree = await render()
+    await act(async () => {
+      ;(moreOf(tree, 'a').props.onPress as () => void)()
+    })
+    expect(
+      tree.root.findAll(
+        (n) => String(n.type) === 'Pressable' && n.props.accessibilityLabel === WORDS.rename
+      ).length
+    ).toBeGreaterThan(0)
+  })
+
+  it('with two fingers down, lifting one keeps the hold; lifting both releases it', async () => {
+    useBoardStore.getState().applySnapshot([card({ id: 'a' }), card({ id: 'b' })])
+    const tree = await render()
+    pressIn(cardPress(tree, 'a'))
+    pressIn(cardPress(tree, 'b'))
+    await remove('a')
+    pressOut(cardPress(tree, 'b'))
+    expect(keys(tree)).toContain('a')
+    expect(entries(tree).map((n) => n.props.layout)).toEqual(entries(tree).map(() => undefined))
+    pressOut(cardPress(tree, 'a'))
+    expect(keys(tree)).not.toContain('a')
+  })
+
+  it('a disconnect while held ends the hold: on reconnect the list is live', async () => {
+    useBoardStore.getState().applySnapshot([card({ id: 'a' }), card({ id: 'b' })])
+    const tree = await render()
+    pressIn(cardPress(tree, 'a'))
+    await act(async () => {
+      useConnectionStore.setState({ state: 'noAnswer' })
+    })
+    await remove('a')
+    await act(async () => {
+      useConnectionStore.setState({ state: 'connected' })
+    })
+    expect(keys(tree)).toEqual(['header:working', 'b'])
     expect(entries(tree).every((n) => n.props.layout !== undefined)).toBe(true)
   })
 })
