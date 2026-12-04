@@ -13,6 +13,7 @@ function host(name: string): (props: Props) => ReactElement {
 export const View = host('View')
 export const Text = host('Text')
 export const ScrollView = host('ScrollView')
+export const RefreshControl = host('RefreshControl')
 export const TextInput = host('TextInput')
 export const KeyboardAvoidingView = host('KeyboardAvoidingView')
 export const ActivityIndicator = host('ActivityIndicator')
@@ -57,6 +58,19 @@ export const Platform = {
   select: <T,>(o: { android?: T; default?: T }): T | undefined => o.android ?? o.default
 }
 
+/** Tests set the window size here (dp). Wide by default, so the top bar shows its full pill. */
+export const windowSize: { value: { width: number; height: number } } = {
+  value: { width: 800, height: 1280 }
+}
+export function useWindowDimensions(): {
+  width: number
+  height: number
+  scale: number
+  fontScale: number
+} {
+  return { ...windowSize.value, scale: 1, fontScale: 1 }
+}
+
 /** Tests set the system colour scheme here. */
 export const scheme: { value: 'dark' | 'light' } = { value: 'dark' }
 export function useColorScheme(): 'dark' | 'light' {
@@ -79,9 +93,26 @@ export const AppState = {
   }
 }
 
+/** `BackHandler` for tests: keeps its listeners; `press()` fires `hardwareBackPress` as the system
+ *  would (newest listener first, stops at the first that handles it) and says whether one did. */
+type BackListener = () => boolean
+const backListeners: BackListener[] = []
 export const BackHandler = {
-  addEventListener: (...args: [string, () => boolean]): { remove: () => void } => {
-    void args
-    return { remove: () => undefined }
+  addEventListener(_event: 'hardwareBackPress', listener: BackListener): { remove: () => void } {
+    backListeners.push(listener)
+    return {
+      remove: () => {
+        const at = backListeners.lastIndexOf(listener)
+        if (at !== -1) backListeners.splice(at, 1)
+      }
+    }
+  },
+  /** Test hook: the system back button or gesture. */
+  press(): boolean {
+    return [...backListeners].reverse().some((l) => l())
+  },
+  /** Test hook: drop every listener, so trees an earlier test left mounted cannot answer a press. */
+  reset(): void {
+    backListeners.length = 0
   }
 }

@@ -16,7 +16,7 @@ import { FileOfferSchema, OFFERS_FRAME_MAX } from './files'
  * the desktop's own `protocolVersion` and `appVersion`, so the phone can tell which side is older
  * and which app to update.
  */
-export const PROTOCOL_VERSION = 3
+export const PROTOCOL_VERSION = 4
 
 /** The close code main sends right after `welcome {ok:false, code:'version_mismatch'}`. */
 export const CLOSE_VERSION = 1008
@@ -41,6 +41,10 @@ export const REMOTE_ERROR_CODES = [
   'claude_version',
   'hooks_unavailable',
   'not_dead',
+  // Past-session Open refusals.
+  'already_open',
+  'transcript_missing',
+  'session_running_elsewhere',
   'session_not_found',
   'workspace_not_found',
   'no_window',

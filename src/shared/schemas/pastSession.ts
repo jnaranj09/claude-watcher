@@ -83,6 +83,30 @@ export type PastSessionSetTagsRequest = z.infer<typeof PastSessionSetTagsSchema>
 export const PastSessionOpenSchema = z.object({ id: PastSessionIdSchema })
 export type PastSessionOpenRequest = z.infer<typeof PastSessionOpenSchema>
 
+/** A Past session as the phone sees it. State only: the phone never gets the workspace, tags,
+ *  transcript path or memory. `.strict()`, so a field added to the record never reaches the phone
+ *  by accident. Never logged (name and folder are operator text). */
+export const RemotePastSessionSchema = z
+  .object({
+    id: PastSessionIdSchema,
+    name: SessionNameSchema,
+    cwd: z.string().min(1),
+    endedAt: z.number().int().nonnegative()
+  })
+  .strict()
+export type RemotePastSession = z.infer<typeof RemotePastSessionSchema>
+
+/** `past.list` body: the workspace the phone shows. */
+export const PastListBodySchema = z.object({ workspaceId: WorkspaceIdSchema }).strict()
+/** `past.list` output. */
+export const PastListOutputSchema = z
+  .object({ sessions: z.array(RemotePastSessionSchema) })
+  .strict()
+export type PastListOutput = z.infer<typeof PastListOutputSchema>
+
+/** `past.open` body: the record id only. Main resolves folder, name, workspace and tags itself. */
+export const PastOpenBodySchema = PastSessionOpenSchema.strict()
+
 /** UX-10 — `past-sessions:resume-terminal`: resume what a DEAD terminal last ran. Only the
  *  terminal id crosses: main resolves the session id from its own launch record. */
 export const PastSessionResumeTerminalSchema = z.object({ terminalId: z.string().min(1) }).strict()

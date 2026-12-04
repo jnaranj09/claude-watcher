@@ -3,14 +3,16 @@
 // Working and Idle are compact rows. One workspace at a time: the layers icon on the left, or the
 // workspace name beside it, opens the switcher (a sheet), and its corner dot shows the top status in the OTHER workspaces (gold Needs
 // you, blue Working, grey Idle); each sheet row shows its workspace's count pills.
-// Connected is a pill in the bar. While the desktop does not answer the body shows no sessions, only
+// Connected is a pill in the bar (only its dot in a compact window). While the desktop does not
+// answer the body shows no sessions, only
 // `Sessions show here when the desktop answers.` under the banner card: a status is never shown as
 // live.
 import { useEffect, useState } from 'react'
 import addPng from '../../assets/icons/add.png'
+import historyPng from '../../assets/icons/history.png'
 import morePng from '../../assets/icons/more.png'
 import workspacesPng from '../../assets/icons/workspaces.png'
-import { ScrollView, View } from 'react-native'
+import { ScrollView, useWindowDimensions, View } from 'react-native'
 import { WORDS } from '../copy'
 import { useConnectionStore } from '../connection/state'
 import { ConnectedPill } from '../ui/ConnectedPill'
@@ -24,7 +26,7 @@ import { NeedsCard } from '../ui/NeedsCard'
 import { StatusMark } from '../ui/StatusMark'
 import { TopBar } from '../ui/TopBar'
 import { useColors } from '../ui/theme'
-import { space } from '../ui/tokens'
+import { space, windowClass } from '../ui/tokens'
 import { selectColumn, useBoardStore } from './boardStore'
 import { useClient } from './ClientContext'
 import { ConnectionBanner } from './ConnectionBanner'
@@ -48,6 +50,8 @@ import type { RemoteSession } from '@shared/remote/protocol'
 
 export function SessionListScreen(): React.JSX.Element {
   const c = useColors()
+  // A compact window gives the top bar's room to the workspace name: the pill keeps only its dot.
+  const compact = useWindowDimensions().width < windowClass.mediumMin
   const client = useClient()
   const state = useConnectionStore((s) => s.state)
   const sessions = useBoardStore((s) => s.sessions)
@@ -145,8 +149,17 @@ export function SessionListScreen(): React.JSX.Element {
           onPress: () => setWorkspaceSheet(true)
         }}
         onTitlePress={() => setWorkspaceSheet(true)}
-        {...(connected ? { trailingNode: <ConnectedPill label={WORDS.connected} /> } : {})}
-        trailing={[{ icon: addPng, label: WORDS.newSession, onPress: () => setLaunchSheet(true) }]}
+        {...(connected
+          ? { trailingNode: <ConnectedPill label={WORDS.connected} compact={compact} /> }
+          : {})}
+        trailing={[
+          {
+            icon: historyPng,
+            label: WORDS.pastSessions,
+            onPress: () => useNavStore.getState().past()
+          },
+          { icon: addPng, label: WORDS.newSession, onPress: () => setLaunchSheet(true) }
+        ]}
       />
       <ConnectionBanner />
       {!connected ? (

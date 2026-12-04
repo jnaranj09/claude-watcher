@@ -9,6 +9,7 @@ import {
   type ApiTemplate,
   type ApiWorkspace
 } from '@shared/schemas/api'
+import { PastListOutputSchema, type RemotePastSession } from '@shared/schemas/pastSession'
 import type { Client } from '../connection/client'
 
 type Requester = Pick<Client, 'request'>
@@ -97,4 +98,25 @@ export async function renameSession(client: Requester, id: string, name: string)
 
 export async function markSeen(client: Requester, id: string): Promise<void> {
   await client.request('sessions.seen', { body: { id } })
+}
+
+/** The ended sessions of one workspace, newest end first (main sorts and filters). */
+export async function loadPastSessions(
+  client: Requester,
+  workspaceId: string
+): Promise<RemotePastSession[]> {
+  const out = check(
+    'past.list',
+    PastListOutputSchema.safeParse(await client.request('past.list', { body: { workspaceId } }))
+  )
+  return out.sessions
+}
+
+/** Resumes a past session on the desktop; resolves with its terminal's id (the phone opens it). */
+export async function openPastSession(client: Requester, id: string): Promise<string> {
+  const out = check(
+    'past.open',
+    TerminalIdBodySchema.safeParse(await client.request('past.open', { body: { id } }))
+  )
+  return out.terminalId
 }

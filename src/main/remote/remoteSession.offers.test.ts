@@ -2,7 +2,7 @@
 // and `state.snapshot`, again on every offer-store change, nothing after the socket closes.
 import { afterEach, describe, expect, it } from 'vitest'
 import { makeFakeContext } from '../api/testSupport'
-import { MainFrameSchema } from '../../shared/remote/protocol'
+import { MainFrameSchema, PROTOCOL_VERSION } from '../../shared/remote/protocol'
 import type { FileOffer } from '../../shared/remote/files'
 import { startTestRemote, type TestRemote } from './test/testRemote'
 
@@ -62,7 +62,7 @@ describe('files.offers', () => {
   it('a second hello does not double the subscription', async () => {
     const o = offerRig([])
     rig = await startTestRemote({ context: makeFakeContext().ctx, offers: o.offers })
-    rig.send({ type: 'hello', protocolVersion: 3, appVersion: 'x' })
+    rig.send({ type: 'hello', protocolVersion: PROTOCOL_VERSION, appVersion: 'x' })
     await settle()
     expect(o.listeners()).toBe(1)
   })

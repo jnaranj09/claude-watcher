@@ -16,7 +16,8 @@ STATE — never prompts, assistant prose or tool input. Config (workspaces, temp
 
 - A second, separate remote server (`src/main/remote/`: Tailscale address only, device token) is
   allowed; HTTP `/v1` rules below are unchanged. Its commands are their own list, `remoteCommands`
-  (`remote/commands/`), built with `defineCommand`; `apiCommands` never changes for the phone.
+  (`remote/commands/`), built with `defineCommand` (they include `past.list` / `past.open`, the phone's Past sessions: a record id
+  in, main resolves the rest, the desktop's view never changes); `apiCommands` never changes for the phone.
   Sensor: `src/main/remote/commands/index.test.ts`. Its two file routes (`POST /v1/remote/files`
   upload, `GET /v1/remote/files/<offerId>` download; `remote/remoteFiles.ts`) are plain HTTP on
   that server, behind the same `Origin` check and device token; they are not `/v1` API commands.

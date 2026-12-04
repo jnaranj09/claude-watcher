@@ -49,7 +49,7 @@ session truth (`state.md`); every input is parsed at one boundary (`zod-boundari
 - **Min claude 2.1.245, checked at launch** (`pty/claudeVersion.ts`, `MIN_CLAUDE_VERSION` in
   `src/shared/launch/`). Spawn passes `--session-id`, `-n`, `--settings`; an older claude rejects
   them and dies. `CH.sessionLaunch` probes `$SHELL -l -c "<claude> --version"`, refuses with
-  `claude_version` (a toast over the name prompt; Past sessions Open and dead-pane Resume map it
+  `claude_version` (a toast over the name prompt; Past sessions Open (desktop and phone `past.open`) and dead-pane Resume map it
   too). Caches only the OK verdict. **Fails OPEN** on unreadable version (a false block bricks a
   working install). Bump the floor only after re-verifying the three flags. API create: 503
   `claude_version`, refusal reused 30 s (`createClaudeVersionGate`).

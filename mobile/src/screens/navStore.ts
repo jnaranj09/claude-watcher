@@ -1,17 +1,20 @@
-// Where the phone is: the session list, one session's terminal, or the share screen with the files
-// another app shared (mockup E). View-state only. `claudewatcher://terminal/<terminalId>` (what an
-// alert's tap opens) goes to the terminal.
+// Where the phone is: the session list, one session's terminal, the Past sessions screen, or the
+// share screen with the files another app shared (mockup E). View-state only.
+// `claudewatcher://terminal/<terminalId>` (what an alert's tap opens) goes to the terminal.
 import { create } from 'zustand'
 import type { SharedFile } from '../connection/filesNative'
 
 export type Route =
   | { name: 'list' }
   | { name: 'terminal'; terminalId: string }
+  | { name: 'past' }
   | { name: 'share'; files: SharedFile[] }
 
 interface NavStore {
   route: Route
   open(terminalId: string): void
+  /** The Past sessions screen; `back()` returns to the list. */
+  past(): void
   back(): void
   /** Shows the share screen; a share that arrives while it shows adds its files. */
   share(files: SharedFile[]): void
@@ -20,6 +23,7 @@ interface NavStore {
 export const useNavStore = create<NavStore>((set) => ({
   route: { name: 'list' },
   open: (terminalId) => set({ route: { name: 'terminal', terminalId } }),
+  past: () => set({ route: { name: 'past' } }),
   back: () => set({ route: { name: 'list' } }),
   share: (files) =>
     set((s) => {

@@ -45,7 +45,8 @@ import type { LaunchedSet } from '../pty/launchedSet'
 import {
   openPastSession,
   resumeTerminalSession,
-  type PastSessionOpenDeps
+  type PastSessionOpenDeps,
+  type PastSessionOpenOutcome
 } from '../pty/pastSessionOpen'
 import type { RunningElsewhereCheck } from '../pty/runningElsewhere'
 import type { HasTranscript } from '../pty/claudeTranscript'
@@ -218,6 +219,10 @@ export interface LaunchIpcDeps {
 export interface LaunchIpc {
   launchService: LaunchService
   shellCompanions: ShellCompanionRegistry | null
+  /** The phone's Past session Open (`past.open`): the desktop's Open decision with the SAME seams
+   *  `CH.pastSessionOpen` binds (`pastSessionOpenDeps`), so the two cannot drift. No version gate
+   *  here: the remote command gates first. */
+  openPast(id: string): PastSessionOpenOutcome
 }
 
 // Story 3.2 (FR-11) — register the launch IPC ONCE (mirrors registerTerminalIpc / registerPtyIpc;
@@ -567,7 +572,9 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
   // the extracted module; this binds the real seams. A refusal THROWS its code (the templates
   // precedent: `template_not_found`), which the dialog maps to copy. The same version gate as
   // session:launch runs first: `--resume` is no older than the flags the gate already covers.
-  // The real seams behind an Open — shared by the Past sessions dialog and the dead pane's Resume.
+  // The real seams behind an Open — shared by every Open: the Past sessions dialog's Open (below),
+  // its Import (CH.pastSessionImport), the dead pane's Resume (CH.pastSessionResumeTerminal) and the
+  // phone's `past.open` (through `openPast` in the returned LaunchIpc).
   const pastSessionOpenDeps = (): PastSessionOpenDeps => ({
     get: (id) => requirePastSessionsStore().get(id),
     isDirectory: (path) => {
@@ -663,5 +670,9 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
     markSessionSeen(sessionService, id)
   })
 
-  return { launchService, shellCompanions }
+  return {
+    launchService,
+    shellCompanions,
+    openPast: (id) => openPastSession({ id }, pastSessionOpenDeps())
+  }
 }

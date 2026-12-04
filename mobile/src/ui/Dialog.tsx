@@ -1,6 +1,6 @@
 // A modal: `dialog` (centred) or `sheet` (from the bottom, over the list). The system back gesture
-// closes it (`onRequestClose`, predictive back on Android 14+); the scrim does too. Actions are
-// `Button`s the screen passes in.
+// closes it (`onRequestClose`, the plain Android back; predictive back stays off,
+// `.claude/rules/mobile-design.md`); the scrim does too. Actions are `Button`s the screen passes in.
 import type { ReactNode } from 'react'
 import { KeyboardAvoidingView, Modal, Pressable, ScrollView, View } from 'react-native'
 import { Text } from './Text'

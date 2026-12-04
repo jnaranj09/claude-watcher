@@ -9,6 +9,8 @@ import type { ApiErrorCode, RemoteOnlyErrorCode } from '../../shared/schemas/api
 import type { TemplatesStore } from '../persistence/templates'
 import type { WorkspacesStore } from '../persistence/workspaces'
 import type { SessionHub } from '../hub/sessionHub'
+import type { PastSession } from '../../shared/schemas/pastSession'
+import type { PastSessionOpenOutcome } from '../pty/pastSessionOpen'
 import type { ApiSeam } from './apiSeam'
 
 export type ApiOk<O> = { ok: true; status: 200 | 201; body: O }
@@ -61,6 +63,13 @@ export interface ApiContext {
   /** The distinct project folders of live and archived sessions, newest first, at most 10: the
    *  only folders a phone may launch into besides a typed one. */
   recentFolders(): string[]
+  /** The phone's Past sessions (`past.list`, `past.open`): the store's `list()` (live records and
+   *  records of a missing workspace already hidden), and the desktop's own Open decision with the
+   *  same seams `CH.pastSessionOpen` binds. No version gate inside `open`: the command gates. */
+  pastSessions: {
+    list(): PastSession[]
+    open(id: string): PastSessionOpenOutcome
+  }
   now(): number
   spawnTimeoutMs: number
   /** Code-only log sink. */

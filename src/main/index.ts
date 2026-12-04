@@ -194,7 +194,8 @@ import {
   isExistingDirectory,
   readClaudeVersionRaw,
   registerLaunchIpc,
-  resolveClaudeOnDisk
+  resolveClaudeOnDisk,
+  type LaunchIpc
 } from './ipc/registerLaunchIpc'
 import { createSessionHub, hubReducers, type SessionHub } from './hub/sessionHub'
 import { makeCreateWindow } from './window/createWindow'
@@ -381,6 +382,10 @@ const runningElsewhere = createRunningElsewhereCheckFromFs()
 // truth through it. Null until app-ready, and for good under SMOKE (no session engine there: its
 // hook listener would bind the port the packaged app holds).
 let hub: SessionHub | null = null
+
+// What `registerLaunchIpc` returns, kept for the phone's Past session Open (`past.open`), which
+// reuses the desktop's Open seams. Null until app-ready, and for good under SMOKE.
+let launchIpc: LaunchIpc | null = null
 
 // Programmatic API — the bearer token store (its own 0600 file in userData) and the listener's
 // lifecycle. Both built after app-ready; null until then. The lifecycle is the ONLY thing that
@@ -944,7 +949,16 @@ function buildCommandContext(): ApiContext {
       recentFolders(
         (hub?.list() ?? []).map((s) => ({ folder: s.projectPath, at: s.launchedAt ?? 0 })),
         (pastSessionsStore?.list() ?? []).map((r) => ({ folder: r.cwd, at: r.endedAt }))
-      )
+      ),
+    // The phone's Past sessions: the store's own list, and the desktop's Open through the launch
+    // IPC (`LaunchIpc.openPast`, the same seams `CH.pastSessionOpen` binds).
+    pastSessions: {
+      list: () => pastSessionsStore?.list() ?? [],
+      open: (id) => {
+        if (launchIpc === null) throw new Error('launch service not initialized')
+        return launchIpc.openPast(id)
+      }
+    }
   }
 }
 // External links — the ONE opener. `shell.openExternal` is the cross-platform call (xdg-open on
@@ -1524,6 +1538,7 @@ app
     })
     launchService = launch.launchService
     shellCompanions = launch.shellCompanions
+    launchIpc = launch
 
     // Ctrl+click on a path in a terminal (links/filePaths.ts): main resolves it against its own
     // record of the terminal's folder; a runnable file is shown in its folder, never opened.

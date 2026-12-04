@@ -1,12 +1,15 @@
-// Past sessions — PURE helpers behind PastSessionsPage.tsx: the scope, name and session filters
-// (spec 2026-10-16), the three empty sentences, the relative time, the `Memory:` line (memory
-// phase 2), the error copy (open, resume by id, tag edits) and `openOrFocusPast`, the one open
-// step every Open of a record shares (its caller passes the store's open and focus). No React, no
-// store.
+// Past sessions — PURE helpers behind PastSessionsPage.tsx: the scope and session filters
+// (spec 2026-10-16), the three empty sentences, the `Memory:` line (memory phase 2), the error
+// copy (open, resume by id, tag edits) and `openOrFocusPast`, the one open step every Open of a
+// record shares (its caller passes the store's open and focus). The name filter and the relative
+// time live in src/shared/pastSessionView.ts (the phone uses them too) and are re-exported here.
+// No React, no store.
 import { formatVersion, MIN_CLAUDE_VERSION } from '../../../../shared/launch/claudeVersion'
 import type { PastSession, PastSessionOpenResult } from '../../../../shared/ipc/contract'
 import { STORE_WRITE_FAILED_COPY } from '../../lib/storageHealthCopy'
 import { matchesFilters, type SessionFilters } from '../../lib/sessionFilters'
+
+export { filterPastByName, relativeEnded } from '../../../../shared/pastSessionView'
 
 /** The two ScopeFilter values this dialog offers: every record has a workspace, so there is no
  *  `global`, and the workspace-delete cascade makes `orphans` unreachable. */
@@ -16,13 +19,6 @@ export function filterPastByScope(rows: PastSession[], scope: PastScope): PastSe
   if (scope === 'all') return rows
   const id = scope.slice('ws:'.length)
   return rows.filter((r) => r.workspaceId === id)
-}
-
-/** The board search's rules: trimmed, case-insensitive, anywhere in the NAME; blank hides nothing. */
-export function filterPastByName(rows: PastSession[], query: string): PastSession[] {
-  const q = query.trim().toLocaleLowerCase()
-  if (q.length === 0) return rows
-  return rows.filter((r) => r.name.toLocaleLowerCase().includes(q))
 }
 
 /** The session filters (spec 2026-10-16) over the history: folder = `cwd`. */
@@ -47,18 +43,6 @@ export function pastSessionsEmptyCopy(total: number, scoped: number): string {
   if (total === 0) return 'No past sessions yet.'
   if (scoped === 0) return 'No past sessions in this workspace.'
   return 'No past sessions match your search or filters.'
-}
-
-export function relativeEnded(endedAt: number, now: number): string {
-  const s = Math.max(0, Math.floor((now - endedAt) / 1000))
-  if (s < 60) return 'just now'
-  const m = Math.floor(s / 60)
-  if (m < 60) return `${m} min ago`
-  const h = Math.floor(m / 60)
-  if (h < 24) return `${h} h ago`
-  const d = Math.floor(h / 24)
-  if (d < 30) return `${d} d ago`
-  return new Date(endedAt).toLocaleDateString()
 }
 
 /** `4 specifics`, `1 fact`: a count and its word, in the singular for 1. */

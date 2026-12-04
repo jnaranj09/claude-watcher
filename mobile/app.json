@@ -9,7 +9,7 @@
     "android": {
       "package": "com.claudewatcher.remote",
       "versionCode": 1,
-      "predictiveBackGestureEnabled": true,
+      "predictiveBackGestureEnabled": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icons/launcher-foreground.png",
         "backgroundImage": "./assets/icons/launcher-background.png",

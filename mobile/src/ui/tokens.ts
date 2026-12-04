@@ -105,6 +105,9 @@ export const size = {
   outlineFocus: 2
 } as const
 
+/** M3 window size classes: a window narrower than `mediumMin` dp is compact (a phone held upright). */
+export const windowClass = { mediumMin: 600 } as const
+
 export const shape = { xs: 4, sm: 8, md: 12, lg: 16, xl: 28, full: 999 } as const
 
 export interface TypeRole {

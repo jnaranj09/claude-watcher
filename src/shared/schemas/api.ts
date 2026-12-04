@@ -62,15 +62,19 @@ export const API_ERROR_CODES = [
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number]
 
 /**
- * The codes only the remote commands answer (spec 2026-11-25 §8): the phone's launch folder and
- * terminal handles. Kept OUT of `API_ERROR_CODES` on purpose: that enum is the HTTP wire's, and the
- * OpenAPI error table is generated from it, so a code no HTTP route can answer must not appear
- * there. A command's `ApiErr` may carry either list; the HTTP router only ever sees the first.
+ * The codes only the remote commands answer (spec 2026-11-25 §8): the phone's launch folder,
+ * terminal handles and the three Past-session Open refusals. Kept OUT of `API_ERROR_CODES` on
+ * purpose: that enum is the HTTP wire's, and the OpenAPI error table is generated from it, so a
+ * code no HTTP route can answer must not appear there. A command's `ApiErr` may carry either
+ * list; the HTTP router only ever sees the first.
  */
 export const REMOTE_ONLY_ERROR_CODES = [
   'folder_not_recent',
   'unknown_terminal',
-  'not_dead'
+  'not_dead',
+  'already_open',
+  'transcript_missing',
+  'session_running_elsewhere'
 ] as const
 export type RemoteOnlyErrorCode = (typeof REMOTE_ONLY_ERROR_CODES)[number]
 

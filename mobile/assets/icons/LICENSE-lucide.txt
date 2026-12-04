@@ -1,6 +1,6 @@
 These icons (each at 1x, @2x, @3x) are Lucide icons (https://lucide.dev, lucide-static 0.460.0),
 drawn white as PNG: add (plus), archive, back (arrow-left), camera, close (x), delete (trash-2),
-download, file, folder, mark-seen (eye), more (ellipsis-vertical), photos (images),
+download, file, folder, history, mark-seen (eye), more (ellipsis-vertical), photos (images),
 rename (pencil), type-path (text-cursor-input).
 
 ISC License

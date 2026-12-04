@@ -26,7 +26,16 @@ export const DESKTOP_WORDS = {
   launchFailed: 'Could not start the session.',
   terminal: 'Terminal',
   copied: 'Copied',
-  open: 'Open'
+  open: 'Open',
+  search: 'Search',
+  pastSessions: 'Past sessions',
+  pastLoadFailed: 'Could not load past sessions',
+  noPastInWorkspace: 'No past sessions in this workspace.',
+  couldNotOpenSession: 'Could not open the session',
+  pastNotFound: 'That session is no longer in the history',
+  pastFolderMissing: 'That folder no longer exists',
+  pastAlreadyOpen: 'That session is already open',
+  pastRunningElsewhere: 'This session is running in another terminal. Close it there first'
 } as const
 
 export const WORDS = { ...REMOTE_TERMS, ...DESKTOP_WORDS } as const

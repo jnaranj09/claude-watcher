@@ -1,6 +1,6 @@
 // The phone app's root: one connection client for every screen, the board wired to it, and the
 // screen the connection state and the route pick (pairing, the removed/update screens, the session
-// list, a terminal, the share screen). The socket itself lives in native code
+// list, a terminal, Past sessions, the share screen). The socket itself lives in native code
 // (`modules/remote-service`).
 import Constants from 'expo-constants'
 import { useEffect, useState } from 'react'
@@ -20,6 +20,7 @@ import { ClientProvider } from './src/screens/ClientContext'
 import { setCopyReleaser } from './src/screens/composeModel'
 import { hydrateSaved, persistSaved, setFilesNative } from './src/screens/offersStore'
 import { PairingScreen } from './src/screens/PairingScreen'
+import { PastSessionsScreen } from './src/screens/PastSessionsScreen'
 import { SessionListScreen } from './src/screens/SessionListScreen'
 import { ShareScreen } from './src/screens/ShareScreen'
 import { takeShares, watchShareRoute } from './src/screens/shareFlow'
@@ -110,6 +111,7 @@ export function App(): React.JSX.Element {
   else if (route.name === 'terminal')
     screen = <TerminalScreen key={route.terminalId} terminalId={route.terminalId} />
   else if (route.name === 'share') screen = <ShareScreen files={route.files} />
+  else if (route.name === 'past') screen = <PastSessionsScreen />
   else screen = <SessionListScreen />
 
   return (

@@ -1,11 +1,19 @@
 // The Connected state in the top bar: a small green dot and the word. Green is a status colour only.
-// The pill is `surfHst`, well lighter than the `surfLo` bar, so it stays visible on it.
+// The pill is `surfHst`, well lighter than the `surfLo` bar, so it stays visible on it. `compact`
+// drops the word and keeps the dot (a narrow top bar gives the room to the workspace name); TalkBack
+// still hears the word.
 import { View } from 'react-native'
 import { Text } from './Text'
 import { useColors } from './theme'
 import { shape, size, space } from './tokens'
 
-export function ConnectedPill({ label }: { label: string }): React.JSX.Element {
+export function ConnectedPill({
+  label,
+  compact = false
+}: {
+  label: string
+  compact?: boolean
+}): React.JSX.Element {
   const c = useColors()
   return (
     <View
@@ -29,9 +37,11 @@ export function ConnectedPill({ label }: { label: string }): React.JSX.Element {
           backgroundColor: c.ok
         }}
       />
-      <Text variant="labelMedium" tone="onVar">
-        {label}
-      </Text>
+      {compact ? null : (
+        <Text variant="labelMedium" tone="onVar">
+          {label}
+        </Text>
+      )}
     </View>
   )
 }

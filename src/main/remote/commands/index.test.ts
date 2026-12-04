@@ -1,5 +1,5 @@
-// The remote command list: the ten v1 commands, with the two existing catalog reads included as
-// they are, and the HTTP list unchanged.
+// The remote command list: every phone command in the spec order, with the two existing catalog
+// reads included as they are, and the HTTP list unchanged.
 import { describe, expect, it } from 'vitest'
 import { apiCommands } from '../../api/commands'
 import { templatesListCommand } from '../../api/commands/templatesList'
@@ -7,7 +7,7 @@ import { workspacesListCommand } from '../../api/commands/workspacesList'
 import { remoteCommands } from './index'
 
 describe('remoteCommands', () => {
-  it('is the v1 list, in the spec order', () => {
+  it('is the phone command list, in the spec order', () => {
     expect(remoteCommands.map((c) => c.id)).toEqual([
       'sessions.list',
       'sessions.launch',
@@ -18,7 +18,9 @@ describe('remoteCommands', () => {
       'sessions.newInPlace',
       'templates.list',
       'workspaces.list',
-      'folders.recent'
+      'folders.recent',
+      'past.list',
+      'past.open'
     ])
   })
   it('includes the existing templates.list and workspaces.list objects as they are', () => {

@@ -36,7 +36,10 @@ control; a screen composes them and lays them out with `View`.
   container, `stateLayer`). Prose only.
 - **Edge-to-edge:** content draws under the system bars and the top bar pads the status bar inset
   (`useSafeAreaInsets`). Prose only.
-- **Predictive back:** `app.json` enables it, and a screen or sheet that handles back says so
+- **Back is the plain Android back, not predictive back:** `app.json` keeps
+  `predictiveBackGestureEnabled` off. With it on, Android 13 to 15 never calls `onBackPressed`, and
+  React Native 0.88 adds its own back callback only on API 36, so `useBack` never ran and back left
+  the app. Sensor: `mobile/src/appConfig.test.ts`. A screen or sheet that handles back says so
   (`useBack`, `Dialog.onDismiss`); a handled back never leaves the app. Prose only.
 - **Every control has a TalkBack name.** `IconButton`, `KeyButton` and `Switch` require a `label` or
   `name`, `Button` falls back to its label, and Allow and Deny say which key they send. Sensor:
@@ -44,7 +47,8 @@ control; a screen composes them and lays them out with `View`.
 - **Allow and Deny show only while the session is `NeedsPermission` and its pending tool is not
   `AskUserQuestion`.** Sensor: `mobile/src/screens/sessionModel.test.ts`.
 - **Connection states have one look each** (owner picks, device pass): Connected is a pill in the top
-  bar (green is a status colour only, and no connection state is blue; blue is the Working status); a state that blocks until the phone acts
+  bar, only its dot in a compact window (under `windowClass.mediumMin`, so the workspace name keeps
+  the room) (green is a status colour only, and no connection state is blue; blue is the Working status); a state that blocks until the phone acts
   (removed, update, bad address) is a full page with one big action, except update, which has none
   (no app updates from the phone: the page names the older app, from the desktop's version in its
   `welcome` frame: `Update the desktop app` or `Update the phone app`); a passing one (no answer,
@@ -56,6 +60,9 @@ control; a screen composes them and lays them out with `View`.
   `mobile/src/screens/composeModel.test.ts`.
 - **Every action ends in visible feedback**: a running one is `busy` and not pressable again, a
   failed one shows one `Banner` line from `REMOTE_TERMS` (`useAction`). Prose only.
+- **Past sessions (`PastSessionsScreen`) opens a record by id only** and shows the terminal on the phone;
+  the desktop's active workspace and focus never move. A row is `busy` or `disabled` through
+  `ListItem` while an Open runs. Prose only.
 - **Words:** new words go in `src/shared/copy/remoteTerms.ts`; words the desktop already types by
   hand stay in `mobile/src/copy.ts` (`DESKTOP_WORDS`), because the desktop's
   `copyTerms.guard.test.ts` keeps them out of `REMOTE_TERMS`. A screen never types a word. Prose only.

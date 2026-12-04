@@ -28,4 +28,11 @@ describe('navigation', () => {
     useNavStore.getState().back()
     expect(useNavStore.getState().route).toEqual({ name: 'list' })
   })
+
+  it('past() routes to the past screen and back() returns to the list', () => {
+    useNavStore.getState().past()
+    expect(useNavStore.getState().route).toEqual({ name: 'past' })
+    useNavStore.getState().back()
+    expect(useNavStore.getState().route).toEqual({ name: 'list' })
+  })
 })

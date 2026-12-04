@@ -2,9 +2,10 @@
 // workspace sheet's count pills). The whole row is the touch target (56 dp one line, 72 dp two lines).
 // An action row (Rename, Camera, Type a path) leads with an `icon` (PNG drawn white, tinted here like
 // `IconButton`); a data row (a session, a recent folder) has its own mark or none. `danger` draws
-// the icon and the title in `error` (Delete).
+// the icon and the title in `error` (Delete). `busy` (a running action on this row, Button's pattern)
+// draws a spinner at the row's end; a busy or `disabled` row is not pressable and tells TalkBack so.
 import type { ReactNode } from 'react'
-import { Image, Pressable, View, type ImageSourcePropType } from 'react-native'
+import { ActivityIndicator, Image, Pressable, View, type ImageSourcePropType } from 'react-native'
 import { Text } from './Text'
 import { useColors, withAlpha } from './theme'
 import { size, space, stateLayer } from './tokens'
@@ -27,8 +28,14 @@ export interface ListItemProps {
   /** Drawn after the meta, at the row's end (decorative: say it in `accessibilityLabel`). */
   trailing?: ReactNode
   onPress: () => void
+  /** This row's action is running: a spinner at the end, not pressable, announced busy. */
+  busy?: boolean
+  /** Not pressable now (another row's action runs): dimmed, announced disabled. */
+  disabled?: boolean
   /** The TalkBack name, when it must say more than the visible words. */
   accessibilityLabel?: string
+  /** What a tap does, read by TalkBack after the label (e.g. `Open`). */
+  accessibilityHint?: string
   testID?: string
 }
 
@@ -44,10 +51,14 @@ export function ListItem({
   danger = false,
   trailing,
   onPress,
+  busy = false,
+  disabled = false,
   accessibilityLabel,
+  accessibilityHint,
   testID
 }: ListItemProps): React.JSX.Element {
   const c = useColors()
+  const off = disabled || busy
   // An empty text is no line: a blank second line pushed the title above the icon (the launch
   // sheet's Folder row before a folder is picked).
   const supporting = supportingText === '' ? undefined : supportingText
@@ -57,7 +68,9 @@ export function ListItem({
       accessibilityLabel={
         accessibilityLabel ?? (supporting === undefined ? title : `${title}, ${supporting}`)
       }
-      accessibilityState={{ selected }}
+      accessibilityHint={accessibilityHint}
+      accessibilityState={{ selected, disabled: off, busy }}
+      disabled={off}
       onPress={onPress}
       testID={testID}
       style={({ pressed }) => ({
@@ -71,7 +84,8 @@ export function ListItem({
           ? withAlpha(c.on, stateLayer.pressed)
           : selected
             ? c.surfHi
-            : 'transparent'
+            : 'transparent',
+        opacity: disabled && !busy ? stateLayer.disabled : 1
       })}
     >
       {leading}
@@ -99,6 +113,7 @@ export function ListItem({
         </Text>
       ) : null}
       {trailing}
+      {busy ? <ActivityIndicator color={c.onVar} /> : null}
     </Pressable>
   )
 }

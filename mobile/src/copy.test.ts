@@ -28,7 +28,16 @@ export const OWNERS: Record<keyof typeof DESKTOP_WORDS, string> = {
   launchFailed: 'lib/namePromptFlow.ts',
   terminal: 'terminal/EmbeddedTerminal.tsx',
   copied: 'terminal/EmbeddedTerminal.tsx',
-  open: 'components/GoalsDialog/SessionOpenButton.tsx'
+  open: 'components/GoalsDialog/SessionOpenButton.tsx',
+  search: 'components/PastSessionsDialog/PastSessionsPage.tsx',
+  pastSessions: 'copy/terms.ts',
+  pastLoadFailed: 'copy/terms.ts',
+  noPastInWorkspace: 'components/PastSessionsDialog/pastSessionsView.ts',
+  couldNotOpenSession: 'components/PastSessionsDialog/pastSessionsView.ts',
+  pastNotFound: 'components/PastSessionsDialog/pastSessionsView.ts',
+  pastFolderMissing: 'components/PastSessionsDialog/pastSessionsView.ts',
+  pastAlreadyOpen: 'components/PastSessionsDialog/pastSessionsView.ts',
+  pastRunningElsewhere: 'components/PastSessionsDialog/pastSessionsView.ts'
 }
 
 export function types(source: string, word: string): boolean {

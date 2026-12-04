@@ -14,7 +14,9 @@ import type { ApiSession } from '../../shared/schemas/api'
 import type { Template } from '../../shared/schemas/template'
 import type { Workspace } from '../../shared/schemas/workspace'
 import type { RemoteSession } from '../../shared/remote/protocol'
-import type { LaunchRequest } from '../pty/launchSession'
+import { LAUNCH_FOLDER_MISSING, type LaunchRequest } from '../pty/launchSession'
+import type { PastSession } from '../../shared/schemas/pastSession'
+import type { PastSessionOpenOutcome } from '../pty/pastSessionOpen'
 import type { AnyApiCommand, ApiContext } from './registry'
 import { createApiEventHub, type ApiSeam, type ApiSessionEvent } from './apiSeam'
 import { createApiServer, type ApiServer, type ApiServerOptions } from './apiServer'
@@ -91,6 +93,12 @@ export interface FakeContextSeed {
   respawn: 'ok' | 'unknown_terminal' | 'not_dead' | 'spawn_failed'
   /** Session ids `ctx.hub.hasSession` answers true for. Default none. */
   knownSessions: string[]
+  /** What `ctx.pastSessions.list()` answers. Default none. */
+  pastSessions: PastSession[]
+  /** What `ctx.pastSessions.open` answers; `throw_folder_missing` throws the launch service's
+   *  own `folder_missing`, and an `Error` is thrown as given (any other launch failure).
+   *  Default `not_found`. */
+  openOutcome: PastSessionOpenOutcome | 'throw_folder_missing' | Error
 }
 
 export function makeFakeContext(over: Partial<FakeContextSeed> = {}): {
@@ -103,6 +111,8 @@ export function makeFakeContext(over: Partial<FakeContextSeed> = {}): {
   hubLaunches: LaunchRequest[]
   /** `ctx.sessionService` calls and `ctx.hub.respawnDead` calls, as `name:arg,arg`. */
   serviceCalls: string[]
+  /** The record ids `ctx.pastSessions.open` received. */
+  openCalls: string[]
 } {
   // `?? makeFakeSeam()` would be wrong here: an EXPLICIT `seam: null` is the no-window case a
   // test is asking for, not an omission to be defaulted away.
@@ -113,6 +123,7 @@ export function makeFakeContext(over: Partial<FakeContextSeed> = {}): {
   const log: string[] = []
   const hubLaunches: LaunchRequest[] = []
   const serviceCalls: string[] = []
+  const openCalls: string[] = []
   const ctx: ApiContext = {
     seam: () => seam,
     launcher: () => (over.launcher === null ? null : launcher),
@@ -148,11 +159,21 @@ export function makeFakeContext(over: Partial<FakeContextSeed> = {}): {
       seen: (id) => void serviceCalls.push(`seen:${id}`)
     },
     recentFolders: () => [...(over.recentFolders ?? [])],
+    pastSessions: {
+      list: () => [...(over.pastSessions ?? [])],
+      open: (id) => {
+        openCalls.push(id)
+        const outcome = over.openOutcome ?? { ok: false, code: 'not_found' }
+        if (outcome === 'throw_folder_missing') throw new Error(LAUNCH_FOLDER_MISSING)
+        if (outcome instanceof Error) throw outcome
+        return outcome
+      }
+    },
     now: () => 1000,
     spawnTimeoutMs: 50,
     log: (m) => log.push(m)
   }
-  return { ctx, seam, launcher, log, hubLaunches, serviceCalls }
+  return { ctx, seam, launcher, log, hubLaunches, serviceCalls, openCalls }
 }
 
 /** The bearer every test sends. 64 hex-ish chars, the shape `apiToken.ts` mints. */

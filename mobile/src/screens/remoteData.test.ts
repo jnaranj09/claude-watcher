@@ -4,11 +4,13 @@ import {
   archiveSession,
   deleteSession,
   launchSession,
+  loadPastSessions,
   loadRecentFolders,
   loadTemplates,
   loadWorkspaces,
   markSeen,
   newInPlace,
+  openPastSession,
   renameSession
 } from './remoteData'
 
@@ -86,5 +88,31 @@ describe('the write commands', () => {
       ['sessions.rename', { body: { id: 's1', name: 'new name' } }],
       ['sessions.seen', { body: { id: 's1' } }]
     ])
+  })
+})
+
+describe('the past sessions commands', () => {
+  const row = { id: 'p1', name: 'Fix', cwd: '/p', endedAt: 1700000000000 }
+
+  it('loadPastSessions sends past.list with the workspace and returns the rows', async () => {
+    const client = requester({ sessions: [row] })
+    expect(await loadPastSessions(client, 'w1')).toEqual([row])
+    expect(client.request).toHaveBeenCalledWith('past.list', { body: { workspaceId: 'w1' } })
+  })
+
+  it('a past.list answer with an extra key is a BadAnswerError', async () => {
+    const client = requester({ sessions: [{ ...row, tags: [] }] })
+    await expect(loadPastSessions(client, 'w1')).rejects.toBeInstanceOf(BadAnswerError)
+  })
+
+  it('openPastSession returns the terminal id', async () => {
+    const client = requester({ terminalId: 't9' })
+    expect(await openPastSession(client, 'p1')).toBe('t9')
+    expect(client.request).toHaveBeenCalledWith('past.open', { body: { id: 'p1' } })
+  })
+
+  it('a past.open answer with an empty terminal id is a BadAnswerError', async () => {
+    const client = requester({ terminalId: '' })
+    await expect(openPastSession(client, 'p1')).rejects.toBeInstanceOf(BadAnswerError)
   })
 })
