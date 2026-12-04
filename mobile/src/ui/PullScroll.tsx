@@ -88,10 +88,20 @@ function runEffect(effect: PullEffect, dispatch: (e: PullEvent) => void, props: 
     case 'resync':
       // A sync throw is a rejection too; the result of an unmounted PullScroll is dropped by
       // `dispatch` (its `live` ref).
-      new Promise<void>((resolve) => resolve(props.onRefresh())).then(
-        () => dispatch({ type: 'done' }),
-        () => dispatch({ type: 'failed' })
-      )
+      // `Refreshing` stays at least `motion.refreshMin`: over a fast link the snapshot lands in a few
+      // ms and the indicator would vanish the moment the finger lifts.
+      {
+        const started = Date.now()
+        const end = (event: PullEvent): void => {
+          const left = motion.refreshMin - (Date.now() - started)
+          if (left > 0) setTimeout(() => dispatch(event), left)
+          else dispatch(event)
+        }
+        new Promise<void>((resolve) => resolve(props.onRefresh())).then(
+          () => end({ type: 'done' }),
+          () => end({ type: 'failed' })
+        )
+      }
       return
     case 'showBanner':
       props.onFailedChange?.(true)

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RemoteSession } from '@shared/remote/protocol'
 import type { Client } from '../connection/client'
 import { INITIAL_CONNECTION, useConnectionStore } from '../connection/state'
+import { motion } from '../ui/tokens'
 import { pressIn, pressOut } from '../ui/testing/reactNativeStub'
 import { type PanGesture, panOf, reset as resetGestures } from '../ui/testing/gestureHandlerStub'
 import { calls as hapticCalls, reset as resetHaptics } from '../ui/testing/hapticsStub'
@@ -69,6 +70,12 @@ const settle = (): Promise<void> =>
     finishAnimations()
   })
 
+/** A refresh shows `Refreshing` for at least `motion.refreshMin`: step the fake clock past it. */
+const waitRefreshMin = (): Promise<void> =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(motion.refreshMin)
+  })
+
 const press = async (tree: ReactTestRenderer, label: string): Promise<void> => {
   const b = tree.root.find(
     (n) => String(n.type) === 'Pressable' && n.props.accessibilityLabel === label
@@ -90,6 +97,7 @@ beforeEach(() => {
   useBoardStore.getState().applySnapshot([card('a')])
 })
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   useNavStore.setState({ open: realOpen })
 })
@@ -115,20 +123,24 @@ describe('SessionListScreen pull', () => {
   })
 
   it('arms with one Light tick and releases into one resync; resolve brings the indicator back', async () => {
+    vi.useFakeTimers()
     const tree = await render()
     await pull(tree, 80)
     expect(hapticCalls).toEqual([{ fn: 'impactAsync', arg: 'light' }])
     expect(resync).toHaveBeenCalledTimes(1)
     expect(texts(tree)).toContain('Refreshing')
+    await waitRefreshMin()
     await settle()
     expect(texts(tree)).not.toContain('Refreshing')
     expect(texts(tree)).not.toContain('Try again')
   })
 
   it('a rejected resync shows the loadFailed Banner; Try again resyncs', async () => {
+    vi.useFakeTimers()
     resync.mockRejectedValueOnce(new Error('resync_timeout'))
     const tree = await render()
     await pull(tree, 80)
+    await waitRefreshMin()
     expect(texts(tree)).toContain('Try again')
     await press(tree, 'Try again')
     expect(resync).toHaveBeenCalledTimes(2)
@@ -136,9 +148,11 @@ describe('SessionListScreen pull', () => {
   })
 
   it('a snapshot that lands clears the Banner', async () => {
+    vi.useFakeTimers()
     resync.mockRejectedValueOnce(new Error('resync_timeout'))
     const tree = await render()
     await pull(tree, 80)
+    await waitRefreshMin()
     expect(texts(tree)).toContain('Try again')
     await act(async () => {
       useBoardStore.getState().applySnapshot([card('a')])
@@ -159,9 +173,11 @@ describe('SessionListScreen pull', () => {
   })
 
   it('a disconnect while Failed removes the Banner, and it does not return on reconnect', async () => {
+    vi.useFakeTimers()
     resync.mockRejectedValueOnce(new Error('resync_timeout'))
     const tree = await render()
     await pull(tree, 80)
+    await waitRefreshMin()
     expect(texts(tree)).toContain(WORDS.loadFailed)
     await act(async () => {
       useConnectionStore.setState({ state: 'noAnswer' })

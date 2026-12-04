@@ -13,6 +13,7 @@ import {
 import { reset as resetWorklets, scheduled } from './testing/workletsStub'
 import { StyleSheet, Text } from 'react-native'
 import { PullScroll, type PullScrollHandle } from './PullScroll'
+import { motion } from './tokens'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 interface Props {
@@ -98,7 +99,17 @@ function boxHeight(tree: ReactTestRenderer): unknown {
   )
   return StyleSheet.flatten(box.props.style).height
 }
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+/** A refresh shows `Refreshing` for at least `motion.refreshMin`: step the fake clock past it. */
+async function waitRefreshMin(): Promise<void> {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(motion.refreshMin)
+  })
+}
 
 describe('PullScroll', () => {
   it('shows nothing at rest', async () => {
@@ -130,6 +141,7 @@ describe('PullScroll', () => {
   })
 
   it('an armed release runs onRefresh once; a second release while refreshing does not', async () => {
+    vi.useFakeTimers()
     let finish: () => void = () => {}
     const onRefresh = vi.fn(
       () =>
@@ -150,6 +162,7 @@ describe('PullScroll', () => {
     await act(async () => {
       finish()
     })
+    await waitRefreshMin()
     expect(lines(tree)).toEqual(['Refreshing'])
     await settle()
     expect(lines(tree)).toEqual([])
@@ -167,12 +180,14 @@ describe('PullScroll', () => {
   })
 
   it('a rejected onRefresh calls onFailedChange(true); a reset bump clears it', async () => {
+    vi.useFakeTimers()
     const onFailedChange = vi.fn()
     const onRefresh = vi.fn(() => Promise.reject(new Error('resync_timeout')))
     const tree = await render({ onRefresh, onFailedChange, reset: 0 })
     await (
       await drag(tree, 80)
     )()
+    await waitRefreshMin()
     expect(onFailedChange.mock.calls).toEqual([[true]])
     await settle()
     expect(lines(tree)).toEqual([])
@@ -183,6 +198,7 @@ describe('PullScroll', () => {
   })
 
   it('tryAgain from Failed clears the flag and runs onRefresh again', async () => {
+    vi.useFakeTimers()
     const onFailedChange = vi.fn()
     const onRefresh = vi.fn(() => Promise.reject(new Error('not_connected')))
     const handle = createRef<PullScrollHandle>()
@@ -190,9 +206,11 @@ describe('PullScroll', () => {
     await (
       await drag(tree, 80)
     )()
+    await waitRefreshMin()
     await act(async () => {
       handle.current?.tryAgain()
     })
+    await waitRefreshMin()
     expect(onRefresh).toHaveBeenCalledTimes(2)
     expect(onFailedChange.mock.calls).toEqual([[true], [false], [true]])
     expect(tree).toBeDefined()

@@ -2,7 +2,7 @@
 // of the workspace the phone shows, searchable by name; a tap opens one on the desktop and goes to
 // its terminal. Every refusal is one line; while the desktop does not answer, no rows.
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RemoteSession } from '@shared/remote/protocol'
 import type { RemotePastSession } from '@shared/schemas/pastSession'
 import type { Client } from '../connection/client'
@@ -12,6 +12,7 @@ import { WORDS } from '../copy'
 import { panOf } from '../ui/testing/gestureHandlerStub'
 import { finishAnimations } from '../ui/testing/reanimatedStub'
 import { BackHandler } from '../ui/testing/reactNativeStub'
+import { motion } from '../ui/tokens'
 import { useBoardStore } from './boardStore'
 import { ClientProvider } from './ClientContext'
 import { useNavStore } from './navStore'
@@ -102,6 +103,8 @@ const calls = (request: ReturnType<typeof vi.fn>, command: string): unknown[][] 
   request.mock.calls.filter((c) => c[0] === command)
 
 describe('PastSessionsScreen', () => {
+  afterEach(() => vi.useRealTimers())
+
   beforeEach(() => {
     useConnectionStore.setState({ ...INITIAL_CONNECTION, state: 'connected' })
     useWorkspaceStore.setState({
@@ -392,6 +395,7 @@ describe('PastSessionsScreen', () => {
   })
 
   it('the pull indicator stops once the reload answers', async () => {
+    vi.useFakeTimers()
     let answer: (value: unknown) => void = () => undefined
     let first = true
     const { tree } = await render({
@@ -411,6 +415,9 @@ describe('PastSessionsScreen', () => {
     expect(refresh(tree).refreshing).toBe(true)
     await act(async () => {
       answer({ sessions: [past('a', 'alpha', HOUR)] })
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(motion.refreshMin)
     })
     expect(refresh(tree).refreshing).toBe(false)
   })

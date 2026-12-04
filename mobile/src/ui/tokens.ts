@@ -162,6 +162,9 @@ export const motion = {
   dialogFromScale: 0.92,
   /** A dialog's scale where its leave ends. */
   dialogLeaveScale: 0.96,
+  /** The shortest time a pull shows `Refreshing`, in ms: one full spin, so an instant answer
+   *  still reads as a refresh. A slower answer ends it when it lands. */
+  refreshMin: 900,
   resyncTimeout: RPC_TIMEOUT_MS
 } as const
 

@@ -27,6 +27,7 @@ describe('motion tokens', () => {
     expect(motion.refreshingArc).toBe(0.75)
     expect(motion.dialogFromScale).toBe(0.92)
     expect(motion.dialogLeaveScale).toBe(0.96)
+    expect(motion.refreshMin).toBe(900)
   })
 
   it('waits for a resync as long as an rpc', () => {
@@ -51,6 +52,7 @@ describe('motion tokens', () => {
         'refreshingArc',
         'dialogFromScale',
         'dialogLeaveScale',
+        'refreshMin',
         'resyncTimeout'
       ].sort()
     )

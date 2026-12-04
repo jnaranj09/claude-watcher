@@ -12,6 +12,7 @@ import { reset as resetHaptics } from '../ui/testing/hapticsStub'
 import { finishAnimations, reset as resetReanimated } from '../ui/testing/reanimatedStub'
 import { reset as resetWorklets } from '../ui/testing/workletsStub'
 import { PullScroll } from '../ui/PullScroll'
+import { motion } from '../ui/tokens'
 import { ClientProvider } from './ClientContext'
 import { useNavStore } from './navStore'
 import { PastSessionsScreen } from './PastSessionsScreen'
@@ -74,8 +75,15 @@ const settle = (): Promise<void> =>
     finishAnimations()
   })
 
+/** A refresh shows `Refreshing` for at least `motion.refreshMin`: step the fake clock past it. */
+const waitRefreshMin = (): Promise<void> =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(motion.refreshMin)
+  })
+
 // A tree left mounted would reload on the next test's store reset and answer into `pending`.
 afterEach(() => {
+  vi.useRealTimers()
   for (const tree of mounted) act(() => tree.unmount())
   mounted = []
 })
@@ -113,6 +121,7 @@ describe('PastSessionsScreen pull', () => {
   })
 
   it('a pull past pullArm and release runs one past.list; the indicator goes when it answers', async () => {
+    vi.useFakeTimers()
     const tree = await render()
     await answer(0, [past('a')])
     await settle()
@@ -120,11 +129,13 @@ describe('PastSessionsScreen pull', () => {
     expect(request).toHaveBeenCalledTimes(2)
     expect(texts(tree)).toContain('Refreshing')
     await answer(1, [past('a'), past('b')])
+    await waitRefreshMin()
     await settle()
     expect(texts(tree)).not.toContain('Refreshing')
   })
 
   it('a failed pull shows pastLoadFailed with Try again, and the indicator goes', async () => {
+    vi.useFakeTimers()
     const tree = await render()
     await answer(0, [past('a')])
     await settle()
@@ -132,6 +143,7 @@ describe('PastSessionsScreen pull', () => {
     await act(async () => {
       pending[1]?.reject(new Error('boom'))
     })
+    await waitRefreshMin()
     await settle()
     expect(texts(tree)).toContain(WORDS.pastLoadFailed)
     expect(texts(tree)).toContain(WORDS.tryAgain)
@@ -139,6 +151,7 @@ describe('PastSessionsScreen pull', () => {
   })
 
   it('a workspace change mid-pull ends the pull, then the new workspace shows its first load', async () => {
+    vi.useFakeTimers()
     const tree = await render()
     await answer(0, [past('a')])
     await settle()
@@ -154,6 +167,7 @@ describe('PastSessionsScreen pull', () => {
     expect(texts(tree)).not.toContain('stale')
     expect(texts(tree)).toContain('Refreshing')
     await answer(2, [past('ops')])
+    await waitRefreshMin()
     await settle()
     expect(texts(tree)).not.toContain('Refreshing')
     expect(texts(tree)).toContain('ops')

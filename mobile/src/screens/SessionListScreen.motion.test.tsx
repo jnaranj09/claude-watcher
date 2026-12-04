@@ -95,6 +95,7 @@ beforeEach(() => {
   useBoardStore.getState().clear()
 })
 afterEach(() => {
+  vi.useRealTimers()
   for (const t of trees.splice(0)) act(() => t.unmount())
   resetReanimated()
 })
@@ -398,6 +399,7 @@ describe('SessionListScreen motion: the pull moves the list (device pass)', () =
   const layouts = (tree: ReactTestRenderer): unknown[] => entries(tree).map((n) => n.props.layout)
 
   it('no row runs a layout animation from the first drag until the box has sprung back', async () => {
+    vi.useFakeTimers()
     useBoardStore.getState().applySnapshot([needs('n'), card({ id: 'a' })])
     const tree = await render()
     expect(layouts(tree).every((l) => l !== undefined)).toBe(true)
@@ -411,6 +413,10 @@ describe('SessionListScreen motion: the pull moves the list (device pass)', () =
     })
     await act(async () => {
       pan.release()
+    })
+    // The refresh shows `Refreshing` for at least `motion.refreshMin`.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(motion.refreshMin)
     })
     // Refreshing, then the resync resolved: the box still springs back.
     expect(layouts(tree)).toEqual(layouts(tree).map(() => undefined))
