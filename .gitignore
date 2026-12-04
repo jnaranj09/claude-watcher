@@ -37,6 +37,9 @@ docs/themes/examples/liquid-glass/src/*.jpg
 /reports/
 .stryker-tmp/
 
+# Python bytecode of the gate tools in tools/ (flows, mutation, ci), written on every run.
+__pycache__/
+
 # dev-project-bootstrap setup records (TASKS.md + status page + evidence store), local only.
 /TASKS.md
 docs/bootstrap-status.html

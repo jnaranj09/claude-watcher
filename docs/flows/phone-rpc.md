@@ -1,0 +1,50 @@
+---
+flow: phone-rpc
+covers:
+  - mobile/src/connection/rpc.ts
+  - mobile/src/connection/client.ts
+  - mobile/modules/remote-service/index.ts
+  - mobile/modules/remote-service/android/src/main/java/expo/modules/remoteservice/RemoteConnection.kt
+  - src/main/remote/remoteServer.ts
+  - src/main/remote/remoteSession.ts
+  - src/shared/remote/protocol.ts
+  - src/main/remote/commands/index.ts
+  - src/main/api/registry.ts
+---
+
+# Phone remote: one rpc
+
+The paired phone runs a command over its WebSocket: an `rpc` frame goes out, one `rpc.result` frame
+comes back. The phone's commands are their own list (`remoteCommands`), built with the same
+`defineCommand` as the HTTP API.
+
+```mermaid
+flowchart LR
+  call[phone: rpc call] --> client[phone client: rpc frame]
+  client --> native[remote-service module]
+  native --> socket[Android socket]
+  socket --> server[remote server: Origin, token, upgrade]
+  server --> parse[parse frame]
+  parse --> schema[PhoneFrameSchema]
+  schema --> onrpc[on rpc]
+  onrpc --> run[run the command]
+  run --> list[remoteCommands]
+  list --> define[defineCommand]
+  run --> result[rpc.result frame]
+  result --> client
+```
+
+| node   | what it does                                            | ref                                                                                                                   |
+| ------ | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| call   | pending calls by id, the phone-side timeout             | `mobile/src/connection/rpc.ts:createRpc`                                                                              |
+| client | sends the `rpc` frame, settles the call on `rpc.result` | `mobile/src/connection/client.ts:createClient`                                                                        |
+| native | the JS face of the native socket module                 | `mobile/modules/remote-service/index.ts:requireNativeModule`                                                          |
+| socket | owns the WebSocket in the Android service               | `mobile/modules/remote-service/android/src/main/java/expo/modules/remoteservice/RemoteConnection.kt:RemoteConnection` |
+| server | Origin 403, device token 401, then the upgrade          | `src/main/remote/remoteServer.ts:createRemoteServer`                                                                  |
+| parse  | one text frame to a typed frame, or `bad_frame`         | `src/main/remote/remoteSession.ts:parseFrame`                                                                         |
+| schema | fail-closed shape of every phone frame                  | `src/shared/remote/protocol.ts:PhoneFrameSchema`                                                                      |
+| onrpc  | runs the rpc and sends its result                       | `src/main/remote/remoteSession.ts:onRpc`                                                                              |
+| run    | finds the command, checks input, runs it, checks output | `src/main/remote/remoteSession.ts:runRpc`                                                                             |
+| list   | the phone's command list                                | `src/main/remote/commands/index.ts:remoteCommands`                                                                    |
+| define | the shared command building block                       | `src/main/api/registry.ts:defineCommand`                                                                              |
+| result | the answer frame, matched to the call by id             | `src/main/remote/remoteSession.ts:rpc.result`                                                                         |

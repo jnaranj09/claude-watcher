@@ -16,10 +16,11 @@
   },
   "scripts": {
     "format": "prettier --write .",
-    "lint": "eslint --cache . && npm run -s lint:css && npm run -s lint:dead && npm run -s lint:dupes",
+    "lint": "eslint --cache . && npm run -s lint:css && npm run -s lint:dead && npm run -s lint:dupes && npm run -s lint:flows",
     "lint:css": "stylelint \"src/**/*.css\"",
     "lint:dead": "knip --no-progress",
     "lint:dupes": "jscpd --silent",
+    "lint:flows": "python3 tools/flows/check_flows.py --baseline-base HEAD",
     "mutate": "stryker run",
     "security": "node security/run.mjs",
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",

@@ -17,13 +17,13 @@ and tag their own picks `[AGENT]` in the spec.
   spec" stops at the write), `_bmad-output/`, `_bmad/`, `.claude/skills/` (one tracked file under
   `_bmad-output/planning-artifacts` stays), `.claude/settings.local.json`, `TASKS.md`, `docs/bootstrap-*`.
 - Build/test output: `node_modules`, `dist`, `out`, `test-results/`, `*.tsbuildinfo`,
-  `.eslintcache`, `*.log*`. Never `git add -f`.
+  `.eslintcache`, `*.log*`, `__pycache__`. Never `git add -f`.
 
 ## Commands
 
-`npm run dev` (HMR) · `build` (typecheck + bundle) · `build:dir` (packaged) · `typecheck` · `lint` ·
+`npm run dev` (HMR) · `build` (typecheck + bundle) · `build:dir` (packaged) · `typecheck` · `lint` (incl. `lint:flows`) ·
 `format` · `test` / `test:watch` (Vitest) · `test:e2e` (Playwright-Electron) · `test:coverage` then `crap` ·
-`test:acceptance` (local) · `smoke` (after `build:dir`, or `smoke:packaged`) · release: `.claude/rules/release.md`.
+`test:acceptance` (local) · `smoke` (after `build:dir`, or `smoke:packaged`) · `mutate` (changed code: `.claude/rules/testing.md`) · release: `.claude/rules/release.md`.
 Single test — Vitest projects `unit` (jsdom), `shared-node`, `main-unit`, `zone-berlin` (node): `npx vitest run <file>` · `npx vitest run --project main-unit -t "desync"`.
 
 **Four profiles, four port sets — never ask the operator to close anything** (window titles end `(dev)` / `(drive)` / `(e2e)`; `src/main/profile.ts`):
@@ -39,7 +39,7 @@ Single test — Vitest projects `unit` (jsdom), `shared-node`, `main-unit`, `zon
 
 **Visual changes:** tests cannot see CSS. `npm run build`, then drive the built app
 (`tests/drive/driveApp.mjs`) — recipe in `.claude/rules/run-app.md`.
-**Gates:** `typecheck / lint / test / build / security` (scans need Docker; CI also runs `crap`). node-pty / preload / packaging also
+**Gates:** `typecheck / lint / test / build / security` (scans need Docker; CI also runs `crap`, and on pull requests and pushes to main the mutation gate and `flow-docs`). node-pty / preload / packaging also
 need `build:dir` + `smoke` (proves node-pty survives packaging — load-bearing).
 
 ## Architecture
@@ -186,7 +186,7 @@ open dialog. `Esc to return` shows only while focus is outside.
 - Hooks (`.claude/hooks/`): PostToolUse runs `tsc` + `eslint` on edited TS; Stop runs `npm test`. Both exit 2 on red.
 - ESLint: `no-floating-promises`, `consistent-type-imports`, `no-literal-channels`,
   `switch-exhaustiveness-check`. `npm run lint` also runs stylelint (raw CSS values → tokens),
-  knip (dead code, `knip.json`) and jscpd (duplication ≤ 0.5%, `.jscpd.json`).
+  knip (dead code, `knip.json`), jscpd (duplication ≤ 0.5%, `.jscpd.json`) and `lint:flows` (`docs/flows/`).
 - Guard tests in `tests/main/`: layers, comment-only `catch` allow-list, per-file `as` budget
   (both lists only shrink). `.only` fails Vitest and Playwright.
 - `code-reviewer`: a fresh reviewer re-runs the gate, fault-injects every guard (revert → a test red).

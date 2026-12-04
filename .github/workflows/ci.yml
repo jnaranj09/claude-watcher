@@ -1,9 +1,12 @@
 # The gate (CLAUDE.md "Gates"): typecheck, lint, test (with coverage), the CRAP budget, build, and
 # the security scans (`npm run security`, docs/threat-model.md). Runs on every push and PR to main,
 # and is CALLED by release.yml so a release never skips it.
-# Jobs: `gate` (the desktop), `security`, `dast`, and `mobile` (the phone app in `mobile/`: its own
-# typecheck, lint and tests, then `expo prebuild` and a Gradle debug build). Because release.yml calls
-# this workflow, the Gradle build of the phone app now gates every desktop release too.
+# Jobs: `gate` (the desktop), `security`, `dast`, `mobile` (the phone app in `mobile/`: its own
+# typecheck, lint and tests, then `expo prebuild` and a Gradle debug build), and the changed-code
+# gates `flow-docs` (docs/flows/ vs the code) and `mutation-run` + `mutation-gate` (mutation score of
+# the changed files), on pull requests and pushes to main only (not when release.yml calls this
+# workflow). Because release.yml calls this workflow, the Gradle build of the phone app now gates
+# every desktop release too.
 name: CI
 
 on:
@@ -41,6 +44,94 @@ jobs:
           node tools/crap/cc_ts.mjs --root . src > coverage/functions.json
           node tools/crap/crap.mjs --functions coverage/functions.json --coverage coverage/lcov.info --exclude src/mod/ --exclude src/__fixtures__/ --exclude src/renderer/src/test/ --cc-cap 0 --limit 30 --allow crap-allow.json --base-allow "$RUNNER_TEMP/base-allow.json"
       - run: npm run build
+
+  # The changed-code gates (`flow-docs`, `mutation-run`, `mutation-gate`) run on a pull request and
+  # on a push to main. `github.workflow` is the CALLER's name when release.yml calls this file, so
+  # `== 'CI'` keeps them out of release runs (a tag push or a packaging PR, which this workflow's
+  # own run already checks). The diff base comes from tools/ci/diff_base.py, which reads the event
+  # file (so no workflow expression reaches a shell): on a PR the base SHA, with the target branch
+  # as the config "before this change"; on a push the `before` SHA for both, or HEAD~1 when
+  # `before` is all zeros (a new branch) or not in history (a force push).
+  #
+  # Flow docs (`docs/flows/`, `tools/flows/check_flows.py`): a changed file a flow doc covers needs
+  # that doc changed (or a `checked:` line), a new source file needs a doc or stays red, and the
+  # `uncovered_baseline` may not grow. `npm run lint` runs the same check on the working tree.
+  flow-docs:
+    if: github.workflow == 'CI' && (github.event_name == 'pull_request' || github.event_name == 'push')
+    runs-on: ubuntu-22.04
+    # The image has no git; it is installed before the checkout, so the checkout is a git clone.
+    container: python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+    steps:
+      - run: apt-get update && apt-get install -y --no-install-recommends git
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Flow docs on the changed code
+        run: |
+          set -e
+          BASE=$(python3 tools/ci/diff_base.py base)
+          CONFIG_REF=$(python3 tools/ci/diff_base.py config-ref)
+          python3 tools/flows/check_flows.py --base "$BASE" --baseline-base "$CONFIG_REF"
+
+  # Mutation gate on changed code (.claude/rules/testing.md "Which layer"). `mutation-run` mutates
+  # the production files the change touches (scope: `mutation.json`) with StrykerJS and uploads the
+  # JSON report; `mutation-gate` fails when the score on those files is under `threshold`, or when
+  # the change lowers `threshold` below the config before it. An empty scope runs nothing, and the
+  # gate passes (no changed source file).
+  mutation-run:
+    if: github.workflow == 'CI' && (github.event_name == 'pull_request' || github.event_name == 'push')
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Mutate the changed files
+        run: |
+          set -e
+          BASE=$(python3 tools/ci/diff_base.py base)
+          SCOPE=$(python3 tools/mutation/changed_targets.py --root . --base "$BASE" --tool stryker)
+          if [ -n "$SCOPE" ]; then
+            npx stryker run --mutate "$SCOPE" --reporters json,clear-text
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-report
+          path: reports/mutation/mutation.json
+          if-no-files-found: ignore
+
+  mutation-gate:
+    if: github.workflow == 'CI' && (github.event_name == 'pull_request' || github.event_name == 'push')
+    needs: mutation-run
+    runs-on: ubuntu-22.04
+    # The image has no git; it is installed before the checkout, so the checkout is a git clone.
+    container: python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+    steps:
+      - run: apt-get update && apt-get install -y --no-install-recommends git
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      # No artifact when the scope was empty: the gate then passes, or exits 2 if files changed.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mutation-report
+          path: reports/mutation
+        continue-on-error: true
+      - name: Mutation gate
+        run: |
+          set -e
+          BASE=$(python3 tools/ci/diff_base.py base)
+          CONFIG_REF=$(python3 tools/ci/diff_base.py config-ref)
+          python3 tools/mutation/mutation_gate.py --base "$BASE" --report reports/mutation/mutation.json --target-config-ref "$CONFIG_REF"
 
   # The phone app (`mobile/`, spec 2026-11-25 §9): its own typecheck, lint and tests, then the native
   # build. Local build only, no EAS (Goal 6): prebuild writes `mobile/android/` (not tracked), Gradle
