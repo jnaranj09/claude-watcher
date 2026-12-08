@@ -2,7 +2,13 @@ import { describe, it, expect } from 'vitest'
 import type { PastSession } from '../../../../shared/ipc/contract'
 import type { Task } from '../../../../shared/schemas/goal'
 import type { BoardSession } from '../../stores/boardStore'
-import { goalSessions, linkCandidates, liveLinked } from './taskSessions'
+import {
+  archivedLinked,
+  goalSessions,
+  linkCandidates,
+  liveLinked,
+  notLiveLinkedIds
+} from './taskSessions'
 
 const s = (
   id: string,
@@ -61,6 +67,47 @@ describe('liveLinked', () => {
   it('keeps a linked session that moved to another workspace', () => {
     const byId = { s2: s('s2', 'working', 1, 'w2') }
     expect(liveLinked(task(['s2']), byId).map((x) => x.id)).toEqual(['s2'])
+  })
+})
+
+describe('archivedLinked', () => {
+  const rec = (id: string, name: string): PastSession => ({
+    id,
+    name,
+    cwd: '/p',
+    workspaceId: 'w2',
+    tagIds: [],
+    launchedAt: 1,
+    endedAt: 2
+  })
+
+  it('names each linked id that is not live but has a Past sessions record, in link order', () => {
+    const byId = { live: s('live', 'working', 1) }
+    const records = [rec('b', 'Bravo'), rec('a', 'Alpha'), rec('other', 'Not linked')]
+    expect(archivedLinked(task(['b', 'live', 'gone', 'a']), byId, records)).toEqual([
+      { id: 'b', name: 'Bravo' },
+      { id: 'a', name: 'Alpha' }
+    ])
+  })
+
+  it('a live session is never also archived, even when a record exists for it', () => {
+    const byId = { s1: s('s1', 'idle', 1) }
+    expect(archivedLinked(task(['s1']), byId, [rec('s1', 'Old name')])).toEqual([])
+  })
+
+  it('nothing while the records are not loaded', () => {
+    expect(archivedLinked(task(['a']), {}, null)).toEqual([])
+  })
+})
+
+describe('notLiveLinkedIds', () => {
+  it('the linked ids over all the tasks that are not live, once each, sorted', () => {
+    const t2 = { ...task(['c', 'live', 'a']), id: 't2' }
+    expect(notLiveLinkedIds([task(['a', 'b']), t2], { live: s('live', 'working', 1) })).toEqual([
+      'a',
+      'b',
+      'c'
+    ])
   })
 })
 

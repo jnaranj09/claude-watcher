@@ -92,12 +92,18 @@
 .linkMenuWrap > [data-popover] {
   min-height: 0;
 }
-/* Under a task's title: its live sessions, one button each, wrapping. */
+/* Under a task's title: its live sessions, then its archived ones, one button each, wrapping. A
+   button never runs past the line: it shrinks to the line's width and its name ends in an
+   ellipsis (the full name is in its `title`), the FilterChips way. */
 .taskSessions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--gap-inline-tight);
   min-width: 0;
+}
+.taskSessions > * {
+  min-width: 0;
+  max-width: 100%;
 }
 /* One session: its status dot + word, then its name, cut short with the full name in `title`. */
 .taskSession {
@@ -111,6 +117,17 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* An archived session reads as one label, `<name> · Past`: its gaps are a space wide, not the
+   status dot's wider gap, or the name and `Past` read as two things. */
+.taskSessionArchived {
+  gap: var(--gap-inline-tight);
+}
+/* An archived session's `·` and `Past`, each its own item so both gaps are the same token:
+   --text-secondary (never --text-muted on the raised panel), never cut (the name gives way). */
+.taskSessionPast {
+  flex: none;
+  color: var(--text-secondary);
 }
 /* Where a done task's select box would be: the Checkbox's 14px square, empty. */
 .checkBlank {

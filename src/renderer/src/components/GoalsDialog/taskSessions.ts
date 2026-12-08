@@ -1,5 +1,6 @@
 // Which sessions the Goals sheet shows: the live sessions a task row shows and offers (spec
-// 2026-10-29 task ↔ session link), and the goal form's `Worked on by` rows, the sessions whose
+// 2026-10-29 task ↔ session link), the archived ones it still shows by their Past sessions record,
+// and the goal form's `Worked on by` rows, the sessions whose
 // memory saves added or updated its tasks (spec 2026-11-18 memory session goals). Derived from the
 // board store and the Past sessions copy, never stored: a session that ends drops out on its own.
 // Pure, so each rule is tested without rendering.
@@ -17,8 +18,8 @@ export function linkCandidates(task: Task, sessions: readonly BoardSession[]): B
     .sort(byAttention)
 }
 
-/** The row's session line: every linked session still live, in link order, whatever its
- *  workspace now. A link to a session that ended stays in the data and is skipped here. */
+/** The row's live sessions: every linked session still live, in link order, whatever its
+ *  workspace now. A link to a session that ended stays in the data; `archivedLinked` shows it. */
 export function liveLinked(
   task: Task,
   sessionsById: Readonly<Record<string, BoardSession>>
@@ -27,6 +28,38 @@ export function liveLinked(
     const session = sessionsById[id]
     return session === undefined ? [] : [session]
   })
+}
+
+/** A linked session that is archived: its Past sessions record's id and name. */
+export interface ArchivedLink {
+  id: string
+  name: string
+}
+
+/** The row's archived sessions, after the live ones: every linked id not live that has a Past
+ *  sessions record, in link order. An id with no record (forgotten) is skipped; `records` null =
+ *  not loaded yet, so none. */
+export function archivedLinked(
+  task: Task,
+  sessionsById: Readonly<Record<string, BoardSession>>,
+  records: readonly PastSession[] | null
+): ArchivedLink[] {
+  if (records === null) return []
+  const nameOf = new Map(records.map((r) => [r.id, r.name]))
+  return task.sessionIds.flatMap((id) => {
+    const name = nameOf.get(id)
+    return sessionsById[id] !== undefined || name === undefined ? [] : [{ id, name }]
+  })
+}
+
+/** The ids `archivedLinked` would look up: linked to one of the tasks and not live. */
+export function notLiveLinkedIds(
+  tasks: readonly Task[],
+  sessionsById: Readonly<Record<string, BoardSession>>
+): string[] {
+  return [...new Set(tasks.flatMap((t) => t.sessionIds))]
+    .filter((id) => sessionsById[id] === undefined)
+    .sort()
 }
 
 /** The `Worked on by` section's row cap; the rest is one `<n> more` line. */
