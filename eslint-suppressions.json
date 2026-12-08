@@ -63,11 +63,6 @@
       "count": 2
     }
   },
-  "src/main/goals/goalLaunch.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/main/hooks/hookServer.ts": {
     "complexity": {
       "count": 2

@@ -39,7 +39,7 @@ export function createLivePastSessions(deps: {
   /** Null until app-ready builds the store (a delta before then is a no-op). */
   store: () => LivePastSessionsSeam | null
   now: () => number
-  /** Could this session mark tasks done (`tokens.markDoneFor`)? The live record carries the
+  /** Could this session run `mark_task_done` without asking (`tokens.markDoneFor`)? The live record carries the
    *  answer so a crash leaves the same `tasksMarkDone` an archive would. */
   couldMarkDone: (sessionId: string) => boolean
   refreshMs?: number

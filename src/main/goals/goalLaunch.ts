@@ -11,9 +11,10 @@
 //
 // `goalSpawnExtras` runs inside every actual spawn of such a session (`rawClaudeSpawn`): it links
 // the tasks to the freshly minted session id and writes the prompt block from main's own records.
-// With "Claude can mark tasks done" on, it also mints the session's MCP token and writes its
-// `--mcp-config` file (`mcp/`), so the session gets `mark_task_done`. A planner gets its prompt, a
-// planner token bound to its goal and the three planner tools instead, and is linked to nothing.
+// Every non-planner session also gets the goals server: a worker token and its `--mcp-config` file
+// (`mcp/`); only `mark_task_done` is ever pre-allowed (the case table on `goalSpawnExtras`). A
+// planner gets its prompt, a planner token bound to its goal and the three planner tools instead,
+// and is linked to nothing.
 // Never logs a title, a name, a path or a token (`code=` only).
 import type { Goal, GoalsStartRequest, Task } from '../../shared/schemas/goal'
 import { GOAL_FOLDER_MISSING, HOOKS_UNAVAILABLE, LAUNCH_CANCELLED } from '../../shared/schemas/goal'
@@ -93,19 +94,22 @@ function sharedGoalName(store: GoalsStore, tasks: readonly Task[]): string | nul
 
 /**
  * The extras for ONE spawn of `sessionId`. `previousSessionId` is the id this terminal's last
- * spawn minted (`LaunchOverride.lastSessionId`), null on its first spawn.
- * - A worker launch's FIRST spawn links its tasks to `sessionId`.
- * - A re-spawn (a dead-pane Reopen mints a new id) carries over only the tasks that are still open
- *   and still linked to the previous id: work closed or unlinked since never comes back.
- * - A resume with no goal launch (Past sessions, the dead pane's Resume) keeps the id, so the
- *   block comes back from the links that still name it.
- * - A fresh launch with no goal launch has a new id and no links: nothing.
- * - A planner (every spawn of it) gets `plannerExtras`: linked to nothing, no worker block.
- * The block lists OPEN tasks only; none left, no block.
- * The mark-done line, `--mcp-config` and `--allowedTools` come together or not at all: only when
- * the operator chose it (the goal launch's `markDone`; on a resume, this run's memory of the
- * session or else its past-session record), the hook port is ours (SEC-6), and the config file
- * was written. Each such spawn mints a fresh token, replacing any the session had.
+ * spawn minted (`LaunchOverride.lastSessionId`), null on its first spawn. Every non-planner spawn
+ * gets the goals server (token + `--mcp-config`) while the hook port is ours; only
+ * `mark_task_done` is ever pre-allowed.
+ *
+ * | Case                         | Links                                   | Block (open linked tasks) | `--allowedTools`         |
+ * | planner spawn                | none (`plannerExtras`)                  | planner prompt            | its three                |
+ * | worker launch, first spawn   | `linkMany(launch tasks)`                | yes                       | `markDone`               |
+ * | worker launch, Reopen        | open tasks still linked to the old id   | yes                       | `markDone`               |
+ * | plain fresh launch / Reopen  | none                                    | no                        | never                    |
+ * | resume (same id, any origin) | as stored                               | yes                       | `markDoneFor` or past    |
+ * | `mcp` null, port not ours, refused write | as above                    | without the tools line    | none                     |
+ *
+ * A non-null `previousSessionId` (a Reopen; a resume-terminal Reopen has it equal to `sessionId`)
+ * has its goals token revoked and its config removed BEFORE the mint. Pre-allow, the tools line
+ * and the config come together or not at all (also `noteMarkDone`). Each mint replaces any token
+ * the session had.
  */
 export function goalSpawnExtras(
   deps: GoalSpawnDeps,
@@ -116,7 +120,10 @@ export function goalSpawnExtras(
 ): GoalSpawnExtras {
   const { store, mcp } = deps
   if (goalLaunch?.kind === 'planner') return plannerExtras(deps, sessionId, goalLaunch.goalId)
-  if (goalLaunch === null && !resume) return NO_EXTRAS
+  if (mcp !== null && previousSessionId !== null) {
+    mcp.tokens.revoke(previousSessionId)
+    mcp.configs.remove(previousSessionId)
+  }
   if (goalLaunch !== null) {
     const carried =
       previousSessionId === null
@@ -124,35 +131,60 @@ export function goalSpawnExtras(
         : openTasks(store.tasksForSession(previousSessionId)).map((t) => t.id)
     store.linkMany(carried, sessionId)
   }
-  const tasks = openTasks(store.tasksForSession(sessionId))
-  const first = tasks[0]
-  if (first === undefined) return NO_EXTRAS
-  const markDone =
-    goalLaunch !== null
-      ? goalLaunch.markDone
-      : mcp !== null && (mcp.tokens.markDoneFor(sessionId) || mcp.pastTasksMarkDone(sessionId))
-  // A launch's tasks all share one workspace (`startGoalSessions` checks it); the grant names it.
-  const mcpConfigPath = markDone ? grantMarkDone(mcp, sessionId) : null
+  const tasks = goalLaunch === null && !resume ? [] : openTasks(store.tasksForSession(sessionId))
+  const server = workerServer(mcp, sessionId, preAllowed(mcp, sessionId, goalLaunch, resume))
   return {
-    appendPrompt: buildWorkerPrompt({
-      goalName: sharedGoalName(store, tasks),
-      tasks: tasks.map((t) => ({ id: t.id, title: t.title })),
-      hasGoalTools: mcpConfigPath !== null
-    }),
-    mcpConfigPath,
-    allowedTools: mcpConfigPath === null ? null : MARK_TASK_DONE_ALLOWED,
+    appendPrompt: taskBlock(store, tasks, server.path !== null),
+    mcpConfigPath: server.path,
+    allowedTools: server.allowed,
     taskIds: tasks.map((t) => t.id)
   }
 }
 
-/** Mint the session's worker token and write its config; the config path, or null when the
- *  session must go without the tool (no MCP, hook port not ours, a refused write). */
-function grantMarkDone(mcp: GoalMcpSpawn | null, sessionId: string): string | null {
-  if (mcp === null) return null
+/** Whether this spawn pre-allows `mark_task_done`: a worker launch's `markDone`; on a resume this
+ *  run's memory of the session or else its past-session record; a plain session never. */
+function preAllowed(
+  mcp: GoalMcpSpawn | null,
+  sessionId: string,
+  goalLaunch: GoalLaunch | null,
+  resume: boolean
+): boolean {
+  if (goalLaunch?.kind === 'worker') return goalLaunch.markDone
+  return (
+    mcp !== null &&
+    resume &&
+    (mcp.tokens.markDoneFor(sessionId) || mcp.pastTasksMarkDone(sessionId))
+  )
+}
+
+/** Mint the session's worker token and write its config (the worker grant names no workspace).
+ *  `path` is null when the session must go without the server (no MCP, hook port not ours, a
+ *  refused write); `allowed` is `mark_task_done` only when pre-allowed AND the config was written,
+ *  and only then is the pre-allow recorded. */
+function workerServer(
+  mcp: GoalMcpSpawn | null,
+  sessionId: string,
+  allow: boolean
+): { path: string | null; allowed: string | null } {
+  if (mcp === null) return { path: null, allowed: null }
   const path = grantMcpConfig(mcp, 'goals', { sessionId, mode: 'worker' })
-  // A mint no longer records the pre-allow: this spawn does (reworked in a later task).
-  if (path !== null) mcp.tokens.noteMarkDone(sessionId)
-  return path
+  if (path === null || !allow) return { path, allowed: null }
+  mcp.tokens.noteMarkDone(sessionId)
+  return { path, allowed: MARK_TASK_DONE_ALLOWED }
+}
+
+/** The prompt block: only when there are open linked tasks; the tools line when the server is on. */
+function taskBlock(
+  store: GoalsStore,
+  tasks: readonly Task[],
+  hasGoalTools: boolean
+): string | null {
+  if (tasks.length === 0) return null
+  return buildWorkerPrompt({
+    goalName: sharedGoalName(store, tasks),
+    tasks: tasks.map((t) => ({ id: t.id, title: t.title })),
+    hasGoalTools
+  })
 }
 
 /**

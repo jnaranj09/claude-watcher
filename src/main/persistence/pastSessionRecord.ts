@@ -22,7 +22,7 @@ export function buildPastSessionRecord(
   }
 }
 
-/** The Resume lookup behind `goalSpawnExtras`: did this past session have the done tool? A
+/** The Resume lookup behind `goalSpawnExtras`: could this past session run `mark_task_done` without asking? A
  *  missing store or record reads as off (never-crash). */
 export function pastTasksMarkDone(
   store: { get(id: string): PastSession | null } | null,
@@ -47,7 +47,7 @@ export interface PastSessionsWriteSeam {
  * `stored` is defined: a late SessionEnd for a card that already left the board must write no
  * record and log nothing (a quiet no-op, not an error). `delete` writes no record and removes any
  * earlier one for `sessionId` instead (D-4: the app's own record only, never claude's files). A
- * null `store` (no store yet) is a no-op either way — never-crash. `couldMarkDone` is asked
+ * null `store` (no store yet) is a no-op either way — never-crash. `couldMarkDone` (could run `mark_task_done` without asking) is asked
  * ONLY for an archive, and the caller runs this BEFORE `dropCardState` revokes the token, so
  * the grant is still readable (`tokens.markDoneFor` outlives a revoke anyway).
  */
