@@ -6,8 +6,8 @@
 // and the focused view's task panel (same meaning, same look); each passes its own `leading`
 // control (the sheet's select box) and trailing action (an `md` ghost icon button, the height of
 // `Done`). The Goals sheet also opens a row to its full title (`open`) and swaps the title for its
-// edit field (`editor`), and draws its live sessions under the title (`sessions`); the task panel
-// sets none of them.
+// edit field (`editor`), and draws its sessions under the title (`sessions`: live ones, then
+// archived ones); the task panel sets none of them.
 import type { JSX, ReactNode } from 'react'
 import type { Task } from '../../../../shared/schemas/goal'
 import { Button } from '../Button/Button'
@@ -41,7 +41,7 @@ export function TaskRow({
   /** While set, the row shows `leading` and this (the edit field and its buttons) and nothing
    *  else. */
   editor?: ReactNode
-  /** A line under the title: the Goals sheet's live sessions on this task. */
+  /** A line under the title: the Goals sheet's sessions on this task, live then archived. */
   sessions?: ReactNode
 }): JSX.Element {
   const done = task.status === 'done'
