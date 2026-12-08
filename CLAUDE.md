@@ -183,7 +183,7 @@ open dialog. `Esc to return` shows only while focus is outside.
 
 - **Strict TS** (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`,
   `noImplicitOverride`, `noFallthroughCasesInSwitch`). Never drop a flag — fix the consumer.
-- Hooks (`.claude/hooks/`): PostToolUse runs `tsc` + `eslint` on edited TS; Stop runs `npm test`. Both exit 2 on red.
+- Hooks (`.claude/hooks/`): PostToolUse runs `tsc` + `eslint` on edited TS; Stop runs `npm test` (skipped when the tree is unchanged since its last green run). Both exit 2 on red.
 - ESLint: `no-floating-promises`, `consistent-type-imports`, `no-literal-channels`,
   `switch-exhaustiveness-check`. `npm run lint` also runs stylelint (raw CSS values → tokens),
   knip (dead code, `knip.json`), jscpd (duplication ≤ 0.5%, `.jscpd.json`) and `lint:flows` (`docs/flows/`).

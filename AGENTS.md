@@ -179,7 +179,7 @@ in main, behind the typed preload.
   `exactOptionalPropertyTypes`, `noImplicitOverride`, `noFallthroughCasesInSwitch`. Do NOT
   drop a flag to silence an error — fix the consumer.
 - **Hooks** (`.Codex/hooks/`, wired in `.Codex/settings.json`): a PostToolUse hook runs
-  incremental `tsc` + cached `eslint` on each edited `*.ts|*.tsx`; a Stop hook runs `vitest run`.
+  incremental `tsc` + cached `eslint` on each edited `*.ts|*.tsx`; a Stop hook runs `vitest run`, skipped when the tree is unchanged since its last green run.
 - **Type-checked ESLint:** `no-floating-promises` + `consistent-type-imports` +
   the authored `no-literal-channels` (fixture-tested in
   `tests/unit/no-literal-channels.rule.test.ts`).
