@@ -172,20 +172,18 @@ watcher-bridge` right after `--settings` (new and `--resume`), and the env gets
   decided by `goals/mcp/goalAuthority.ts` from the task's and goal's CURRENT links and the card's
   CURRENT workspace (the `sessionWorkspace` seam; a link added after launch works at the next
   call, an unlink or a card move ends it at once); nothing is ever deleted or moved, and
-  `mark_task_done` keeps its linked-only right (`close_task` is goal-wide). Only
-  `mcp__claude-watcher__mark_task_done` is the only worker tool pre-allowed in `--allowedTools`, never
-  the other six. Per permission mode the other six ask every call in `manual`, go to the classifier in
+  `mark_task_done` keeps its linked-only right (`close_task` is goal-wide). Of the worker
+  tools, only `mcp__claude-watcher__mark_task_done` is pre-allowed in `--allowedTools`, never the
+  other six. Per permission mode the other six ask every call in `manual`, go to the classifier in
   `auto`, run unasked in `bypassPermissions` (the link is then the grant), and are refused in
-  `dontAsk`. The tools line in the block (only a session with open linked tasks) comes only with
-  `--mcp-config <file>`; the `--allowedTools` entry only with both the config and the operator's
-  choice (the entry is the operator's choice,
-  `goalLaunch.markDone`; on a resume, `tokens.markDoneFor` from this run, else the past-session
-  flag `tasksMarkDone`, written by the archive AND by the live crash-recovery record
-  (`livePastSessions` asks `couldMarkDone`) from `tokens.markDoneFor` before the token is
-  dropped), AND the hook port is ours (SEC-6, else
-  `code=mcp_hook_port_not_ours`; a failed bind already shows `ServerHealthBanner`), AND the config
-  file was written (a refused write reports the `goals` store's `write_failed` to storage health,
-  so `StorageNotice` shows it). Tokens (`goals/mcp/goalTokens.ts` on `mcp/sessionTokens.ts`) are memory only, sha256 +
+  `dontAsk`. The goals server needs the hook port to be ours (SEC-6, else
+  `code=mcp_hook_port_not_ours`; a failed bind already shows `ServerHealthBanner`) and the config
+  file written (a refused write reports the `goals` store's `write_failed` to storage health, so
+  `StorageNotice` shows it). The tools line in the block (only a session with open linked tasks)
+  comes only with that config. The `--allowedTools` entry needs the config AND the operator's
+  choice: `goalLaunch.markDone`; on a resume, `tokens.markDoneFor` from this run, else the
+  past-session flag `tasksMarkDone`, written by the archive AND by the live crash-recovery record
+  (`livePastSessions` asks `couldMarkDone`) from `tokens.markDoneFor` before the token is dropped. Tokens (`goals/mcp/goalTokens.ts` on `mcp/sessionTokens.ts`) are memory only, sha256 +
   `timingSafeEqual`, one per session, fresh on every spawn; the file
   (`<userData>/mcp/<random>.json`, folder 0700, file 0600) holds the token in `headers`, so argv
   holds only its path. The token is resolved again when the body ends (a revoke meanwhile: 401). A Reopen (any
