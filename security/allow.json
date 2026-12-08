@@ -1,6 +1,12 @@
 [
   {
     "tool": "trivy",
+    "id": "CVE-2026-140229",
+    "reason": "tar 7.x is build-time only (node-gyp unpacks the Electron headers, electron-builder packs our own files); the fix is tar 8, which breaks node-gyp 12/13 header install ('extract needs input or file', install.js), and node-gyp and app-builder-lib still ask for tar ^7. Remove when they move to tar 8.",
+    "expires": "2027-03-04"
+  },
+  {
+    "tool": "trivy",
     "id": "CVE-2026-140230",
     "reason": "tar 7.x is build-time only (node-gyp unpacks the Electron headers, electron-builder packs our own files); the fix is tar 8, which breaks node-gyp 12/13 header install ('extract needs input or file', install.js), and node-gyp and app-builder-lib still ask for tar ^7. Remove when they move to tar 8.",
     "expires": "2027-03-04"
