@@ -1,4 +1,5 @@
-// Which tools a grant gets, and the argument check of `mark_task_done` (spec 2026-10-19 goals).
+// Which tools a grant gets, the worker tools (authority from links and the card's workspace) and the
+// planner tools (specs 2026-10-19 goals, 2026-12-07 goal session authority).
 import { describe, it, expect, vi } from 'vitest'
 import { createGoalsStore, type GoalsStore } from '../../persistence/goals'
 import {
@@ -362,6 +363,29 @@ describe('worker tools', () => {
       expect(r.tools.call(name, args, planner)).toEqual({ kind: 'invalid_params' })
     }
     noWrites(r)
+  })
+
+  it('a planner call never reads the session workspace seam', () => {
+    const r = rig()
+    const tools = createMcpTools(
+      () => r.store,
+      createProposals(() => {}),
+      () => {
+        throw new Error('the planner must not read the session workspace')
+      }
+    )
+    const planner: Grant = { sessionId: 'p', workspaceId: 'w1', mode: 'planner', goalId: r.ids.g1 }
+    expect(tools.call('list_tasks', {}, planner)).toMatchObject({ kind: 'result' })
+    const created = tools.call('create_task', { title: 'Plan it' }, planner)
+    expect(created).toMatchObject({ kind: 'result' })
+    expect(created).not.toMatchObject({ isError: true })
+    const split = tools.call(
+      'propose_split',
+      { groups: [{ taskIds: [r.ids.t1], note: '' }] },
+      planner
+    )
+    expect(split).toMatchObject({ kind: 'result' })
+    expect(split).not.toMatchObject({ isError: true })
   })
 
   it('authority is read at every call on one tools instance: unlink, link, and a card move', () => {

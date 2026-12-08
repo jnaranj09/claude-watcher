@@ -55,8 +55,9 @@ export const PastSessionSchema = z
      *  Open refuses with `transcript_missing` when it is gone. A record without it (older
      *  records, or a session no hook ever reached) is not checked. Never logged. */
     transcriptPath: z.string().min(1).optional(),
-    /** Present (and `true`) when the session could mark tasks done (the `mark_task_done` MCP
-     *  tool, goals), so a Resume after a restart brings the tool back. A flag only: no task ids or
+    /** Present (and `true`) when `mark_task_done` (the goals MCP tool) ran without asking for the
+     *  session, so a Resume after a restart pre-allows it again (the server itself comes back on
+     *  every resume). A flag only: no task ids or
      *  titles (the links live in the goals store). Optional like `live`: absent = off, v1. */
     tasksMarkDone: z.literal(true).optional(),
     /** Memory (phase 2): absent = a record no save has touched. On the wire only: main keeps it in

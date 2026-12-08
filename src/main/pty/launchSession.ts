@@ -173,8 +173,8 @@ export interface LaunchServiceOptions {
    *  read off the same override so a Reopen keeps it. `previousSessionId` is the override's
    *  `lastSessionId` before this mint (null on the first spawn), so a Reopen carries over only
    *  the work still linked to the session it replaces. The factory links the tasks to `sessionId`
-   *  and adds their prompt block, plus `mark_task_done` when the operator chose it
-   *  (`goalSpawnExtras`, goals/goalLaunch.ts).
+   *  and adds their prompt block; every non-planner launch also gets the goals MCP server, and
+   *  `mark_task_done` is pre-allowed when the operator chose it (`goalSpawnExtras`, goals/goalLaunch.ts).
    *
    *  Memory: `launch` is the override's folder and the workspace it names (null = main's active
    *  workspace at spawn, which the factory resolves), so the factory can give the session the

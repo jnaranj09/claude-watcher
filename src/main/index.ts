@@ -737,8 +737,8 @@ function pushGoalsView(view: GoalsView): void {
   for (const win of BrowserWindow.getAllWindows()) sendGoalsChanged(win.webContents, view)
 }
 
-// Goals: the worker's `mark_task_done` and the planner's tools over MCP on the hook listener (spec
-// 2026-10-19). Tokens and proposals are memory only; config files live in userData; all three go
+// Goals: the worker tools (every non-planner session) and the planner's tools over MCP on the hook
+// listener (specs 2026-10-19, 2026-12-07). Tokens and proposals are memory only; config files live in userData; all three go
 // with their session (window/cardState.ts). A proposal change pushes the goals view it rides in.
 const goalMcp = (() => {
   const tokens = createGoalTokens()

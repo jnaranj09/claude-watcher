@@ -16,7 +16,7 @@
 // first.
 //
 // A refusal is a short code and never echoes a title or an id. Every argument passes a strict Zod
-// schema first (fail closed: `invalid_params`). Only `list_tasks`' result carries titles, and only
+// schema first (fail closed: `invalid_params`). Only `list_tasks`' and `list_goals`' results carry titles, and only
 // to the session: results are never logged (`mcp/mcpEndpoint.ts` logs the code).
 import { z } from 'zod'
 import {

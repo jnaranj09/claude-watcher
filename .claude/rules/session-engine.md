@@ -159,15 +159,26 @@ watcher-bridge` right after `--settings` (new and `--resume`), and the env gets
   Problems (`goals_file_not_ours`, `folder_missing`, `goals_file_write_failed`) live in memory and
   ride `GoalsView.fileProblems`; one no saving goal can show goes to `StorageNotice` (`goals_file`). `goals:link-task` (the session's task rail and the
   Goals sheet's `Link session`) refuses with `session_not_found` unless the session is live on
-  the calling window's board in the task's workspace. A task linked after launch is not told to
-  claude (no prompt block, no tool change): it only shows in the rail, and `mark_task_done` can
-  close it only if that session already has the tool.
-- **`mark_task_done` over MCP (goals):** served on the hook listener at `GOALS_MCP_PATH`
+  the calling window's board in the task's workspace. A task linked after launch is not told
+  to claude (no prompt block), but every non-planner session has the goals tools from spawn, and
+  they read the links and the card's workspace at each call.
+- **The goals tools over MCP (goals, specs 2026-10-19 and 2026-12-07):** served on the hook listener at `GOALS_MCP_PATH`
   (`/mcp/goals`; no third listener), Streamable HTTP, stateless, POST only (GET 405), behind the
   same Origin 403 and body cap plus a per-launch bearer token: a miss is 401 before the body is
-  read. The line in the block, `--mcp-config <file>` and `--allowedTools` (the one tool
-  `mcp__claude-watcher__mark_task_done`) come together or not at all: the operator's choice
-  (`goalLaunch.markDone`; on a resume, `tokens.markDoneFor` from this run, else the past-session
+  read. Every non-planner spawn (a worker launch, a plain launch, a Reopen,
+  a resume, a resumed planner) gets the server (`goalSpawnExtras`, `goals/goalLaunch.ts`): the
+  seven worker tools in order (`workerTools.ts`: `list_goals`, `mark_task_done`, `close_task`,
+  `reopen_task`, `rename_task`, `add_task`, `rename_goal`), never a planner tool. A call's right is
+  decided by `goals/mcp/goalAuthority.ts` from the task's and goal's CURRENT links and the card's
+  CURRENT workspace (the `sessionWorkspace` seam; a link added after launch works at the next
+  call, an unlink or a card move ends it at once); nothing is ever deleted or moved, and
+  `mark_task_done` keeps its linked-only right (`close_task` is goal-wide). Only
+  `mcp__claude-watcher__mark_task_done` is ever pre-allowed in `--allowedTools`, never the other
+  six. Per permission mode the other six ask every call in `manual`, go to the classifier in
+  `auto`, run unasked in `bypassPermissions` (the link is then the grant), and are refused in
+  `dontAsk`. The tools line in the block (only a session with open linked tasks), `--mcp-config <file>`
+  and the `--allowedTools` entry come together or not at all (the entry is the operator's choice,
+  `goalLaunch.markDone`; on a resume, `tokens.markDoneFor` from this run, else the past-session
   flag `tasksMarkDone`, written by the archive AND by the live crash-recovery record
   (`livePastSessions` asks `couldMarkDone`) from `tokens.markDoneFor` before the token is
   dropped), AND the hook port is ours (SEC-6, else
@@ -176,7 +187,8 @@ watcher-bridge` right after `--settings` (new and `--resume`), and the env gets
   so `StorageNotice` shows it). Tokens (`goals/mcp/goalTokens.ts` on `mcp/sessionTokens.ts`) are memory only, sha256 +
   `timingSafeEqual`, one per session, fresh on every spawn; the file
   (`<userData>/mcp/<random>.json`, folder 0700, file 0600) holds the token in `headers`, so argv
-  holds only its path. The token is resolved again when the body ends (a revoke meanwhile: 401).
+  holds only its path. The token is resolved again when the body ends (a revoke meanwhile: 401). A Reopen (any
+  non-null previous id) revokes the old id's token and removes its file before it mints a new one.
   `/clear` moves the task links, a task's `originSessionId`, its report's `sessionId` and its
   `touchedBy`, adds the new id to every goal whose `memorySessionIds` holds the old one, and
   records the lineage (`GoalsStore.rebindSession`; a throw in those memory-goal steps logs
