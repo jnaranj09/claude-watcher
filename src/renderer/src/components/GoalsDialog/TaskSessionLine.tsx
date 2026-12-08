@@ -47,7 +47,7 @@ function ArchivedSessionButton({ link }: { link: ArchivedLink }): JSX.Element {
       onClick={() => void open.run()}
     >
       {/* The spaces are text only (a flex box draws the gaps): the name reads `<name> · Past`. */}
-      <span className={styles.taskSession}>
+      <span className={`${styles.taskSession} ${styles.taskSessionArchived}`}>
         <span className={styles.taskSessionName}>{link.name}</span>{' '}
         <span className={styles.taskSessionPast} aria-hidden>
           ·

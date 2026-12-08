@@ -118,6 +118,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* An archived session reads as one label, `<name> · Past`: its gaps are a space wide, not the
+   status dot's wider gap, or the name and `Past` read as two things. */
+.taskSessionArchived {
+  gap: var(--gap-inline-tight);
+}
 /* An archived session's `·` and `Past`, each its own item so both gaps are the same token:
    --text-secondary (never --text-muted on the raised panel), never cut (the name gives way). */
 .taskSessionPast {
