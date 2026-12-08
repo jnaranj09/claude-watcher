@@ -416,7 +416,7 @@ describe('goalSpawnExtras — mark_task_done over MCP', () => {
       null
     )
     expect(extras.appendPrompt).toContain(
-      'When you finish a task, call the mark_task_done tool with its id.'
+      'When you finish a task, call mark_task_done with its id. You can also close, reopen, rename or add tasks and rename a goal you work on; list_goals shows them.'
     )
     expect(extras.mcpConfigPath).toBe('/cfg/sess-1.json')
     expect(extras.allowedTools).toBe('mcp__claude-watcher__mark_task_done')

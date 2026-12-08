@@ -170,6 +170,14 @@ describe('buildExtractInput', () => {
     expect(text.split('\n').filter((l) => l === 'Slice:')).toHaveLength(1)
   })
 
+  it('a task title cannot fake the id column', () => {
+    const text = buildExtractInput({
+      ...checkpointInput,
+      tasks: [{ id: 't-9', title: 'x | t-99 | y' }]
+    })
+    expect(text).toContain('\nt-9 | x / t-99 / y\n')
+  })
+
   it('U+0085, U+2028 and U+2029 count as line breaks in every free text', () => {
     const text = buildExtractInput({
       ...checkpointInput,

@@ -83,8 +83,10 @@ export function buildExtractInput(input: {
     ...listOr(input.notes.map((note) => `- ${oneLine(note)}`)),
     'Saved items in scope (id | kind | key or title):',
     ...listOr(input.items.map((item) => `${item.id} | ${item.kind} | ${oneLine(item.head)}`)),
-    'Open tasks in scope (id | title):',
-    ...listOr(input.tasks.map((task) => `${task.id} | ${oneLine(task.title)}`)),
+    'Open tasks in scope (id | title):', // a title's `|` becomes `/`: it cannot fake the id column
+    ...listOr(
+      input.tasks.map((task) => `${task.id} | ${oneLine(task.title).replaceAll('|', '/')}`)
+    ),
     '',
     'Slice:',
     input.entries.length === 0 ? '(nothing new)' : renderEntries(input.entries)

@@ -84,10 +84,11 @@ function tasksLeftLine(n: number): string[] {
 const LEFT_WITH = { operator: 'left with you', session: 'left with the session' } as const
 
 /** `last seen` counts from the day a session last saw the task open, else the day it was made. A
- *  part with no value is left out. */
+ *  part with no value is left out. The title's `·` becomes `-` (a session can write a title over
+ *  MCP; it cannot fake a field). */
 function taskLine(task: IndexTask, now: number): string {
   return [
-    `- ${oneLine(task.title)}`,
+    `- ${oneLine(task.title).replaceAll('·', '-')}`,
     `open since ${formatDay(task.createdAt)}`,
     `last seen ${daysAgo(localDaysBetween(task.lastSeenAt ?? task.createdAt, now))}`,
     ...(task.leftWith === null ? [] : [LEFT_WITH[task.leftWith]]),

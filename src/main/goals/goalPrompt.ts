@@ -1,9 +1,10 @@
 // Pure text for a session started from goal tasks (spec 2026-10-19 goals, Claude integration).
 // Main builds it from its own records on the launch path; the renderer and the API never supply
 // any of these strings. Titles and names are schema-checked (goal.ts: no control characters, length
-// caps), so each task stays on one line; the goal name of both first lines and every session name
-// are also cleaned here (`promptSafeName`), since a memory goal's name is copied from a session
-// name and a live session name is not schema-checked. Shell quoting still happens at spawn
+// caps), so each task stays on one line; every task title, the goal name of both first lines and
+// every session name are also cleaned here (`promptSafeName`), since a session can write a title
+// over MCP, a memory goal's name is copied from a session name and a live session name is not
+// schema-checked. Shell quoting still happens at spawn
 // (claudeBin); the planner's list budget only measures lines with the same `shellQuote` (spec
 // 2026-11-18 memory session goals, "Planner prompt").
 import type { TaskStatus } from '../../shared/schemas/goal'
@@ -13,20 +14,24 @@ import { shellQuote } from '../pty/claudeBin'
 
 const ELLIPSIS = '…'
 
-/** The awareness block for a worker session: its goal, its tasks, and (optionally) how to mark
- *  them done. With no goal it opens with the tasks-only line. */
+/** What a worker with the goal tools is told. */
+const TOOLS_LINE =
+  'When you finish a task, call mark_task_done with its id. You can also close, reopen, rename or add tasks and rename a goal you work on; list_goals shows them.'
+
+/** The awareness block for a worker session: its goal, its tasks, and (optionally) the tools line.
+ *  With no goal it opens with the tasks-only line. */
 export function buildWorkerPrompt(input: {
   goalName: string | null
   tasks: readonly { id: string; title: string }[]
-  markDone: boolean
+  hasGoalTools: boolean
 }): string {
   const head =
     input.goalName === null
       ? 'This session works on these tasks:'
       : `This session works on goal "${promptSafeName(input.goalName)}". Its tasks:`
-  const lines = [head, ...input.tasks.map((t) => `- [${t.id}] ${t.title}`)]
-  if (input.markDone) {
-    lines.push('When you finish a task, call the mark_task_done tool with its id.')
+  const lines = [head, ...input.tasks.map((t) => `- [${t.id}] ${promptSafeName(t.title)}`)]
+  if (input.hasGoalTools) {
+    lines.push(TOOLS_LINE)
   }
   return lines.join('\n')
 }
@@ -39,7 +44,7 @@ export const PLANNER_SESSION_IDS_SHOWN = 20
  *  newline (spec Risks, Prompt size). A test keeps this export on purpose. */
 export const PLANNER_LIST_BUDGET_BYTES = 16_384
 
-/** A name as it goes into a prompt line: one clean line (`toSafeLine`), and `"`, `[` and `]`
+/** A title or name as it goes into a prompt line: one clean line (`toSafeLine`), and `"`, `[` and `]`
  *  swapped for `’`, `(` and `)` so it cannot close the quotes or fake an id field (`’`, not `'`,
  *  which `shellQuote` grows to 4 bytes). */
 function promptSafeName(name: string): string {
@@ -96,7 +101,7 @@ export function buildPlannerPrompt(input: {
   if (input.tasks.length === 0) {
     lines.push('The goal has no tasks yet.')
   } else {
-    const taskLines = input.tasks.map((t) => `- [${t.id}] ${t.title} (${t.status})`)
+    const taskLines = input.tasks.map((t) => `- [${t.id}] ${promptSafeName(t.title)} (${t.status})`)
     const { kept, dropped } = fitTaskLines(
       taskLines,
       input.tasks.map((t) => t.status)

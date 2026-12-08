@@ -137,7 +137,7 @@ export function goalSpawnExtras(
     appendPrompt: buildWorkerPrompt({
       goalName: sharedGoalName(store, tasks),
       tasks: tasks.map((t) => ({ id: t.id, title: t.title })),
-      markDone: mcpConfigPath !== null
+      hasGoalTools: mcpConfigPath !== null
     }),
     mcpConfigPath,
     allowedTools: mcpConfigPath === null ? null : MARK_TASK_DONE_ALLOWED,
