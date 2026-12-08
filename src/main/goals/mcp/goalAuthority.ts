@@ -8,6 +8,12 @@ import type { Goal, GoalsView, Task } from '../../../shared/schemas/goal'
 
 type View = Pick<GoalsView, 'goals' | 'tasks'>
 
+/** The task is in the card's workspace and linked to the session: the link a worker's right to it
+ *  (`mark_task_done`, a Daily task) rests on. */
+export function isLinkedHere(task: Task, sessionId: string, workspaceId: string): boolean {
+  return task.workspaceId === workspaceId && task.sessionIds.includes(sessionId)
+}
+
 /** The goals this session works on: those of the tasks linked to it in `workspaceId`, while the
  *  goal exists in that workspace. A done linked task still counts, so the session can reopen it. */
 export function sessionGoalIds(
@@ -18,7 +24,7 @@ export function sessionGoalIds(
   const here = new Set(view.goals.filter((g) => g.workspaceId === workspaceId).map((g) => g.id))
   const ids = new Set<string>()
   for (const task of view.tasks) {
-    if (task.workspaceId !== workspaceId || !task.sessionIds.includes(sessionId)) continue
+    if (!isLinkedHere(task, sessionId, workspaceId)) continue
     if (task.goalId !== null && here.has(task.goalId)) ids.add(task.goalId)
   }
   return ids
@@ -32,18 +38,17 @@ export function canTouchTask(
   task: Task
 ): boolean {
   if (task.workspaceId !== workspaceId) return false
-  if (task.sessionIds.includes(sessionId)) return true
+  if (isLinkedHere(task, sessionId, workspaceId)) return true
   return task.goalId !== null && sessionGoalIds(view, sessionId, workspaceId).has(task.goalId)
 }
 
-/** A goal in the card's workspace that the session works on. */
+/** A goal that the session works on (`sessionGoalIds` already keeps only goals in the card's
+ *  workspace). */
 export function canTouchGoal(
   view: View,
   sessionId: string,
   workspaceId: string,
   goal: Goal
 ): boolean {
-  return (
-    goal.workspaceId === workspaceId && sessionGoalIds(view, sessionId, workspaceId).has(goal.id)
-  )
+  return sessionGoalIds(view, sessionId, workspaceId).has(goal.id)
 }

@@ -24,7 +24,7 @@ import {
 } from '../../../shared/schemas/goal'
 import type { GoalsStore } from '../../persistence/goals'
 import type { McpToolDef, McpToolOutcome } from '../../mcp/mcpEndpoint'
-import { canTouchGoal, canTouchTask, sessionGoalIds } from './goalAuthority'
+import { canTouchGoal, canTouchTask, isLinkedHere, sessionGoalIds } from './goalAuthority'
 
 export const LIST_GOALS = 'list_goals'
 export const MARK_TASK_DONE = 'mark_task_done'
@@ -147,7 +147,7 @@ function taskFor(c: Call, taskId: string, linkedOnly: boolean): Found<Task> {
   const task = c.view.tasks.find((t) => t.id === taskId)
   if (task === undefined) return { refusal: refused('task_not_found') }
   const allowed = linkedOnly
-    ? task.workspaceId === c.workspaceId && task.sessionIds.includes(c.sessionId)
+    ? isLinkedHere(task, c.sessionId, c.workspaceId)
     : canTouchTask(c.view, c.sessionId, c.workspaceId, task)
   return allowed ? { found: task } : { refusal: refused('task_not_linked') }
 }
@@ -207,10 +207,7 @@ export function createWorkerTools(
         tasks: c.view.tasks.filter((t) => t.goalId === g.id).map(row)
       }))
     const dailyTasks = c.view.tasks
-      .filter(
-        (t) =>
-          t.goalId === null && t.workspaceId === c.workspaceId && t.sessionIds.includes(c.sessionId)
-      )
+      .filter((t) => t.goalId === null && isLinkedHere(t, c.sessionId, c.workspaceId))
       .map(row)
     return ok(JSON.stringify({ goals, dailyTasks }))
   }

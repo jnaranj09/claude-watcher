@@ -144,7 +144,7 @@ watcher-bridge` right after `--settings` (new and `--resume`), and the env gets
   `goals_memory_regroup_backup_failed` (the cleanup waits for the next start). Memory never
   links a task to a session. A session's `task_report` sets `report` (`reportTask`), a flag the
   Goals sheet shows. Neither ever closes a task: `Done` stays the operator's (or a linked
-  session's `mark_task_done`).
+  session's `mark_task_done`, or a goal session's `close_task`).
 - **A goal's folder and `GOALS.md` (spec 2026-10-29):** a goal the operator creates needs a folder
   (`goals:save-goal` without an id opens main's picker first; cancel → `folder_cancelled`, nothing
   created); a memory goal takes its session's folder, or none; a folder is never cleared.
@@ -173,11 +173,12 @@ watcher-bridge` right after `--settings` (new and `--resume`), and the env gets
   CURRENT workspace (the `sessionWorkspace` seam; a link added after launch works at the next
   call, an unlink or a card move ends it at once); nothing is ever deleted or moved, and
   `mark_task_done` keeps its linked-only right (`close_task` is goal-wide). Only
-  `mcp__claude-watcher__mark_task_done` is ever pre-allowed in `--allowedTools`, never the other
-  six. Per permission mode the other six ask every call in `manual`, go to the classifier in
+  `mcp__claude-watcher__mark_task_done` is the only worker tool pre-allowed in `--allowedTools`, never
+  the other six. Per permission mode the other six ask every call in `manual`, go to the classifier in
   `auto`, run unasked in `bypassPermissions` (the link is then the grant), and are refused in
-  `dontAsk`. The tools line in the block (only a session with open linked tasks), `--mcp-config <file>`
-  and the `--allowedTools` entry come together or not at all (the entry is the operator's choice,
+  `dontAsk`. The tools line in the block (only a session with open linked tasks) comes only with
+  `--mcp-config <file>`; the `--allowedTools` entry only with both the config and the operator's
+  choice (the entry is the operator's choice,
   `goalLaunch.markDone`; on a resume, `tokens.markDoneFor` from this run, else the past-session
   flag `tasksMarkDone`, written by the archive AND by the live crash-recovery record
   (`livePastSessions` asks `couldMarkDone`) from `tokens.markDoneFor` before the token is
@@ -195,8 +196,11 @@ watcher-bridge` right after `--settings` (new and `--resume`), and the env gets
   `[claude-watcher][goals] code=goals_rebind_lineage_failed` and keeps the moves), and moves the
   token and the file (`window/cardState.ts`); a removed card
   revokes the token and deletes the file (links stay); a start (not SMOKE: it shares the default
-  userData) deletes files a previous run left. Authority is the task's CURRENT `sessionIds`
-  holding the caller, in the grant's workspace (`task_not_linked`, `task_not_found`; already done = ok).
+  userData) deletes files a previous run left. Authority is `goals/mcp/goalAuthority.ts`: the
+  task's and goal's CURRENT links plus the card's live workspace at each call. `mark_task_done` needs the
+  task linked to the caller; the other worker tools are goal-wide. Refusal codes: `task_not_found`,
+  `goal_not_found`, `task_not_linked`, `goal_not_linked`, `task_linked_elsewhere`, `goal_shared`,
+  `session_not_live` (already done = ok).
   Logs: `route=mcp method=<served method|other> code=` only. Probed on claude 2.1.304 (a stub
   server, then the real app in the drive profile): it POSTs `server/discover` first (answered
   -32601; it falls back), then `initialize` with protocolVersion `2025-11-25`,

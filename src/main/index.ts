@@ -72,6 +72,7 @@ import { regroupMemoryTasks } from './memory/sessionGoalStart'
 import type { MemoryStore } from './memory/memoryStore'
 import {
   createMemoryMcp,
+  liveCardWorkspace,
   liveSessionMeta,
   markSessionsDeletedInMemory,
   memorySpawnExtras,
@@ -758,11 +759,7 @@ const goalMcp = (() => {
     }),
     endpoint: createMcpEndpoint({
       tokens,
-      tools: createMcpTools(
-        requireGoalsStore,
-        proposals,
-        (id) => sessionMeta(id)?.workspaceId ?? null
-      ),
+      tools: createMcpTools(requireGoalsStore, proposals, liveCardWorkspace(sessionMeta)),
       serverName: MCP_SERVER_NAME,
       area: 'goals',
       log

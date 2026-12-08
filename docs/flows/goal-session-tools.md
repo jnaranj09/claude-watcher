@@ -1,6 +1,6 @@
 ---
 flow: goal-session-tools
-checked: 2026-12-07 — new: every non-planner session gets the goals MCP server; each call's right comes from the task and goal links plus the card's live workspace
+checked: 2026-12-07 — final review: isLinkedHere is the one link-and-workspace check; the diagram is unchanged
 covers:
   - src/main/goals/mcp/goalAuthority.ts
   - src/main/goals/mcp/workerTools.ts
@@ -15,7 +15,7 @@ covers:
 
 Every non-planner spawn gets a goals token and a `--mcp-config` file; claude lists the seven worker
 tools and calls them. Each call reads the task's and goal's current links and the card's current
-workspace, and only then writes through the goals store. Only `mark_task_done` is ever pre-allowed.
+workspace, and only then writes through the goals store. Of the worker tools, only `mark_task_done` is pre-allowed.
 A planner gets its own three tools (`mcpTools.ts`) on the same endpoint and never reads the card's
 workspace.
 

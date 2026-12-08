@@ -4,7 +4,7 @@
 // `{ sessionOf }` whose session's workspace the test changes between calls.
 import { describe, it, expect } from 'vitest'
 import { createGoalsStore } from '../../persistence/goals'
-import { liveSessionMeta } from '../../memory/memoryLaunch'
+import { liveCardWorkspace, liveSessionMeta } from '../../memory/memoryLaunch'
 import { createProposals } from '../proposals'
 import { createMcpTools } from './mcpTools'
 import type { Grant } from './goalTokens'
@@ -39,7 +39,7 @@ describe('goals tools over the live board seam', () => {
     const tools = createMcpTools(
       () => store,
       createProposals(() => {}),
-      (id) => sessionMeta(id)?.workspaceId ?? null
+      liveCardWorkspace(sessionMeta)
     )
     const rename = (title: string): unknown => tools.call('rename_task', { taskId, title }, grant)
     const ok = { kind: 'result', text: 'renamed', isError: false }

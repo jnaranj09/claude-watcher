@@ -97,7 +97,7 @@ every exit is archived or deleted with a reason; min claude version is checked a
 
 ## Goals (`src/main/goals/`) and Memory (`src/main/memory/`); rules: `.claude/rules/session-engine.md`
 
-Goals: `claude-watcher-goals.json`; MCP on the HOOK listener `/mcp/goals` (SEC-6); tokens memory-only; every non-planner session gets the goals MCP, links and the card's live workspace decide each call, only `mark_task_done` is pre-allowed.
+Goals: `claude-watcher-goals.json`; MCP on the HOOK listener `/mcp/goals` (SEC-6); tokens memory-only; every non-planner session gets the goals MCP, links and the card's live workspace decide each call, of the worker tools only `mark_task_done` is pre-allowed.
 Memory: `claude-watcher-memory.db` (`node:sqlite`, only via `memory/memoryDb.ts`); items global or per
 workspace; MCP `/mcp/memory` (own tokens); the agent never deletes or pins. Recall in a running
 session: `watcher-memory` → `/mod/memory/*`. Saves (`memory/extract/`): headless `claude -p` from

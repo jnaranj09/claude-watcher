@@ -184,6 +184,8 @@ describe('goalSpawnExtras — the spawn cases', () => {
 
   it('a resumed planner is a plain session: server, no block, nothing pre-allowed', () => {
     const { store } = seed()
+    const goalId = store.view().goals[0]?.id ?? ''
+    store.notePlanner('sess-p', goalId)
     const m = mcp()
     expect(run(m, store, 'sess-p', null, true, null)).toEqual({
       appendPrompt: null,

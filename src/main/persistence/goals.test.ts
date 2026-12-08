@@ -748,6 +748,15 @@ describe('session renames', () => {
     expect(fake.current()).toEqual(written)
   })
 
+  it('a renamed goal and task survive a restart: a new store built from the written blob has them', () => {
+    const { store, fake, goalId, taskId } = seeded()
+    store.renameGoalFromSession(goalId, 'Ship v3')
+    store.renameTaskFromSession(taskId, 'New title')
+    const reopened = make(structuredClone(fake.current())).store
+    expect(reopened.view().goals[0]?.name).toBe('Ship v3')
+    expect(reopened.view().tasks[0]?.title).toBe('New title')
+  })
+
   it('an unknown id throws goal_not_found / task_not_found', () => {
     const { store, fired } = seeded()
     expect(() => store.renameGoalFromSession('gone', 'x')).toThrow(GOAL_ERROR.goalNotFound)

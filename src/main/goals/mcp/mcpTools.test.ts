@@ -271,8 +271,17 @@ describe('worker tools', () => {
     expect(r.call('rename_goal', { goalId: r.ids.g1, name: 'Hijack' })).toEqual(
       refusal('goal_shared')
     )
-    // A task linked to both is shared too; a done task of the goal counts as well.
+    // One task linked to both this session and another is shared too (t1 is linked to `s`).
     r.store.unlink(r.ids.t2, 'b')
+    r.store.link(r.ids.t1, 'b')
+    expect(r.call('rename_goal', { goalId: r.ids.g1, name: 'Hijack' })).toEqual(
+      refusal('goal_shared')
+    )
+    expect(r.call('rename_task', { taskId: r.ids.t1, title: 'Hijack' })).toEqual(
+      refusal('task_linked_elsewhere')
+    )
+    // A done task of the goal linked to another session counts as well.
+    r.store.unlink(r.ids.t1, 'b')
     r.store.link(r.ids.t3, 'b')
     expect(r.call('rename_goal', { goalId: r.ids.g1, name: 'Hijack' })).toEqual(
       refusal('goal_shared')
@@ -331,6 +340,23 @@ describe('worker tools', () => {
       expect(r.call('rename_goal', { goalId: r.ids.g1, name })).toEqual(refusal('name_invalid'))
     }
     noWrites(r)
+  })
+
+  it('a bad title on a task linked elsewhere is task_linked_elsewhere, a bad name on a shared goal is goal_shared', () => {
+    const r = rig()
+    r.store.link(r.ids.t2, 'b')
+    expect(r.call('rename_task', { taskId: r.ids.t2, title: '' })).toEqual(
+      refusal('task_linked_elsewhere')
+    )
+    expect(r.call('rename_goal', { goalId: r.ids.g1, name: '' })).toEqual(refusal('goal_shared'))
+    noWrites(r)
+  })
+
+  it('a Daily task linked to the session is not listed once the card is in another workspace', () => {
+    const r = rig()
+    expect(r.call('list_goals', {})).toMatchObject({ text: expect.stringContaining('Daily mine') })
+    r.card.ws = 'w2'
+    expect(r.call('list_goals', {})).toEqual(success('{"goals":[],"dailyTasks":[]}'))
   })
 
   it('every worker tool is session_not_live without a live card', () => {

@@ -15,8 +15,8 @@
 // `defaultCwd: null`.
 //
 // Memory extraction adds and refreshes open tasks and a session reports what it saw, but only the
-// operator (or a session's `mark_task_done`) closes one: none of the extraction methods touches a
-// status. Their check and report are SENSITIVE like memory text: never logged.
+// operator (or a session's `mark_task_done` or `close_task`) closes one: none of the extraction
+// methods touches a status. Their check and report are SENSITIVE like memory text: never logged.
 //
 // Memory goals (spec 2026-11-18): a new task memory writes goes to the goal the session plans (its
 // planner record), else the goal its links name (`metaGoalId`), else the session's own memory goal

@@ -1,6 +1,6 @@
 // The authority rules over a hand-built view (spec 2026-12-07, Authority).
 import { describe, it, expect } from 'vitest'
-import { canTouchGoal, canTouchTask, sessionGoalIds } from './goalAuthority'
+import { canTouchGoal, canTouchTask, isLinkedHere, sessionGoalIds } from './goalAuthority'
 import {
   GoalSchema,
   TaskSchema,
@@ -82,5 +82,20 @@ describe('goal authority', () => {
     expect(sessionGoalIds(v, ME, 'w1').size).toBe(0)
     expect(canTouchTask(v, ME, 'w1', t)).toBe(false)
     expect(canTouchGoal(v, ME, 'w1', goal('g1', 'w1', [ME]))).toBe(false)
+  })
+
+  it('isLinkedHere needs the link and the card workspace together', () => {
+    const t = task('t1', { sessionIds: [ME] })
+    expect(isLinkedHere(t, ME, 'w1')).toBe(true)
+    expect(isLinkedHere(t, ME, 'w2')).toBe(false)
+    expect(isLinkedHere(t, 'other', 'w1')).toBe(false)
+    expect(isLinkedHere(task('t2', { workspaceId: 'w2', sessionIds: [ME] }), ME, 'w1')).toBe(false)
+  })
+
+  it('a linked task whose goal sits in another workspace gives the session no goal', () => {
+    // A hand-built view the store never makes: t1 (w1, linked to ME) points at g2, a goal of w2.
+    const v = view([goal('g2', 'w2')], [task('t1', { goalId: 'g2', sessionIds: [ME] })])
+    expect(sessionGoalIds(v, ME, 'w1')).toEqual(new Set())
+    expect(canTouchGoal(v, ME, 'w1', goal('g2', 'w2'))).toBe(false)
   })
 })

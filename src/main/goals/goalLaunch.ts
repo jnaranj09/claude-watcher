@@ -12,7 +12,7 @@
 // `goalSpawnExtras` runs inside every spawn (`rawClaudeSpawn`): it links
 // the tasks to the freshly minted session id and writes the prompt block from main's own records.
 // Every non-planner session also gets the goals server: a worker token and its `--mcp-config` file
-// (`mcp/`); only `mark_task_done` is ever pre-allowed (the case table on `goalSpawnExtras`). A
+// (`mcp/`); of the worker tools only `mark_task_done` is pre-allowed (the case table on `goalSpawnExtras`). A
 // planner gets its prompt, a planner token bound to its goal and the three planner tools instead,
 // and is linked to nothing.
 // Never logs a title, a name, a path or a token (`code=` only).
@@ -95,8 +95,8 @@ function sharedGoalName(store: GoalsStore, tasks: readonly Task[]): string | nul
 /**
  * The extras for ONE spawn of `sessionId`. `previousSessionId` is the id this terminal's last
  * spawn minted (`LaunchOverride.lastSessionId`), null on its first spawn. Every non-planner spawn
- * gets the goals server (token + `--mcp-config`) while the hook port is ours; only
- * `mark_task_done` is ever pre-allowed.
+ * gets the goals server (token + `--mcp-config`) while the hook port is ours; of the worker tools
+ * only `mark_task_done` is pre-allowed.
  *
  * | Case                         | Links                                   | Block (open linked tasks) | `--allowedTools`         |
  * | planner spawn                | none (`plannerExtras`)                  | planner prompt            | its three                |
@@ -107,9 +107,9 @@ function sharedGoalName(store: GoalsStore, tasks: readonly Task[]): string | nul
  * | `mcp` null, port not ours, refused write | as above                    | without the tools line    | none                     |
  *
  * A non-null `previousSessionId` (a Reopen; a resume-terminal Reopen has it equal to `sessionId`)
- * has its goals token revoked and its config removed BEFORE the mint. Pre-allow, the tools line
- * and the config come together or not at all (also `noteMarkDone`). Each mint replaces any token
- * the session had.
+ * has its goals token revoked and its config removed BEFORE the mint. The tools line comes
+ * only with the config; the pre-allow only with both the config and the operator's choice (also
+ * `noteMarkDone`). Each mint replaces any token the session had.
  */
 export function goalSpawnExtras(
   deps: GoalSpawnDeps,
