@@ -1,13 +1,14 @@
 // The Sessions dialog's page list and its one scope rule (spec 2026-10-03 B). Kept out of the
 // component file (react-refresh/only-export-components) and pure, so it is tested without
 // rendering.
+import { PAST_SESSIONS_TERMS } from '../../copy/terms'
 import type { SessionsPage } from '../../stores/boardStore'
 import { ALL_SCOPE, type ScopeFilterValue } from '../ScopeFilter/scope'
 
 /** Page column order: the lists you manage first, the one-off action last. */
 export const SESSIONS_PAGES: readonly { id: SessionsPage; label: string }[] = [
   { id: 'active', label: 'Active' },
-  { id: 'past', label: 'Past' },
+  { id: 'past', label: PAST_SESSIONS_TERMS.short },
   { id: 'templates', label: 'Templates' },
   { id: 'import', label: 'Import' }
 ]

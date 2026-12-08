@@ -137,8 +137,11 @@ export const MEMORY_TERMS = {
  *  there, and an episode's way to its record in the Memory dialog. */
 export const PAST_SESSIONS_TERMS = {
   label: 'Past sessions',
+  /** The short name: the Sessions sheet's page and a Goals task row's archived session
+   *  (`<name> · Past`). */
+  short: 'Past',
   /** The history's load failed: the Past sessions page's Callout and the goal form's
-   *  `Worked on by` Callout. */
+   *  `Worked on by` Callout and a Goals task list's. */
   loadFailed: 'Could not load past sessions'
 } as const
 

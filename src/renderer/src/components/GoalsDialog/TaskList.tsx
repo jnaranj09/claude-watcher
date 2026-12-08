@@ -14,11 +14,17 @@
 // becomes a space, and Escape cancels the edit only. An empty or unchanged title saves nothing.
 // Open and edit state live in each row and are not kept.
 //
+// Archived sessions: a task row's session line (`TaskSessionLine`) names a linked session that is
+// no longer live by its Past sessions record, so the list loads the records once each time the set
+// of such links changes (a session ending while the sheet is open is one). Only a fresh copy: the
+// store's `loaded` stays true after its first load and nothing pushes exits. A failed load is a
+// Callout under the rows; the copy held meanwhile is drawn.
+//
 // Goals page polish (spec 2026-10-29): all of it — the caller's `head` (the progress bar) first —
 // sits in one darker box; `Plan with Claude` stays outside it, in the goal form.
 import { useEffect, useId, useRef, useState, type JSX, type ReactNode } from 'react'
 import { TASK_TITLE_MAX, type Task } from '../../../../shared/schemas/goal'
-import { GOAL_TERMS, SELECTION_TERMS } from '../../copy/terms'
+import { GOAL_TERMS, PAST_SESSIONS_TERMS, SELECTION_TERMS } from '../../copy/terms'
 import { useAsyncAction } from '../../hooks/useAsyncAction'
 import { goalErrorCopy, goalStartErrorCopy } from '../../lib/goalCopy'
 import {
@@ -28,7 +34,10 @@ import {
   startSessions,
   useGoals
 } from '../../stores/goalsStore'
+import { selectSessionsById, useBoard } from '../../stores/boardStore'
+import { loadPastSessions } from '../../stores/pastSessionsStore'
 import { Button } from '../Button/Button'
+import { Callout } from '../Callout/Callout'
 import { Checkbox } from '../Checkbox/Checkbox'
 import { ManageDialog, useManageDialogContext } from '../ManageDialog/ManageDialog'
 import { Switch } from '../Switch/Switch'
@@ -38,6 +47,7 @@ import { TextInput } from '../TextInput/TextInput'
 import styles from './GoalsDialog.module.css'
 import { LinkSessionMenu } from './LinkSessionMenu'
 import { TaskSessionLine } from './TaskSessionLine'
+import { notLiveLinkedIds } from './taskSessions'
 
 export interface TaskListProps {
   tasks: readonly Task[]
@@ -54,6 +64,9 @@ export function TaskList({ tasks, workspaceId, goalId, head }: TaskListProps): J
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
   const [markDone, setMarkDone] = useState(true)
   const switchId = useId()
+  const [pastLoadFailed, setPastLoadFailed] = useState(false)
+  // A string, so the effect runs when the set changes, not on every board update.
+  const notLiveKey = notLiveLinkedIds(tasks, useBoard(selectSessionsById)).join(' ')
   // A goal with no folder (made before folders were required, or a memory goal made for a session
   // with no folder) starts nothing: its tasks offer no select box and no start bar until it has
   // one. Daily tasks always can.
@@ -113,6 +126,18 @@ export function TaskList({ tasks, workspaceId, goalId, head }: TaskListProps): J
     }
   })
 
+  // `alive` drops a load that resolves after the list changed (the GoalForm precedent).
+  useEffect(() => {
+    if (notLiveKey === '') return
+    let alive = true
+    void loadPastSessions().then((ok) => {
+      if (alive) setPastLoadFailed(!ok)
+    })
+    return () => {
+      alive = false
+    }
+  }, [notLiveKey])
+
   return (
     <div className={styles.tasks} data-testid="task-list">
       {head}
@@ -150,6 +175,13 @@ export function TaskList({ tasks, workspaceId, goalId, head }: TaskListProps): J
           />
         ))}
       </ul>
+      {pastLoadFailed && notLiveKey !== '' && (
+        <Callout
+          tone="danger"
+          title={PAST_SESSIONS_TERMS.loadFailed}
+          testId="task-sessions-load-failed"
+        />
+      )}
       <TextInput
         testId="task-new-input"
         ariaLabel={GOAL_TERMS.newTask}
