@@ -9,7 +9,7 @@
 // `startPlanner` is the `goals:plan` body ("Plan with Claude"): one planner session on a goal,
 // through the same seam and the same folder fallback, refused while the hook port is not ours.
 //
-// `goalSpawnExtras` runs inside every actual spawn of such a session (`rawClaudeSpawn`): it links
+// `goalSpawnExtras` runs inside every spawn (`rawClaudeSpawn`): it links
 // the tasks to the freshly minted session id and writes the prompt block from main's own records.
 // Every non-planner session also gets the goals server: a worker token and its `--mcp-config` file
 // (`mcp/`); only `mark_task_done` is ever pre-allowed (the case table on `goalSpawnExtras`). A
@@ -57,7 +57,7 @@ const MARK_TASK_DONE_ALLOWED = `mcp__${MCP_SERVER_NAME}__${MARK_TASK_DONE}`
 /** A planner's three tools, comma-separated in the one `--allowedTools` value. */
 const PLANNER_ALLOWED = PLANNER_TOOLS.map((tool) => `mcp__${MCP_SERVER_NAME}__${tool}`).join(',')
 
-/** What a spawn needs to hand a session `mark_task_done`. */
+/** What a spawn needs to hand a session the goals server. */
 export interface GoalMcpSpawn {
   /** SEC-6: only while THIS process holds the hook port, which serves the endpoint. */
   hookListening(): boolean
@@ -74,7 +74,7 @@ export interface GoalMcpSpawn {
 
 export interface GoalSpawnDeps {
   store: GoalsStore
-  /** null = no session gets the tool (tests of the block alone). */
+  /** null = no session gets the goals server (tests of the block alone). */
   mcp: GoalMcpSpawn | null
   /** A planner's session lines: the cleaned name of a session that worked on its goal, or null
    *  (`sessionNameOf`). */
@@ -119,11 +119,11 @@ export function goalSpawnExtras(
   previousSessionId: string | null
 ): GoalSpawnExtras {
   const { store, mcp } = deps
-  if (goalLaunch?.kind === 'planner') return plannerExtras(deps, sessionId, goalLaunch.goalId)
   if (mcp !== null && previousSessionId !== null) {
     mcp.tokens.revoke(previousSessionId)
     mcp.configs.remove(previousSessionId)
   }
+  if (goalLaunch?.kind === 'planner') return plannerExtras(deps, sessionId, goalLaunch.goalId)
   if (goalLaunch !== null) {
     const carried =
       previousSessionId === null

@@ -113,6 +113,30 @@ describe('goalSpawnExtras — the spawn cases', () => {
     expect(m.tokens.resolve(old)).toBeNull()
   })
 
+  it('a planner Reopen revokes the previous id token and removes its config, before the new write', () => {
+    const { store } = seed()
+    const goalId = store.view().goals[0]?.id ?? ''
+    const order: string[] = []
+    const m = mcp({
+      configs: {
+        write: () => (order.push('write'), '/cfg/p2.json'),
+        remove: (id) => void order.push(`remove ${id}`)
+      }
+    })
+    const old = m.tokens.mint({ sessionId: 'p1', workspaceId: 'w1', mode: 'planner', goalId })
+    const extras = run(m, store, 'p2', { kind: 'planner', goalId }, false, 'p1')
+    expect(order).toEqual(['remove p1', 'write'])
+    expect(m.tokens.resolve(old)).toBeNull()
+    expect(extras.mcpConfigPath).toBe('/cfg/p2.json')
+  })
+
+  it('a fresh launch is never pre-allowed, even when the id was noted before (resume guard)', () => {
+    const { store } = seed()
+    const m = mcp({ pastTasksMarkDone: () => true })
+    m.tokens.noteMarkDone('sess-1')
+    expect(run(m, store, 'sess-1', null, false, null).allowedTools).toBeNull()
+  })
+
   it('a worker Reopen carries open tasks, block with the tools line, mark_task_done allowed', () => {
     const { store, t1, t2 } = seed()
     run(mcp(), store, 'sess-1', worker([t1, t2]), false, null)
