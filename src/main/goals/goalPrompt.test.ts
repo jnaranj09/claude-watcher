@@ -16,7 +16,7 @@ import { SESSION_NAME_MAX_LENGTH } from '../../shared/schemas/launch'
 
 // A 200-char title (TASK_TITLE_MAX) full of quotes, `$(...)` and backticks. This layer does no
 // shell escaping (that is claudeBin's, at spawn; the planner budget only measures with
-// `shellQuote`), and only names are cleaned (`promptSafeName`): a title reaches the block unchanged.
+// `shellQuote`), and names and titles are cleaned (`promptSafeName`): a `"` reaches the block as `’`.
 const HOSTILE_TITLE = '"$(touch pwned) `id` \' '.repeat(9).slice(0, 200)
 
 describe('buildWorkerPrompt', () => {
@@ -26,45 +26,45 @@ describe('buildWorkerPrompt', () => {
   ]
 
   it('names the goal, lists each task with its id, and ends with the mark-done line', () => {
-    expect(buildWorkerPrompt({ goalName: 'Ship v2', tasks, markDone: true })).toBe(
+    expect(buildWorkerPrompt({ goalName: 'Ship v2', tasks, hasGoalTools: true })).toBe(
       [
         'This session works on goal "Ship v2". Its tasks:',
         '- [t1] Write the parser',
         '- [t2] Add the test',
-        'When you finish a task, call the mark_task_done tool with its id.'
+        'When you finish a task, call mark_task_done with its id. You can also close, reopen, rename or add tasks and rename a goal you work on; list_goals shows them.'
       ].join('\n')
     )
   })
 
   it('with no goal, opens with the tasks-only line', () => {
-    expect(buildWorkerPrompt({ goalName: null, tasks, markDone: true })).toBe(
+    expect(buildWorkerPrompt({ goalName: null, tasks, hasGoalTools: true })).toBe(
       [
         'This session works on these tasks:',
         '- [t1] Write the parser',
         '- [t2] Add the test',
-        'When you finish a task, call the mark_task_done tool with its id.'
+        'When you finish a task, call mark_task_done with its id. You can also close, reopen, rename or add tasks and rename a goal you work on; list_goals shows them.'
       ].join('\n')
     )
   })
 
-  it('a 200-char title with quotes, $(…) and backticks reaches the block byte for byte', () => {
+  it('a 200-char title with quotes, $(…) and backticks reaches the block cleaned', () => {
     expect(HOSTILE_TITLE).toHaveLength(200)
     const text = buildWorkerPrompt({
       goalName: 'Ship v2',
       tasks: [{ id: 't1', title: HOSTILE_TITLE }],
-      markDone: true
+      hasGoalTools: true
     })
     expect(text).toBe(
       [
         'This session works on goal "Ship v2". Its tasks:',
-        `- [t1] ${HOSTILE_TITLE}`,
-        'When you finish a task, call the mark_task_done tool with its id.'
+        `- [t1] ${HOSTILE_TITLE.replaceAll('"', '’').trimEnd()}`,
+        'When you finish a task, call mark_task_done with its id. You can also close, reopen, rename or add tasks and rename a goal you work on; list_goals shows them.'
       ].join('\n')
     )
   })
 
-  it('with markDone false, has no last line', () => {
-    expect(buildWorkerPrompt({ goalName: 'Ship v2', tasks, markDone: false })).toBe(
+  it('with hasGoalTools false, has no last line', () => {
+    expect(buildWorkerPrompt({ goalName: 'Ship v2', tasks, hasGoalTools: false })).toBe(
       [
         'This session works on goal "Ship v2". Its tasks:',
         '- [t1] Write the parser',
@@ -74,7 +74,7 @@ describe('buildWorkerPrompt', () => {
   })
 
   it('a `"`, `[` or `]` in the goal name becomes `’`, `(` or `)`', () => {
-    expect(buildWorkerPrompt({ goalName: 'Fix "a" [x]', tasks, markDone: false })).toBe(
+    expect(buildWorkerPrompt({ goalName: 'Fix "a" [x]', tasks, hasGoalTools: false })).toBe(
       [
         'This session works on goal "Fix ’a’ (x)". Its tasks:',
         '- [t1] Write the parser',
@@ -84,8 +84,29 @@ describe('buildWorkerPrompt', () => {
   })
 
   it('a U+2028 or U+2029 in the goal name (operator or memory goal) becomes a space', () => {
-    const text = buildWorkerPrompt({ goalName: 'a\u2028b\u2029c', tasks, markDone: false })
+    const text = buildWorkerPrompt({ goalName: 'a\u2028b\u2029c', tasks, hasGoalTools: false })
     expect(text.split('\n')[0]).toBe('This session works on goal "a b c". Its tasks:')
+  })
+})
+
+describe('session-written text in a prompt', () => {
+  it('a session-written title cannot fake an id or close a quote in the worker or planner block', () => {
+    const title = 'Fix "a" [t9] now'
+    const worker = buildWorkerPrompt({
+      goalName: 'G',
+      tasks: [{ id: 't1', title }],
+      hasGoalTools: false
+    })
+    const planner = buildPlannerPrompt({
+      goalName: 'G',
+      tasks: [{ id: 't1', title, status: 'open' }],
+      sessions: []
+    }).text
+    for (const text of [worker, planner]) {
+      expect(text).toContain('Fix ’a’ (t9) now')
+      expect(text).not.toContain('[t9]')
+      expect(text).not.toContain('"a"')
+    }
   })
 })
 

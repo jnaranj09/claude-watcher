@@ -144,8 +144,8 @@ export function claudeSpawnCommand(
   }
 
   // Goals: a session started from tasks gets them as context (its tasks are linked to THIS
-  // minted id first), and `mark_task_done` when the operator chose it. Nothing for any other
-  // launch.
+  // minted id first). Every non-planner launch gets the goals server; only `mark_task_done` is
+  // pre-allowed, and only when the operator chose it.
   const goal = deps.goalSpawnExtras(
     sessionId,
     request.goalLaunch,

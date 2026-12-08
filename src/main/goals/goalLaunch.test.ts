@@ -416,7 +416,7 @@ describe('goalSpawnExtras — mark_task_done over MCP', () => {
       null
     )
     expect(extras.appendPrompt).toContain(
-      'When you finish a task, call the mark_task_done tool with its id.'
+      'When you finish a task, call mark_task_done with its id. You can also close, reopen, rename or add tasks and rename a goal you work on; list_goals shows them.'
     )
     expect(extras.mcpConfigPath).toBe('/cfg/sess-1.json')
     expect(extras.allowedTools).toBe('mcp__claude-watcher__mark_task_done')
@@ -424,7 +424,6 @@ describe('goalSpawnExtras — mark_task_done over MCP', () => {
     expect(m.written[0]?.url).toBe(URL)
     expect(m.tokens.resolve(m.written[0]?.token ?? '')).toEqual({
       sessionId: 'sess-1',
-      workspaceId: 'w1',
       mode: 'worker'
     })
   })
@@ -449,7 +448,7 @@ describe('goalSpawnExtras — mark_task_done over MCP', () => {
     expect(lines).toEqual(['[claude-watcher][goals] code=mcp_hook_port_not_ours'])
   })
 
-  it('markDone off: no line, no MCP fields, no token', () => {
+  it('markDone off: the server and the tools line, but nothing pre-allowed', () => {
     const { store, t1 } = seed()
     const m = mcp()
     const extras = goalSpawnExtras(
@@ -459,9 +458,11 @@ describe('goalSpawnExtras — mark_task_done over MCP', () => {
       false,
       null
     )
-    expect(extras.appendPrompt).not.toContain('mark_task_done')
-    expect([extras.mcpConfigPath, extras.allowedTools]).toEqual([null, null])
-    expect(m.written).toEqual([])
+    expect(extras.appendPrompt).toContain('When you finish a task, call mark_task_done')
+    expect(extras.mcpConfigPath).toBe('/cfg/sess-1.json')
+    expect(extras.allowedTools).toBeNull()
+    expect(m.written).toHaveLength(1)
+    expect(m.tokens.markDoneFor('sess-1')).toBe(false)
   })
 
   it('a config file the disk refuses: no line, no flags, and the minted token is revoked', () => {
@@ -572,16 +573,28 @@ describe('goalSpawnExtras — mark_task_done over MCP', () => {
       true,
       null
     )
-    expect(without.mcpConfigPath).toBeNull()
-    expect(flagged.mcpConfigPath).toBe('/cfg/sess-old.json')
+    expect(without.allowedTools).toBeNull()
+    expect(flagged.allowedTools).toBe('mcp__claude-watcher__mark_task_done')
   })
 
-  it('a session with no open task gets no token', () => {
+  it('a session with no open task gets the server and no block', () => {
     const { store, t1 } = seed()
     const m = mcp()
     store.setTaskStatus(t1, 'done', 'operator')
-    goalSpawnExtras({ store, mcp: m, sessionName: () => null }, 'sess-1', worker([t1]), false, null)
-    expect(m.written).toEqual([])
+    const extras = goalSpawnExtras(
+      { store, mcp: m, sessionName: () => null },
+      'sess-1',
+      worker([t1]),
+      false,
+      null
+    )
+    expect(extras.appendPrompt).toBeNull()
+    expect(extras.mcpConfigPath).toBe('/cfg/sess-1.json')
+    expect(m.written).toHaveLength(1)
+    expect(m.tokens.resolve(m.written[0]?.token ?? '')).toEqual({
+      sessionId: 'sess-1',
+      mode: 'worker'
+    })
   })
 
   it('a planner gets its prompt, a planner token bound to its goal, and the three planner tools', () => {

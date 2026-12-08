@@ -1,7 +1,7 @@
 // What a launched card carries beside the reducer: its pending rename (pendingTitles.ts), its
 // Context setup (mods/sessionSetup.ts), its hook channel token and `--settings` file
-// (hooks/hookChannel.ts, hooks/hookSettingsFile.ts), and for a session started from goal tasks its task links,
-// MCP token and `--mcp-config` file (goals/), and for a planner its proposal (goals/proposals.ts),
+// (hooks/hookChannel.ts, hooks/hookSettingsFile.ts), and for a session with task links its task links, and for every non-planner session its
+// goals MCP token and `--mcp-config` file (goals/), and for a planner its proposal (goals/proposals.ts),
 // and with memory on its memory token, config file and activity record, what its conversation
 // window was already told by recall (`memoryRecall.ts`), the origin of the items and commands it
 // saved, and its save state (memory/), and with the phone remote on its files token, config file,
@@ -76,7 +76,7 @@ export function moveCardState(deps: CardStateDeps, oldId: string, newId: string)
   deps.hookChannel.rebind(oldId, newId)
   deps.hookSettingsFiles.rebind(oldId, newId)
   // The same claude keeps its loaded MCP configs: its tokens and files now belong to the new id,
-  // and its tasks follow, so the card line, `mark_task_done`, the memory tools and `send_to_phone`
+  // and its tasks follow, so the card line, the goals tools, the memory tools and `send_to_phone`
   // keep working.
   deps.goals?.rebindSession(oldId, newId)
   deps.tokens.rebind(oldId, newId)

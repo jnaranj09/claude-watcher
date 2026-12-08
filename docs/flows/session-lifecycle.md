@@ -1,5 +1,6 @@
 ---
 flow: session-lifecycle
+checked: 2026-12-07 — launchSession.ts: a comment now says every non-planner launch gets the goals server; the lifecycle is unchanged
 covers:
   - src/main/hub/sessionHub.ts
   - src/main/pty/launchSession.ts

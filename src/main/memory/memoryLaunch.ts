@@ -263,6 +263,15 @@ export function liveSessionMeta(source: {
   }
 }
 
+/** The goals MCP's `sessionWorkspace`: the workspace of the session's card NOW, null when no board
+ *  holds it. `index.ts` and the composition test both hand `createMcpTools` this, so a changed
+ *  argument turns a test red. */
+export function liveCardWorkspace(
+  sessionMeta: (sessionId: string) => Pick<MemorySessionMeta, 'workspaceId'> | null
+): (sessionId: string) => string | null {
+  return (sessionId) => sessionMeta(sessionId)?.workspaceId ?? null
+}
+
 /** One memory step beside a session-engine step: a throw is logged by code and never reaches the
  *  engine (the store already reported a refused write to storage health). */
 export function memoryStep(log: (line: string) => void, code: string, step: () => void): void {

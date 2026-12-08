@@ -1,20 +1,22 @@
 // The tools the goals MCP endpoint serves, by grant mode (spec 2026-10-19 goals, Claude
-// integration). A worker session started from tasks with "Claude can mark tasks done" on gets one
-// tool, `mark_task_done`. A planner gets three: `list_tasks`, `create_task`, `propose_split`, all
-// bound to the goal it was launched on (the grant's `goalId`; no tool takes a goal id). A planner
-// never gets `mark_task_done`, and a worker never gets a planner tool: a name the grant does not
-// hold is `invalid_params`, like an unknown one.
+// integration; spec 2026-12-07 goal session authority). A worker (every non-planner session) gets
+// the seven tools of `workerTools.ts`. A planner gets three: `list_tasks`, `create_task`,
+// `propose_split`, all bound to the goal it was launched on (the grant's `goalId`; no tool takes a
+// goal id). A planner never gets a worker tool, and a worker never gets a planner tool: a name the
+// grant does not hold is `invalid_params`, like an unknown one.
 //
-// Authority for `mark_task_done` is the task's CURRENT links: it changes a task only when its
-// `sessionIds` holds the calling session and it sits in the grant's workspace. Unlinking revokes
-// it. A planner's goal must still exist in the grant's workspace (`goal_not_found`); `create_task`
-// goes through `TaskSaveSchema`, the same title rules as the sheet (`title_invalid`); and
-// `propose_split` names only that goal's OPEN tasks (`task_not_in_goal`), each once
-// (`task_repeated`), or nothing is stored. Planner-written titles reach later sessions' prompts;
-// the operator sees every task in the sheet and accepts the split first.
+// Authority for a worker's tools is the task's and goal's CURRENT links plus the card's CURRENT
+// workspace, read at every call (`goalAuthority.ts`, `workerTools.ts`): a link added after launch
+// works at the next call, an unlink or a card move ends it at once. `mark_task_done` keeps its
+// linked-only right. A planner's goal must still exist in the grant's workspace
+// (`goal_not_found`); `create_task` goes through `TaskSaveSchema`, the same title rules as the
+// sheet (`title_invalid`); and `propose_split` names only that goal's OPEN tasks
+// (`task_not_in_goal`), each once (`task_repeated`), or nothing is stored. Planner-written titles
+// reach later sessions' prompts; the operator sees every task in the sheet and accepts the split
+// first.
 //
 // A refusal is a short code and never echoes a title or an id. Every argument passes a strict Zod
-// schema first (fail closed: `invalid_params`). Only `list_tasks`' result carries titles, and only
+// schema first (fail closed: `invalid_params`). Only `list_tasks`' and `list_goals`' results carry titles, and only
 // to the session: results are never logged (`mcp/mcpEndpoint.ts` logs the code).
 import { z } from 'zod'
 import {
@@ -23,37 +25,43 @@ import {
   TaskSaveSchema,
   type Goal
 } from '../../../shared/schemas/goal'
-import type { GoalsStore } from '../../persistence/goals'
 import type { Proposals } from '../proposals'
 import type { Grant } from './goalTokens'
 import type { McpToolDef, McpToolOutcome, McpTools } from '../../mcp/mcpEndpoint'
+import {
+  ADD_TASK,
+  CLOSE_TASK,
+  LIST_GOALS,
+  MARK_TASK_DONE,
+  RENAME_GOAL,
+  RENAME_TASK,
+  REOPEN_TASK,
+  WORKER_TOOLS,
+  createWorkerTools,
+  ok,
+  refused,
+  type ToolsStore
+} from './workerTools'
 
-export const MARK_TASK_DONE = 'mark_task_done'
+export {
+  ADD_TASK,
+  CLOSE_TASK,
+  LIST_GOALS,
+  MARK_TASK_DONE,
+  RENAME_GOAL,
+  RENAME_TASK,
+  REOPEN_TASK,
+  WORKER_TOOLS
+}
 export const LIST_TASKS = 'list_tasks'
 export const CREATE_TASK = 'create_task'
 export const PROPOSE_SPLIT = 'propose_split'
 /** The planner's tools, in the order `tools/list` gives them. */
 export const PLANNER_TOOLS = [LIST_TASKS, CREATE_TASK, PROPOSE_SPLIT] as const
-/** Task ids are main's own short ids; anything longer is not one. */
-const TASK_ID_MAX = 200
-
-const MarkTaskDoneArgsSchema = z.object({ taskId: z.string().min(1).max(TASK_ID_MAX) }).strict()
 const ListTasksArgsSchema = z.object({}).strict()
 /** The shape only; the title's rules are `TaskSaveSchema`'s (one boundary for every title). */
 const CreateTaskArgsSchema = z.object({ title: z.string() }).strict()
 const ProposeSplitArgsSchema = z.object({ groups: z.unknown() }).strict()
-
-const MARK_TASK_DONE_DEF: McpToolDef = {
-  name: MARK_TASK_DONE,
-  description:
-    "Mark one of this session's tasks done, by the id shown in its task list. Call it when the task is finished.",
-  inputSchema: {
-    type: 'object',
-    properties: { taskId: { type: 'string', description: 'The task id, as listed.' } },
-    required: ['taskId'],
-    additionalProperties: false
-  }
-}
 
 const LIST_TASKS_DEF: McpToolDef = {
   name: LIST_TASKS,
@@ -101,38 +109,17 @@ const PROPOSE_SPLIT_DEF: McpToolDef = {
   }
 }
 
-const refused = (code: string): McpToolOutcome => ({
-  kind: 'result',
-  text: code,
-  isError: true,
-  code
-})
-
-const ok = (text: string): McpToolOutcome => ({ kind: 'result', text, isError: false })
-
-type ToolsStore = Pick<GoalsStore, 'view' | 'setTaskStatus' | 'addTaskFromSession'>
 type PlannerGrant = Extract<Grant, { mode: 'planner' }>
 
 /** `store` is read per call: the goals store exists only after app-ready. */
 export function createMcpTools(
   store: () => ToolsStore,
-  proposals: Pick<Proposals, 'set'>
+  proposals: Pick<Proposals, 'set'>,
+  /** The card's CURRENT workspace, read per worker call; null = no live card. Planner calls never
+   *  read it. */
+  sessionWorkspace: (sessionId: string) => string | null
 ): McpTools<Grant> {
-  function markTaskDone(args: unknown, grant: Grant): McpToolOutcome {
-    const parsed = MarkTaskDoneArgsSchema.safeParse(args)
-    if (!parsed.success) return { kind: 'invalid_params' }
-    const goals = store()
-    const task = goals.view().tasks.find((t) => t.id === parsed.data.taskId)
-    if (task === undefined) return refused('task_not_found')
-    if (task.workspaceId !== grant.workspaceId || !task.sessionIds.includes(grant.sessionId)) {
-      return refused('task_not_linked')
-    }
-    // Already done: succeeds and changes nothing (spec, Assumed). By 'session', the store keeps
-    // the change and reports the disk; it never throws for a disk failure.
-    if (task.status !== 'done') goals.setTaskStatus(task.id, 'done', 'session')
-    return ok('done')
-  }
-
+  const worker = createWorkerTools(store, sessionWorkspace)
   /** The planner's goal, only while it still exists in the grant's workspace. */
   function goalOf(grant: PlannerGrant): Goal | null {
     const goal = store()
@@ -195,25 +182,38 @@ export function createMcpTools(
     return ok('proposed')
   }
 
+  function callPlanner(name: string, args: unknown, grant: PlannerGrant): McpToolOutcome {
+    switch (name) {
+      case LIST_TASKS:
+        return listTasks(args, grant)
+      case CREATE_TASK:
+        return createTask(args, grant)
+      case PROPOSE_SPLIT:
+        return proposeSplit(args, grant)
+      default:
+        return { kind: 'invalid_params' }
+    }
+  }
+
   return {
     list(grant) {
-      return grant.mode === 'worker'
-        ? [MARK_TASK_DONE_DEF]
-        : [LIST_TASKS_DEF, CREATE_TASK_DEF, PROPOSE_SPLIT_DEF]
+      switch (grant.mode) {
+        case 'worker':
+          return worker.defs
+        case 'planner':
+          return [LIST_TASKS_DEF, CREATE_TASK_DEF, PROPOSE_SPLIT_DEF]
+        default:
+          return grant satisfies never
+      }
     },
     call(name, args, grant) {
-      if (grant.mode === 'worker') {
-        return name === MARK_TASK_DONE ? markTaskDone(args, grant) : { kind: 'invalid_params' }
-      }
-      switch (name) {
-        case LIST_TASKS:
-          return listTasks(args, grant)
-        case CREATE_TASK:
-          return createTask(args, grant)
-        case PROPOSE_SPLIT:
-          return proposeSplit(args, grant)
+      switch (grant.mode) {
+        case 'worker':
+          return worker.call(name, args, grant.sessionId)
+        case 'planner':
+          return callPlanner(name, args, grant)
         default:
-          return { kind: 'invalid_params' }
+          return grant satisfies never
       }
     }
   }

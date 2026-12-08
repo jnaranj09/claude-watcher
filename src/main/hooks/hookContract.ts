@@ -77,7 +77,7 @@ export const MOD_PROMPT_PATH = '/mod/prompt'
  *  (`hookServer.ts`). */
 export const MCP_PATH_PREFIX = '/mcp/'
 
-/** The goals MCP endpoint (`mark_task_done`, the planner's tools), on the hook listener behind a
+/** The goals MCP endpoint (the seven worker tools, the planner's three), on the hook listener behind a
  *  per-launch bearer token (spec 2026-10-19 goals; `mcp/mcpEndpoint.ts`, `goals/mcp/mcpTools.ts`). */
 export const GOALS_MCP_PATH = `${MCP_PATH_PREFIX}goals`
 

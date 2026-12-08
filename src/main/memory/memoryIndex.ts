@@ -84,10 +84,11 @@ function tasksLeftLine(n: number): string[] {
 const LEFT_WITH = { operator: 'left with you', session: 'left with the session' } as const
 
 /** `last seen` counts from the day a session last saw the task open, else the day it was made. A
- *  part with no value is left out. */
+ *  part with no value is left out. The title's `·` becomes `-` (a session can write a title over
+ *  MCP; it cannot fake a field). */
 function taskLine(task: IndexTask, now: number): string {
   return [
-    `- ${oneLine(task.title)}`,
+    `- ${oneLine(task.title).replaceAll('·', '-')}`,
     `open since ${formatDay(task.createdAt)}`,
     `last seen ${daysAgo(localDaysBetween(task.lastSeenAt ?? task.createdAt, now))}`,
     ...(task.leftWith === null ? [] : [LEFT_WITH[task.leftWith]]),
@@ -124,7 +125,8 @@ const SECOND_PASS: readonly KeyReason[] = [
 ]
 
 /** A group's heading, read by a model; a name goes through `oneLine`, the heading through
- *  `wrapperSafe`. */
+ *  `wrapperSafe`. The goal name sits inside quotes and a session can write it (`rename_goal`), so its
+ *  `"` becomes `’` (as `promptSafeName` does in the worker block). */
 function groupHeading(reason: KeyReason, names: IndexNames): string {
   switch (reason) {
     case 'task':
@@ -132,7 +134,7 @@ function groupHeading(reason: KeyReason, names: IndexNames): string {
     case 'goal':
       return names.goal === null
         ? "## Saved for this session's goal"
-        : wrapperSafe(`## Saved for goal "${oneLine(names.goal)}"`)
+        : wrapperSafe(`## Saved for goal "${oneLine(names.goal).replaceAll('"', '’')}"`)
     case 'folder':
       return '## Saved in this folder'
     case 'folder_above':

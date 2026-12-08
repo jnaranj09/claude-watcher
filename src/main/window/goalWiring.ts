@@ -6,8 +6,9 @@ import type { RemovalReason } from '../pty/launchRemoval'
 import { applyRemovalReason, type PastSessionsWriteSeam } from '../persistence/pastSessionRecord'
 import type { GoalTokens } from '../goals/mcp/goalTokens'
 
-/** The removal chokepoint's history write: an archive records whether the session had
- *  `mark_task_done` this run (`tokens.markDoneFor`), so a Resume after a restart can grant it. */
+/** The removal chokepoint's history write: an archive records whether the session
+ *  could run `mark_task_done` without asking this run (`tokens.markDoneFor`), so a Resume after a
+ *  restart can pre-allow it again. */
 export function recordRemoval(
   deps: {
     pastSessions: PastSessionsWriteSeam | null
