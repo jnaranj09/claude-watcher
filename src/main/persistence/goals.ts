@@ -29,9 +29,11 @@ import {
   EMPTY_GOALS_FILE,
   GOAL_FOLDER_MISSING,
   GOALS_FILE_VERSION,
+  GoalNameSchema,
   GoalSchema,
   GoalsFileSchema,
   TaskSchema,
+  TaskTitleSchema,
   type Goal,
   type GoalFileProblem,
   type GoalSaveRequest,
@@ -176,6 +178,13 @@ export interface GoalsStore {
   /** A planner session's `create_task`: a NEW task (`req.id` is ignored). Throws goalNotFound /
    *  workspaceMismatch; a refused write is reported, not thrown (the change holds for this run). */
   addTaskFromSession(req: TaskSaveRequest): Task
+  /** A session's `rename_goal`: only `name` changes, like `addTaskFromSession` a session write (a
+   *  refused write is reported, not thrown; one emit). The name is parsed (trimmed) first and a
+   *  bad one throws before anything is kept; an unknown id throws goalNotFound; the same name
+   *  after the trim writes and emits nothing. */
+  renameGoalFromSession(goalId: string, name: string): void
+  /** A session's `rename_task`: the same for a task's `title` (throws taskNotFound). */
+  renameTaskFromSession(taskId: string, title: string): void
   removeTask(id: string): GoalsView
   /** done stamps `doneAt`/`doneBy`; open clears both; the status it already has changes nothing. */
   setTaskStatus(id: string, status: TaskStatus, by: TaskDoneBy): GoalsView
@@ -443,6 +452,20 @@ export function createGoalsStore(options: GoalsStoreOptions = {}): GoalsStore {
     const saved = freshTask(req)
     apply({ tasks: [...tasks, saved] })
     return saved
+  }
+
+  function renameGoalFromSession(goalId: string, name: string): void {
+    const parsed = GoalNameSchema.parse(name)
+    const goal = goalOf(goalId)
+    if (goal.name === parsed) return
+    apply({ goals: goals.map((g) => (g.id === goalId ? { ...g, name: parsed } : g)) })
+  }
+
+  function renameTaskFromSession(taskId: string, title: string): void {
+    const parsed = TaskTitleSchema.parse(title)
+    const task = taskOf(taskId)
+    if (task.title === parsed) return
+    apply({ tasks: tasks.map((t) => (t.id === taskId ? { ...t, title: parsed } : t)) })
   }
 
   /** A task built from a session's words: the schema checks it before it is kept, so a refused
@@ -879,6 +902,8 @@ export function createGoalsStore(options: GoalsStoreOptions = {}): GoalsStore {
     setSaveToFile,
     saveTask,
     addTaskFromSession,
+    renameGoalFromSession,
+    renameTaskFromSession,
     addTaskFromExtraction,
     updateTaskFromExtraction,
     reportTask,

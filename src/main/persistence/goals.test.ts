@@ -669,3 +669,101 @@ describe('tasks from memory extraction', () => {
     })
   })
 })
+
+describe('session renames', () => {
+  function seeded(): ReturnType<typeof make> & { goalId: string; taskId: string } {
+    const m = make()
+    const goalId = m.store.saveGoal({ workspaceId: 'w1', name: 'Ship v2' }, '/work').saved.id
+    const taskId = m.store.saveTask({ workspaceId: 'w1', goalId, title: 'Old title' }).saved.id
+    m.fired.length = 0
+    return { ...m, goalId, taskId }
+  }
+
+  function refused(): {
+    store: ReturnType<typeof createGoalsStore>
+    report: ReturnType<typeof vi.fn>
+    fired: GoalsView[]
+    goalId: string
+    taskId: string
+  } {
+    const fake = fakeBlob(undefined)
+    const report = vi.fn()
+    let n = 0
+    const store = createGoalsStore({
+      blobStore: fake.blobStore,
+      log: () => {},
+      report,
+      newId: () => `id${++n}`,
+      now: () => 7
+    })
+    const goalId = store.saveGoal({ workspaceId: 'w1', name: 'Ship v2' }, '/work').saved.id
+    const taskId = store.saveTask({ workspaceId: 'w1', goalId, title: 'Old title' }).saved.id
+    fake.blobStore.write = () => {
+      throw new Error('disk full')
+    }
+    const fired: GoalsView[] = []
+    store.onChange((v) => fired.push(v))
+    return { store, report, fired, goalId, taskId }
+  }
+
+  it('renameGoalFromSession keeps a refused write, reports write_failed, emits once and does not throw', () => {
+    const { store, report, fired, goalId } = refused()
+    expect(() => store.renameGoalFromSession(goalId, 'Ship v3')).not.toThrow()
+    expect(store.view().goals[0]?.name).toBe('Ship v3')
+    expect(report).toHaveBeenCalledWith('write_failed')
+    expect(fired).toHaveLength(1)
+  })
+
+  it('renameTaskFromSession keeps a refused write, reports write_failed, emits once and does not throw', () => {
+    const { store, report, fired, taskId } = refused()
+    expect(() => store.renameTaskFromSession(taskId, 'New title')).not.toThrow()
+    expect(store.view().tasks[0]?.title).toBe('New title')
+    expect(report).toHaveBeenCalledWith('write_failed')
+    expect(fired).toHaveLength(1)
+  })
+
+  it('a bad name or title throws before anything is kept', () => {
+    const { store, fired, goalId, taskId } = seeded()
+    const before = structuredClone(store.view())
+    for (const bad of ['', 'a'.repeat(81), 'a\u0007b']) {
+      expect(() => store.renameGoalFromSession(goalId, bad)).toThrow()
+    }
+    for (const bad of ['', 'a'.repeat(201), 'a\u0007b']) {
+      expect(() => store.renameTaskFromSession(taskId, bad)).toThrow()
+    }
+    expect(store.view()).toEqual(before)
+    expect(fired).toHaveLength(0)
+  })
+
+  it('a same-value rename (after trim) does not write or emit', () => {
+    const { store, fake, fired, goalId, taskId } = seeded()
+    const written = structuredClone(fake.current())
+    fake.blobStore.write = () => {
+      throw new Error('must not write')
+    }
+    store.renameGoalFromSession(goalId, '  Ship v2  ')
+    store.renameTaskFromSession(taskId, ' Old title ')
+    expect(fired).toHaveLength(0)
+    expect(store.view().goals[0]?.name).toBe('Ship v2')
+    expect(fake.current()).toEqual(written)
+  })
+
+  it('an unknown id throws goal_not_found / task_not_found', () => {
+    const { store, fired } = seeded()
+    expect(() => store.renameGoalFromSession('gone', 'x')).toThrow(GOAL_ERROR.goalNotFound)
+    expect(() => store.renameTaskFromSession('gone', 'x')).toThrow(GOAL_ERROR.taskNotFound)
+    expect(fired).toHaveLength(0)
+  })
+
+  it('a rename changes only name / title', () => {
+    const { store, fake, fired, goalId, taskId } = seeded()
+    const goal = structuredClone(store.view().goals[0])
+    const task = structuredClone(store.view().tasks[0])
+    store.renameGoalFromSession(goalId, 'Renamed goal')
+    store.renameTaskFromSession(taskId, 'Renamed task')
+    expect(store.view().goals[0]).toEqual({ ...goal, name: 'Renamed goal' })
+    expect(store.view().tasks[0]).toEqual({ ...task, title: 'Renamed task' })
+    expect(fake.current().goals[0]?.name).toBe('Renamed goal')
+    expect(fired).toHaveLength(2)
+  })
+})
