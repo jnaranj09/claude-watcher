@@ -3,17 +3,21 @@
 // Built on the app's session token store (`mcp/sessionTokens.ts`: one token per launch, memory
 // only, a sha256 digest compared with `timingSafeEqual`, never logged). The grant says which
 // session calls and in which mode; the goals endpoint (`mcp/mcpEndpoint.ts`) resolves it on every
-// request. On top of the store it remembers, for the whole run, which sessions got
-// `mark_task_done`.
+// request. A worker grant holds only the session id: its rights are read from the links and the
+// card's workspace at each call (`goalAuthority.ts`), never kept on the grant. On top of the store
+// it remembers, for the whole run, which sessions were pre-allowed `mark_task_done` (the spawn
+// says so with `noteMarkDone`; a mint alone does not).
 import { createSessionTokens, type SessionTokens } from '../../mcp/sessionTokens'
 
 export type Grant =
-  | { sessionId: string; workspaceId: string; mode: 'worker' }
+  | { sessionId: string; mode: 'worker' }
   | { sessionId: string; workspaceId: string; mode: 'planner'; goalId: string }
 
 export interface GoalTokens extends SessionTokens<Grant> {
-  /** Whether this session was given `mark_task_done` in this run, revoked or not: a resume of it
-   *  in the same run gets the tool again. */
+  /** Record that this session runs `mark_task_done` without asking, for the whole run. */
+  noteMarkDone(sessionId: string): void
+  /** Whether this session was pre-allowed `mark_task_done` in this run, revoked or not: a resume
+   *  of it in the same run gets the pre-allow again. */
   markDoneFor(sessionId: string): boolean
 }
 
@@ -24,10 +28,9 @@ export function createGoalTokens(randomHex?: () => string): GoalTokens {
   const markDone = new Set<string>()
 
   return {
-    mint(grant) {
-      const token = tokens.mint(grant)
-      if (grant.mode === 'worker') markDone.add(grant.sessionId)
-      return token
+    mint: (grant) => tokens.mint(grant),
+    noteMarkDone(sessionId) {
+      markDone.add(sessionId)
     },
     resolve: (token) => tokens.resolve(token),
     rebind(oldSessionId, newSessionId) {

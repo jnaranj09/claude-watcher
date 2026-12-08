@@ -418,7 +418,7 @@ describe('the memory MCP server', () => {
     const memoryRoute = mcpRoute(MEMORY_MCP_PATH, memory.endpoint, () => undefined)
     const goalsRoute = mcpRoute(GOALS_MCP_PATH, goals, () => undefined)
     const memoryBearer = `Bearer ${memory.tokens.mint({ sessionId: 's1' })}`
-    const goalsBearer = `Bearer ${goalTokens.mint({ sessionId: 's1', workspaceId: 'w1', mode: 'worker' })}`
+    const goalsBearer = `Bearer ${goalTokens.mint({ sessionId: 's1', mode: 'worker' })}`
     expect(goalsRoute.open(memoryBearer)).toBeNull()
     expect(memoryRoute.open(goalsBearer)).toBeNull()
     expect(memoryRoute.open(memoryBearer)).not.toBeNull()

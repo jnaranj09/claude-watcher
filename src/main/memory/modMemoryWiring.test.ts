@@ -135,7 +135,6 @@ describe('the memory mod routes as the app wires them', () => {
     const rig = await start(openStore())
     const goalsToken = createGoalTokens().mint({
       sessionId: 's1',
-      workspaceId: 'w1',
       mode: 'worker'
     })
     expect(await recall(rig, goalsToken)).toEqual({ status: 401, body: null })

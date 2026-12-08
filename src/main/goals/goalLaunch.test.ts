@@ -424,7 +424,6 @@ describe('goalSpawnExtras — mark_task_done over MCP', () => {
     expect(m.written[0]?.url).toBe(URL)
     expect(m.tokens.resolve(m.written[0]?.token ?? '')).toEqual({
       sessionId: 'sess-1',
-      workspaceId: 'w1',
       mode: 'worker'
     })
   })

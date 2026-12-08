@@ -28,7 +28,7 @@ function seed(): { store: GoalsStore; t1: string; t2: string } {
   return { store, t1, t2 }
 }
 
-const worker: Grant = { sessionId: 'sess-a', workspaceId: 'w1', mode: 'worker' }
+const worker: Grant = { sessionId: 'sess-a', mode: 'worker' }
 const call = (taskId: unknown, id = 3): unknown => ({
   jsonrpc: '2.0',
   id,
@@ -49,7 +49,8 @@ describe('goals MCP endpoint', () => {
       worker,
       createMcpTools(
         () => store,
-        createProposals(() => {})
+        createProposals(() => {}),
+        () => 'w1'
       ),
       MCP_SERVER_NAME
     )
@@ -71,7 +72,8 @@ describe('goals MCP endpoint', () => {
       worker,
       createMcpTools(
         () => store,
-        createProposals(() => {})
+        createProposals(() => {}),
+        () => 'w1'
       ),
       MCP_SERVER_NAME
     )
@@ -86,28 +88,40 @@ describe('goals MCP endpoint', () => {
         worker,
         createMcpTools(
           () => store,
-          createProposals(() => {})
+          createProposals(() => {}),
+          () => 'w1'
         ),
         MCP_SERVER_NAME
       )
     ).toBeNull()
   })
 
-  it('tools/list for a worker lists only mark_task_done', () => {
+  it('tools/list for a worker lists the seven worker tools, and no planner tool', () => {
     const { store } = seed()
     const res = handleMcpRequest(
       { jsonrpc: '2.0', id: 1, method: 'tools/list' },
       worker,
       createMcpTools(
         () => store,
-        createProposals(() => {})
+        createProposals(() => {}),
+        () => 'w1'
       ),
       MCP_SERVER_NAME
     )
     expect(res).toEqual({
       jsonrpc: '2.0',
       id: 1,
-      result: { tools: [expect.objectContaining({ name: 'mark_task_done' })] }
+      result: {
+        tools: [
+          'list_goals',
+          'mark_task_done',
+          'close_task',
+          'reopen_task',
+          'rename_task',
+          'add_task',
+          'rename_goal'
+        ].map((name) => expect.objectContaining({ name }))
+      }
     })
   })
 
@@ -118,7 +132,8 @@ describe('goals MCP endpoint', () => {
       worker,
       createMcpTools(
         () => store,
-        createProposals(() => {})
+        createProposals(() => {}),
+        () => 'w1'
       ),
       MCP_SERVER_NAME
     )
@@ -142,7 +157,8 @@ describe('goals MCP endpoint', () => {
       worker,
       createMcpTools(
         () => store,
-        createProposals(() => {})
+        createProposals(() => {}),
+        () => 'w1'
       ),
       MCP_SERVER_NAME
     )
@@ -163,7 +179,8 @@ describe('goals MCP endpoint', () => {
       worker,
       createMcpTools(
         () => store,
-        createProposals(() => {})
+        createProposals(() => {}),
+        () => 'w1'
       ),
       MCP_SERVER_NAME
     )
@@ -179,7 +196,8 @@ describe('goals MCP endpoint', () => {
       worker,
       createMcpTools(
         () => store,
-        createProposals(() => {})
+        createProposals(() => {}),
+        () => 'w1'
       ),
       MCP_SERVER_NAME
     )
@@ -196,7 +214,8 @@ describe('goals MCP endpoint', () => {
       worker,
       createMcpTools(
         () => store,
-        createProposals(() => {})
+        createProposals(() => {}),
+        () => 'w1'
       ),
       MCP_SERVER_NAME
     )
@@ -209,7 +228,8 @@ describe('goals MCP endpoint', () => {
     const { store, t1 } = seed()
     const tools = createMcpTools(
       () => store,
-      createProposals(() => {})
+      createProposals(() => {}),
+      () => 'w1'
     )
     handleMcpRequest(call(t1), worker, tools, MCP_SERVER_NAME)
     const after = store.view()
@@ -231,7 +251,8 @@ describe('goals MCP endpoint', () => {
         worker,
         createMcpTools(
           () => store,
-          createProposals(() => {})
+          createProposals(() => {}),
+          () => 'w1'
         ),
         MCP_SERVER_NAME
       )
@@ -246,7 +267,8 @@ describe('goals MCP endpoint', () => {
     const { store, t1 } = seed()
     const tools = createMcpTools(
       () => store,
-      createProposals(() => {})
+      createProposals(() => {}),
+      () => 'w1'
     )
     const bad = [
       { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'mark_task_done' } },
@@ -272,7 +294,8 @@ describe('goals MCP endpoint', () => {
     const { store } = seed()
     const tools = createMcpTools(
       () => store,
-      createProposals(() => {})
+      createProposals(() => {}),
+      () => 'w1'
     )
     for (const body of [
       [],
@@ -295,7 +318,8 @@ describe('goals MCP endpoint', () => {
         worker,
         createMcpTools(
           () => store,
-          createProposals(() => {})
+          createProposals(() => {}),
+          () => 'w1'
         ),
         MCP_SERVER_NAME
       )
@@ -315,7 +339,8 @@ describe('goals MCP endpoint logging', () => {
       tokens,
       tools: createMcpTools(
         () => store,
-        createProposals(() => {})
+        createProposals(() => {}),
+        () => 'w1'
       ),
       log: (l) => lines.push(l)
     })
@@ -382,7 +407,8 @@ describe('goals MCP endpoint logging', () => {
       tokens,
       tools: createMcpTools(
         () => seed().store,
-        createProposals(() => {})
+        createProposals(() => {}),
+        () => 'w1'
       ),
       log: () => {}
     })
@@ -500,7 +526,8 @@ describe('goals MCP endpoint — the planner tools', () => {
       plannerOf(goalId),
       createMcpTools(
         () => store,
-        createProposals(() => {})
+        createProposals(() => {}),
+        () => 'w1'
       ),
       MCP_SERVER_NAME
     )
@@ -517,7 +544,8 @@ describe('goals MCP endpoint — the planner tools', () => {
       plannerOf(goalId),
       createMcpTools(
         () => store,
-        createProposals(() => {})
+        createProposals(() => {}),
+        () => 'w1'
       ),
       MCP_SERVER_NAME
     )
@@ -533,7 +561,8 @@ describe('goals MCP endpoint — the planner tools', () => {
     const { store, goalId } = plannerSeed()
     const tools = createMcpTools(
       () => store,
-      createProposals(() => {})
+      createProposals(() => {}),
+      () => 'w1'
     )
     // A goalId argument is not the planner's to give: the schema is strict.
     expect(
@@ -566,7 +595,8 @@ describe('goals MCP endpoint — the planner tools', () => {
     const before = store.view()
     const tools = createMcpTools(
       () => store,
-      createProposals(() => {})
+      createProposals(() => {}),
+      () => 'w1'
     )
     for (const title of ['', '   ', 'a\nb', 'tab\there', 'x'.repeat(201), '\u009bcsi']) {
       expect(
@@ -586,7 +616,8 @@ describe('goals MCP endpoint — the planner tools', () => {
     const before = store.view()
     const tools = createMcpTools(
       () => store,
-      createProposals(() => {})
+      createProposals(() => {}),
+      () => 'w1'
     )
     for (const body of [tool('create_task', { title: 'Late' }), tool('list_tasks', {})]) {
       expect(handleMcpRequest(body, plannerOf(goalId), tools, MCP_SERVER_NAME)).toMatchObject({
@@ -601,7 +632,8 @@ describe('goals MCP endpoint — the planner tools', () => {
     const farGoal = store.view().goals.find((g) => g.workspaceId === 'w2')?.id ?? ''
     const tools = createMcpTools(
       () => store,
-      createProposals(() => {})
+      createProposals(() => {}),
+      () => 'w1'
     )
     expect(
       handleMcpRequest(tool('list_tasks', {}), plannerOf(farGoal), tools, MCP_SERVER_NAME)
@@ -621,7 +653,11 @@ describe('goals MCP endpoint — the planner tools', () => {
         ]
       }),
       plannerOf(goalId),
-      createMcpTools(() => store, proposals),
+      createMcpTools(
+        () => store,
+        proposals,
+        () => 'w1'
+      ),
       MCP_SERVER_NAME
     )
     expect(res).toEqual({
@@ -644,7 +680,11 @@ describe('goals MCP endpoint — the planner tools', () => {
   it("propose_split with a done task or another goal's task is isError and stores nothing", () => {
     const { store, goalId, t1, done, otherGoalTask, otherWorkspaceTask } = plannerSeed()
     const proposals = createProposals(() => {})
-    const tools = createMcpTools(() => store, proposals)
+    const tools = createMcpTools(
+      () => store,
+      proposals,
+      () => 'w1'
+    )
     for (const bad of [done, otherGoalTask, otherWorkspaceTask, 'no-such-task']) {
       expect(
         handleMcpRequest(
@@ -665,7 +705,11 @@ describe('goals MCP endpoint — the planner tools', () => {
   it('propose_split with a repeated task id is isError task_repeated and stores nothing', () => {
     const { store, goalId, t1, t2 } = plannerSeed()
     const proposals = createProposals(() => {})
-    const tools = createMcpTools(() => store, proposals)
+    const tools = createMcpTools(
+      () => store,
+      proposals,
+      () => 'w1'
+    )
     for (const groups of [
       [{ taskIds: [t1, t1], note: '' }],
       [
@@ -688,7 +732,11 @@ describe('goals MCP endpoint — the planner tools', () => {
   it('propose_split with a bad shape is -32602 and stores nothing', () => {
     const { store, goalId, t1 } = plannerSeed()
     const proposals = createProposals(() => {})
-    const tools = createMcpTools(() => store, proposals)
+    const tools = createMcpTools(
+      () => store,
+      proposals,
+      () => 'w1'
+    )
     for (const args of [
       {},
       { groups: [] },
@@ -710,7 +758,11 @@ describe('goals MCP endpoint — the planner tools', () => {
     const { store, goalId, t1 } = plannerSeed()
     const proposals = createProposals(() => {})
     const before = store.view()
-    const tools = createMcpTools(() => store, proposals)
+    const tools = createMcpTools(
+      () => store,
+      proposals,
+      () => 'w1'
+    )
     for (const body of [
       tool('create_task', { title: 'From a worker' }),
       tool('list_tasks', {}),
@@ -730,7 +782,8 @@ describe('goals MCP endpoint — the planner tools', () => {
     store.linkMany([t1], 'planner-1')
     const tools = createMcpTools(
       () => store,
-      createProposals(() => {})
+      createProposals(() => {}),
+      () => 'w1'
     )
     expect(handleMcpRequest(call(t1), plannerOf(goalId), tools, MCP_SERVER_NAME)).toMatchObject({
       error: { code: -32602 }
@@ -747,7 +800,8 @@ describe('goals MCP endpoint — the planner tools', () => {
       tokens: createGoalTokens(),
       tools: createMcpTools(
         () => store,
-        createProposals(() => {})
+        createProposals(() => {}),
+        () => 'w1'
       ),
       log: (l) => lines.push(l)
     })

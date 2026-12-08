@@ -662,7 +662,7 @@ describe('composeClaudeCommand', () => {
                 { id: 't-1', title: `Fix it's \`touch ${marker}\` and "quotes"` },
                 { id: 't-2', title: long }
               ],
-              markDone: true
+              hasGoalTools: true
             })
           )
           expect(block).not.toBeNull()

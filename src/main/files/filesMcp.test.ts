@@ -84,7 +84,7 @@ describe('createFilesMcp', () => {
     const routes = appMcpRoutes({ goals, memory, files: files.endpoint }, () => undefined)
     const route = (path: string): McpRoute | undefined => routes.find((r) => r.path === path)
     const filesBearer = `Bearer ${files.tokens.mint({ sessionId: 's1' })}`
-    const goalsBearer = `Bearer ${goalTokens.mint({ sessionId: 's1', workspaceId: 'w1', mode: 'worker' })}`
+    const goalsBearer = `Bearer ${goalTokens.mint({ sessionId: 's1', mode: 'worker' })}`
     const memoryBearer = `Bearer ${memoryTokens.mint({ sessionId: 's1' })}`
     expect(route(FILES_MCP_PATH)?.open(goalsBearer)).toBeNull()
     expect(route(FILES_MCP_PATH)?.open(memoryBearer)).toBeNull()

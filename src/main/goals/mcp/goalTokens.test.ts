@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import { createGoalTokens, type Grant } from './goalTokens'
 
-const worker = (sessionId: string): Grant => ({ sessionId, workspaceId: 'w1', mode: 'worker' })
+const worker = (sessionId: string): Grant => ({ sessionId, mode: 'worker' })
 
 describe('goal tokens', () => {
   it('resolve returns the grant for its token and null for any other', () => {
@@ -23,6 +23,27 @@ describe('goal tokens', () => {
     const token = tokens.mint(worker('sess-old'))
     tokens.rebind('sess-old', 'sess-new')
     expect(tokens.resolve(token)).toEqual(worker('sess-new'))
+  })
+
+  it('a worker mint leaves markDoneFor false', () => {
+    const tokens = createGoalTokens()
+    tokens.mint(worker('sess-a'))
+    expect(tokens.markDoneFor('sess-a')).toBe(false)
+  })
+
+  it('noteMarkDone sets markDoneFor, and it outlives revoke', () => {
+    const tokens = createGoalTokens()
+    tokens.mint(worker('sess-a'))
+    tokens.noteMarkDone('sess-a')
+    tokens.revoke('sess-a')
+    expect(tokens.markDoneFor('sess-a')).toBe(true)
+  })
+
+  it('rebind carries noteMarkDone to the new id', () => {
+    const tokens = createGoalTokens()
+    tokens.mint(worker('sess-old'))
+    tokens.noteMarkDone('sess-old')
+    tokens.rebind('sess-old', 'sess-new')
     expect(tokens.markDoneFor('sess-new')).toBe(true)
     expect(tokens.markDoneFor('sess-old')).toBe(false)
   })
@@ -42,9 +63,10 @@ describe('goal tokens', () => {
     expect(tokens.resolve(second)).toEqual(worker('sess-a'))
   })
 
-  it('markDoneFor remembers a worker grant past its revoke, and never a planner', () => {
+  it('markDoneFor remembers a noted session past its revoke, and never a planner', () => {
     const tokens = createGoalTokens()
     tokens.mint(worker('sess-a'))
+    tokens.noteMarkDone('sess-a')
     tokens.revoke('sess-a')
     tokens.mint({ sessionId: 'sess-p', workspaceId: 'w1', mode: 'planner', goalId: 'g1' })
     expect(tokens.markDoneFor('sess-a')).toBe(true)

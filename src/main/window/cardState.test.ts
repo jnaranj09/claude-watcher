@@ -194,7 +194,7 @@ describe('card state', () => {
     const d = deps()
     const task = d.goals.saveTask({ workspaceId: 'w1', goalId: null, title: 'T' }).saved.id
     d.goals.linkMany([task], 'old')
-    const token = d.tokens.mint({ sessionId: 'old', workspaceId: 'w1', mode: 'worker' })
+    const token = d.tokens.mint({ sessionId: 'old', mode: 'worker' })
     const path = d.mcpConfigs.write('old', token, 'http://127.0.0.1:1/mcp/goals') ?? ''
     moveCardState(d, 'old', 'new')
     expect(d.goals.tasksForSession('new').map((t) => t.id)).toEqual([task])
@@ -209,7 +209,7 @@ describe('card state', () => {
 
   it('forget revokes the token and removes the config file', () => {
     const d = deps()
-    const token = d.tokens.mint({ sessionId: 'gone', workspaceId: 'w1', mode: 'worker' })
+    const token = d.tokens.mint({ sessionId: 'gone', mode: 'worker' })
     const path = d.mcpConfigs.write('gone', token, 'http://127.0.0.1:1/mcp/goals') ?? ''
     expect(existsSync(path)).toBe(true)
     dropCardState(d, 'gone')

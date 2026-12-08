@@ -758,7 +758,11 @@ const goalMcp = (() => {
     }),
     endpoint: createMcpEndpoint({
       tokens,
-      tools: createMcpTools(requireGoalsStore, proposals),
+      tools: createMcpTools(
+        requireGoalsStore,
+        proposals,
+        (id) => sessionMeta(id)?.workspaceId ?? null
+      ),
       serverName: MCP_SERVER_NAME,
       area: 'goals',
       log

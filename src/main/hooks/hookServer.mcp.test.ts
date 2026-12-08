@@ -84,13 +84,14 @@ function start(
   store.linkMany([taskId], 'sess-a')
   store.linkMany([otherTaskId], 'sess-b')
   const tokens = createGoalTokens()
-  const token = tokens.mint({ sessionId: 'sess-a', workspaceId: 'w1', mode: 'worker' })
+  const token = tokens.mint({ sessionId: 'sess-a', mode: 'worker' })
   const mcpLines: string[] = []
   const endpoint = createMcpEndpoint({
     tokens,
     tools: createMcpTools(
       () => store,
-      createProposals(() => {})
+      createProposals(() => {}),
+      () => 'w1'
     ),
     serverName: MCP_SERVER_NAME,
     area: 'goals',
@@ -303,6 +304,43 @@ describe('hookServer — the goals MCP endpoint', () => {
       })
     })
     expect(await reply).toBe(401)
+    expect(r.store.view().tasks.find((t) => t.id === r.taskId)?.status).toBe('open')
+  })
+
+  it('a task unlinked while the body arrives answers task_not_linked at the body end and the store is unchanged', async () => {
+    const r = await start()
+    const body = rpc('tools/call', { name: 'close_task', arguments: { taskId: r.taskId } })
+    const u = new URL(r.base)
+    const reply = new Promise<string>((resolve, reject) => {
+      const req = httpRequest(
+        {
+          hostname: u.hostname,
+          port: Number(u.port),
+          path: GOALS_MCP_PATH,
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'content-length': Buffer.byteLength(body),
+            authorization: `Bearer ${r.token}`
+          }
+        },
+        (res) => {
+          const chunks: Buffer[] = []
+          res.on('data', (c: Buffer) => chunks.push(c))
+          res.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
+        }
+      )
+      req.on('error', reject)
+      req.write(body.slice(0, 10))
+      // The operator unlinks the task after the headers were authorized, before the body ends.
+      void r.headersSeen.then(() => {
+        r.store.unlink(r.taskId, 'sess-a')
+        req.end(body.slice(10))
+      })
+    })
+    expect(JSON.parse(await reply)).toMatchObject({
+      result: { isError: true, content: [{ text: 'task_not_linked' }] }
+    })
     expect(r.store.view().tasks.find((t) => t.id === r.taskId)?.status).toBe('open')
   })
 

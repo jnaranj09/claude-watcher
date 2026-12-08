@@ -60,7 +60,7 @@ const PLANNER_ALLOWED = PLANNER_TOOLS.map((tool) => `mcp__${MCP_SERVER_NAME}__${
 export interface GoalMcpSpawn {
   /** SEC-6: only while THIS process holds the hook port, which serves the endpoint. */
   hookListening(): boolean
-  tokens: Pick<GoalTokens, 'mint' | 'revoke' | 'markDoneFor'>
+  tokens: Pick<GoalTokens, 'mint' | 'revoke' | 'markDoneFor' | 'noteMarkDone'>
   configs: Pick<McpConfigs, 'write' | 'remove'>
   /** `GOALS_MCP_URL`. */
   url: string
@@ -132,7 +132,7 @@ export function goalSpawnExtras(
       ? goalLaunch.markDone
       : mcp !== null && (mcp.tokens.markDoneFor(sessionId) || mcp.pastTasksMarkDone(sessionId))
   // A launch's tasks all share one workspace (`startGoalSessions` checks it); the grant names it.
-  const mcpConfigPath = markDone ? grantMarkDone(mcp, sessionId, first.workspaceId) : null
+  const mcpConfigPath = markDone ? grantMarkDone(mcp, sessionId) : null
   return {
     appendPrompt: buildWorkerPrompt({
       goalName: sharedGoalName(store, tasks),
@@ -147,13 +147,12 @@ export function goalSpawnExtras(
 
 /** Mint the session's worker token and write its config; the config path, or null when the
  *  session must go without the tool (no MCP, hook port not ours, a refused write). */
-function grantMarkDone(
-  mcp: GoalMcpSpawn | null,
-  sessionId: string,
-  workspaceId: string
-): string | null {
+function grantMarkDone(mcp: GoalMcpSpawn | null, sessionId: string): string | null {
   if (mcp === null) return null
-  return grantMcpConfig(mcp, 'goals', { sessionId, workspaceId, mode: 'worker' })
+  const path = grantMcpConfig(mcp, 'goals', { sessionId, mode: 'worker' })
+  // A mint no longer records the pre-allow: this spawn does (reworked in a later task).
+  if (path !== null) mcp.tokens.noteMarkDone(sessionId)
+  return path
 }
 
 /**
