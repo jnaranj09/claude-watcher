@@ -1,6 +1,6 @@
-// Tags — the list that edits ONE card's tags (spec §4.3: the board card's `Tags…` button and the
-// rail peek's `+ tag`). Offers only the tags the card's workspace can see (T-11 — the caller
-// passes that list), in tag-list order. Every tick applies at once through `onChange`; there is no
+// Tags — the list that edits ONE card's tags (spec §4.3: the board card's `Tags…` button, and on
+// the rail a peek's chips or an untagged row's tag toggle). Offers only the tags the card's
+// workspace can see (T-11 — the caller passes that list), in tag-list order. Every tick applies at once through `onChange`; there is no
 // Save, because the card itself shows the result.
 //
 // Drawn by TagMenu, the board filter's tag list design (2026-09-29): a chip per row, a ✓ on the

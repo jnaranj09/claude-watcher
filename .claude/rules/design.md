@@ -262,9 +262,10 @@ Tags dialog rail uses `TagPathLabel` instead.
 - Chips in TAG-LIST (catalog name) order. One line, `+N` (`TagChipRow`), `+N` `title` lists hidden.
 - A tag never changes a rail row's height in the default view; only peek / "Show all tags" add a
   line (`AttentionRail.module.css`).
-- Rail peek draws INSIDE the row's card and ends in a `+ tag` pill (dashed, like `+ Add filter`),
-  never `Edit`. Real button laid over a hidden copy via CSS anchor positioning (`anchor-scope` per
-  `.rowWrap`, `position-visibility: always`).
+- Rail peek draws INSIDE the row's card: the chips only, no `+ tag` pill, never `Edit`. A click
+  on any chip opens the picker: one transparent button laid over the chips via CSS anchor
+  positioning (`anchor-scope` per `.rowWrap`), hover paints `--bg-hover` over them. An untagged
+  row has no peek: its hover tag toggle opens the picker itself (owner, 2026-12-09).
 - Open peek toggle is LIT (`--text-primary` fill, `--text-on-lit`, `TagIndicator mono`), `title`
   `Hide tags`. `Show all tags` toggle lit the same way. It is remembered PER WORKSPACE
   (`settings.showAllTagsByWorkspace`); the rail's collapse is remembered once for all
@@ -276,9 +277,9 @@ Tags dialog rail uses `TagPathLabel` instead.
 - **Every tag list popup is `components/TagMenu/TagMenu.tsx`** (filter + `TagPicker`): chip per
   row, `✓` at right when on, no native checkbox. Drawn with `Popover`. Filter = `menu`
   (`menuitemcheckbox`, several tags), picker = `group` (`role="checkbox"`). The picker's list (a
-  card's `Tags…`, the rail peek's `+ tag`) is portaled to `document.body` and placed under its
-  trigger, right edges lined up (left edges when that would leave the window: the rail's `+ tag`
-  sits near its left edge), by `useAnchoredPlacement`, as `Select`'s list is: drawn inside
+  card's `Tags…`, a rail peek's chips, an untagged rail row's toggle) is portaled to `document.body` and placed under its
+  trigger, right edges lined up (left edges when that would leave the window: the rail's chips
+  sit near its left edge), by `useAnchoredPlacement`, as `Select`'s list is: drawn inside
   its anchor, a form's scroll body would cut it. Out of the DOM order, it takes focus when it
   opens (its first row, or the list itself when no tag is in scope); Escape, or Tab past either
   end, closes it and hands focus back to its trigger. The filter's list stays under its pill.
@@ -695,8 +696,8 @@ Reopen the app to try again.`); each dialog says `Could not load <x>.`
   OTHER workspaces (none → just `Manage workspaces`). Menu rows are Popover rows.
   The guard bans a module's BUTTON-LOOK classes, not a raw `<button>`: a part of a compound control
   that is not a free-standing button stays a raw `<button className>` with its own class (the
-  `Select` trigger, Popover rows, the `FilterChips` pill halves and the dashed `+ Add filter` /
-  rail `+ tag` pills, `TagChip` /
+  `Select` trigger, Popover rows, the `FilterChips` pill halves and the dashed `+ Add filter` pill,
+  the rail peek's chip button, `TagChip` /
   `TagIndicator`, and the Calendar's day cells, dense grid cells). A free-standing button inside
   one is a `Button` (the Calendar's month arrows).
 - **Hand-made menu/list popup → `components/Popover`** (spec
