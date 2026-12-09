@@ -44,10 +44,11 @@ only".
 - **CRAP limit.** A function's CRAP score (CC² × (1 − coverage)³ + CC, per-function coverage from
   `npm run test:coverage`) stays at or under 30; old offenders sit in `crap-allow.json`, a pinned
   list that only shrinks: a test that lowers a pinned score lowers its pin in the same commit, and
-  one now under the limit leaves the list. Sensor: `npm run crap` (`tools/crap/`), and in CI the
-  same check with `--base-allow` (main's copy of the list: a new entry or a higher pin fails).
-  Guard: `tests/main/crapBudget.guard.test.ts` (CI keeps the step, the limit, the list, the base
-  copy and the `src/mod` exclusion).
+  one now under the limit leaves the list. Sensor: `npm run crap` (`tools/crap/`), and in the gate
+  (`npm run gate:ci`, which CI and the `pre-push` hook run) the same check with `--base-allow`
+  (main's copy of the list: a new entry or a higher pin fails). Guard:
+  `tests/main/crapBudget.guard.test.ts` (the gate keeps the step, the limit, the list, the base
+  copy and the `src/mod` exclusion); `tests/main/ciParity.guard.test.ts` (CI runs only the gate).
 - **Behaviour has a plain scenario** (Given / When / Then, as `test.step` titles) through the
   public surface, in `tests/acceptance/*.scenario.ts`, added in the same change as the behaviour;
   never edited to match a changed result without the owner. Sensor: `npm run test:acceptance`

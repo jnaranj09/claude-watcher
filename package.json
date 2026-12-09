@@ -31,6 +31,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "crap": "node tools/crap/cc_ts.mjs --root . src > coverage/functions.json && node tools/crap/crap.mjs --functions coverage/functions.json --coverage coverage/lcov.info --exclude src/mod/ --exclude src/__fixtures__/ --exclude src/renderer/src/test/ --cc-cap 0 --limit 30 --allow crap-allow.json",
+    "gate:ci": "bash tools/gate/ci-local.sh",
     "test:mod": "claude plugin validate src/mod/watcher-bridge && claude plugin test src/mod/watcher-bridge && claude plugin validate src/mod/watcher-memory && claude plugin test src/mod/watcher-memory",
     "test:claude-drift": "node tests/tools/claudeDrift.mjs",
     "test:e2e": "electron-vite build && playwright test",
@@ -47,7 +48,8 @@
     "build:unpack": "npm run build && electron-builder --dir",
     "build:win": "npm run build && electron-builder --win",
     "build:mac": "electron-vite build && electron-builder --mac",
-    "build:linux": "electron-vite build && electron-builder --linux"
+    "build:linux": "electron-vite build && electron-builder --linux",
+    "prepare": "git config core.hooksPath .githooks 2>/dev/null || echo 'prepare: not a git checkout, so the pre-push hook is not on' >&2"
   },
   "dependencies": {
     "@electron-toolkit/utils": "^4.0.0",
