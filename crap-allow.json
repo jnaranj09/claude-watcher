@@ -122,7 +122,7 @@
   {
     "file": "src/renderer/src/components/attention/AttentionRail.tsx",
     "name": "RailRow",
-    "crap": 44,
+    "crap": 42,
     "reason": "pinned at T16 start (2026-11-24)"
   },
   {

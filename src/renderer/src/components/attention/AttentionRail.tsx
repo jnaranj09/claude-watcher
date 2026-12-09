@@ -49,7 +49,16 @@
 // sent — alert-only, FR-9-consistent) AND acknowledges that session (UX-DR28). A row whose binding
 // has not landed yet is alert-only-non-switchable (it becomes switchable once the binding arrives —
 // degrade gracefully, never crash). [Source: story 3.4 Task 3/4; UX-DR9/27/28/29; architecture.md]
-import { useEffect, useId, useRef, useState, type JSX, type RefObject } from 'react'
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type Dispatch,
+  type JSX,
+  type RefObject,
+  type SetStateAction
+} from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { StatusDot, type DotStatus } from '../StatusDot/StatusDot'
 import { LiveAnnouncer } from '../../styles/LiveAnnouncer'
@@ -222,22 +231,11 @@ function RailRow(props: {
     )
   )
   // T-28 — per-row view-state, never persisted.
-  const [peekOpen, setPeekOpen] = useState(false)
+  const [peekOpen, setPeekOpen] = usePeekOpen(tagIds.length === 0)
   const [editing, setEditing] = useState(false)
-  const chipsGroupRef = useRef<HTMLSpanElement | null>(null)
-  const editChipsRef = useRef<HTMLButtonElement | null>(null)
   const toolsRef = useRef<HTMLSpanElement | null>(null)
   const toggleRef = useRef<HTMLButtonElement | null>(null)
   const tagPickerId = useId()
-  // The peek IS the chips: once the last one is unticked it is over, so a later first tag does not
-  // bring it back on its own (and pull the open picker from the toggle onto the chips).
-  // Adjusted during render (React's "store the previous value" pattern), not in an effect.
-  const untagged = tagIds.length === 0
-  const [wasUntagged, setWasUntagged] = useState(untagged)
-  if (untagged !== wasUntagged) {
-    setWasUntagged(untagged)
-    if (untagged) setPeekOpen(false)
-  }
   if (!view.present) return null
   const { name, status, emphasized, active } = view
 
@@ -256,8 +254,6 @@ function RailRow(props: {
   const createTags =
     onSetTags !== undefined && pickable.length === 0 && tags.length === 0 ? onManageTags : undefined
   const hasPeek = !collapsed && (tags.length > 0 || canTag || createTags !== undefined)
-  // An untagged row has no chips to peek at: its toggle opens the picker itself.
-  const togglePicks = tags.length === 0 && canTag
   const showRename = !collapsed && onRename !== undefined
   // T-27 — the row's SECOND line, drawn inside the row itself so it reads as part of the card: the
   // PEEK (every chip, wrapping — the operator asked for it) or else the show-all view's one-line chip
@@ -266,12 +262,6 @@ function RailRow(props: {
   const peekShown = peekOpen && !collapsed && tags.length > 0
   const chipLine = !collapsed && showAllTags && !peekShown && tags.length > 0
   const twoLine = peekShown || chipLine
-  // A click on any chip of the peek opens the picker. The chips sit inside the row <button>, which
-  // cannot hold another <button>: the real button is a SIBLING of the row, laid over the chip flow
-  // (`.peekChips`, the anchor) by CSS anchor positioning, so a click anywhere on the chips hits it.
-  const chipsEdit = peekShown && canTag
-  // The picker hangs under what opened it: the chips while the peek shows them, else the toggle.
-  const pickerOnChips = peekShown
   const secondLine = peekShown ? (
     <span className={styles.rowTags} data-testid="rail-tags-panel">
       <span className={styles.peekChips}>
@@ -375,18 +365,97 @@ function RailRow(props: {
           <PeekButton
             name={name}
             tags={tags}
-            open={togglePicks ? editing : peekShown}
             createOnly={createTags !== undefined}
-            {...(togglePicks ? { controls: tagPickerId } : {})}
             buttonRef={toggleRef}
-            onToggle={createTags ?? (togglePicks ? () => setEditing((v) => !v) : togglePeek)}
+            {...peekToggleAction({
+              createTags,
+              // An untagged row has no chips to peek at: its toggle opens the picker itself.
+              picks: tags.length === 0 && canTag,
+              editing,
+              peekShown,
+              pickerId: tagPickerId,
+              togglePicker: () => setEditing((v) => !v),
+              togglePeek
+            })}
           />
         )}
       </span>
+      {canTag && (
+        <RailTagPicker
+          sessionId={id}
+          name={name}
+          pickerId={tagPickerId}
+          tags={tags}
+          pickable={pickable}
+          editing={editing}
+          setEditing={setEditing}
+          onChips={peekShown}
+          onSetTags={(next) => onSetTags?.(id, next)}
+          toolsRef={toolsRef}
+          toggleRef={toggleRef}
+        />
+      )}
+    </div>
+  )
+}
+
+/** Whether a row's peek is open. The peek IS the chips: once the last one is unticked it is over,
+ *  so a later first tag does not bring it back on its own (and pull the open picker from the toggle
+ *  onto the chips). Adjusted during render (React's "store the previous value" pattern), not in an
+ *  effect. */
+function usePeekOpen(untagged: boolean): [boolean, Dispatch<SetStateAction<boolean>>] {
+  const [peekOpen, setPeekOpen] = useState(false)
+  const [wasUntagged, setWasUntagged] = useState(untagged)
+  if (untagged !== wasUntagged) {
+    setWasUntagged(untagged)
+    if (untagged) setPeekOpen(false)
+  }
+  return [peekOpen, setPeekOpen]
+}
+
+/** What the tag toggle does: open the Tags dialog (no tag exists yet), open the picker (an untagged
+ *  row: it names the picker it controls), or peek at the chips. */
+function peekToggleAction(a: {
+  createTags: (() => void) | undefined
+  picks: boolean
+  editing: boolean
+  peekShown: boolean
+  pickerId: string
+  togglePicker: () => void
+  togglePeek: () => void
+}): { open: boolean; controls?: string; onToggle: () => void } {
+  if (a.createTags !== undefined) return { open: a.peekShown, onToggle: a.createTags }
+  if (a.picks) return { open: a.editing, controls: a.pickerId, onToggle: a.togglePicker }
+  return { open: a.peekShown, onToggle: a.togglePeek }
+}
+
+/** The row's tag picker, and the button over the peek's chips that opens it. A click on any chip
+ *  opens the picker: the chips sit inside the row <button>, which cannot hold another <button>, so
+ *  the real button is a SIBLING of the row, laid over the chip flow (`.peekChips`, the anchor) by
+ *  CSS anchor positioning. The picker hangs under what opened it: the chips while the peek shows
+ *  them (`onChips`), else the tag toggle. */
+function RailTagPicker(props: {
+  sessionId: string
+  name: string
+  pickerId: string
+  tags: readonly Tag[]
+  pickable: readonly Tag[]
+  editing: boolean
+  setEditing: Dispatch<SetStateAction<boolean>>
+  onChips: boolean
+  onSetTags: (tagIds: string[]) => void
+  toolsRef: RefObject<HTMLSpanElement | null>
+  toggleRef: RefObject<HTMLButtonElement | null>
+}): JSX.Element {
+  const { sessionId, name, pickerId, tags, pickable, editing, setEditing, onChips } = props
+  const chipsGroupRef = useRef<HTMLSpanElement | null>(null)
+  const editChipsRef = useRef<HTMLButtonElement | null>(null)
+  return (
+    <>
       {/* The group is TagPicker's anchor while the picker hangs under the chips: a mousedown
           outside it and outside the list closes the list. `display: contents` — no box, so the
           chip button is still placed from `.rowWrap`. */}
-      {chipsEdit && (
+      {onChips && (
         <span className={styles.chipsEditGroup} ref={chipsGroupRef}>
           <button
             type="button"
@@ -394,30 +463,30 @@ function RailRow(props: {
             ref={editChipsRef}
             data-testid="rail-tags-edit"
             aria-expanded={editing}
-            aria-controls={tagPickerId}
+            aria-controls={pickerId}
             aria-label={`Add or remove tags for ${name}`}
             title="Add or remove tags"
             onClick={() => setEditing((v) => !v)}
           />
         </span>
       )}
-      <Presence value={(editing && canTag) || null}>
+      <Presence value={editing || null}>
         {() => (
           <TagPicker
-            id={tagPickerId}
-            sessionId={id}
+            id={pickerId}
+            sessionId={sessionId}
             tags={pickable}
             selectedIds={tags.map((t) => t.id)}
-            onChange={(next) => onSetTags?.(id, next)}
+            onChange={props.onSetTags}
             onClose={() => setEditing(false)}
-            anchorRef={pickerOnChips ? chipsGroupRef : toolsRef}
-            triggerRef={pickerOnChips ? editChipsRef : toggleRef}
+            anchorRef={onChips ? chipsGroupRef : props.toolsRef}
+            triggerRef={onChips ? editChipsRef : props.toggleRef}
             testId="rail-tag-picker"
             label={`Tags for ${name}`}
           />
         )}
       </Presence>
-    </div>
+    </>
   )
 }
 
