@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Runs the whole local CI gate before a push (tools/gate/ci-local.sh, `npm run gate:ci -- --all`):
+# every check CI blocks on that this machine can run, so a push is never sent to learn it is red.
+# Turned on by `npm install` (`prepare`: git config core.hooksPath .githooks). Only the owner skips
+# it (`git push --no-verify`); an agent never does. It checks the WORKING TREE (HEAD plus uncommitted
+# changes), not the pushed refs, and every push that sends a commit or tag runs it whole: it needs
+# Docker (scans) and mobile/node_modules, and a missing one blocks the push.
+set -euo pipefail
+
+# A push that only deletes remote branches sends no code: nothing to check.
+only_deletes=1
+while read -r _local_ref local_sha _remote_ref _remote_sha; do
+  if [ "$local_sha" != 0000000000000000000000000000000000000000 ]; then only_deletes=0; fi
+done
+if [ "$only_deletes" = 1 ]; then exit 0; fi
+
+exec npm run -s gate:ci -- --all

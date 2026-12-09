@@ -41,6 +41,9 @@ export default defineConfig(
       '**/out',
       // `npm run test:coverage` output (coverage/lcov.info), regenerable.
       'coverage/**',
+      // StrykerJS's sandbox copy of the whole repo (`npm run mutate`, the gate's `--mutation`); a
+      // crashed run leaves it behind, and linting the copy failed the local gate (CI never has it).
+      '.stryker-tmp/**',
       'eslint-rules/__fixtures__/**',
       // Semgrep rule fixtures: forbidden calls on purpose (`semgrep --test` reads them).
       'security/semgrep/**',

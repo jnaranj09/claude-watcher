@@ -1,47 +1,26 @@
-// Guard `crap-budget` (.claude/rules/testing.md "Risky code"). CI's gate job writes the coverage
-// report, then scores every function with tools/crap/crap.mjs: CRAP limit 30, the pinned allow
-// list crap-allow.json, and `--base-allow` (the list as it is on main), so the list only shrinks.
-// This fails when ci.yml drops the step, the limit, the allow list or the base copy, when the mods
-// (src/mod, tested by `claude plugin test`, not Vitest) are scored without coverage, or when the
-// local `npm run crap` stops running the same check as CI.
+// Guard `crap-budget` (.claude/rules/testing.md "Risky code"). The gate (tools/gate/ci-local.sh,
+// `npm run gate:ci`, which CI's `gate` job and the `pre-push` hook both run) writes the coverage
+// report, then scores every function with `npm run crap` (tools/crap/crap.mjs): CRAP limit 30, the
+// pinned allow list crap-allow.json, and `--base-allow` (the list as it is on main), so the list
+// only shrinks. This fails when the gate drops the step, the limit, the allow list or the base copy,
+// or when the mods (src/mod, tested by `claude plugin test`, not Vitest) are scored without
+// coverage.
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import config from '../../vitest.config'
+import { GATE_SCRIPT, ROOT, runLines, scriptLines } from './gateScript'
 
-const ROOT = resolve(__dirname, '../..')
-const ci = readFileSync(resolve(ROOT, '.github/workflows/ci.yml'), 'utf8')
 const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8')) as {
   scripts: Record<string, string>
 }
 
-/** The gate job's text: from `  gate:` up to the next job. */
-export function gateJob(yml: string): string {
-  const start = yml.indexOf('\n  gate:')
-  if (start < 0) return ''
-  const next = yml.slice(start + 1).search(/\n {2}[a-z][\w-]*:\n/)
-  return next < 0 ? yml.slice(start) : yml.slice(start, start + 1 + next)
-}
-
-/** Each shell line the gate job runs, trimmed: `- run: x` and the lines of a `run: |` block. */
-export function runLines(job: string): string[] {
-  const out: string[] = []
-  let block = false
-  for (const raw of job.split('\n')) {
-    const single = /^\s+(?:- )?run: (?!\|)(.+)$/.exec(raw)
-    if (/^\s+(?:- )?run: \|\s*$/.test(raw)) block = true
-    else if (single?.[1]) {
-      block = false
-      out.push(single[1].trim())
-    } else if (block && /^ {10}\S/.test(raw)) out.push(raw.trim())
-    else if (!/^\s*$/.test(raw)) block = false
-  }
-  return out
-}
-
-const lines = runLines(gateJob(ci))
-const crapLine = lines.find((l) => l.startsWith('node tools/crap/crap.mjs')) ?? ''
-const ccLine = lines.find((l) => l.startsWith('node tools/crap/cc_ts.mjs')) ?? ''
+const lines = scriptLines(GATE_SCRIPT)
+const crapScript = pkg.scripts.crap ?? ''
+const [ccPart = '', crapPart = ''] = crapScript.split(' && ')
+const BASE_COPY = 'git show origin/main:crap-allow.json >"$base_allow"'
+const FETCH = 'git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main'
+const SCORE = 'npm run -s crap -- --base-allow "$base_allow"'
 
 describe('runLines (probes)', () => {
   it('reads single runs and the lines of a run block, and stops at the next key', () => {
@@ -61,42 +40,38 @@ describe('runLines (probes)', () => {
   })
 })
 
-describe('ci.yml gate: the CRAP budget', () => {
-  it('reads the gate job (a scan that read nothing proves nothing)', () => {
-    expect(lines).toContain('npm ci')
+describe('the gate: the CRAP budget', () => {
+  it('reads the gate script (a scan that read nothing proves nothing)', () => {
+    expect(lines).toContain('npm run -s typecheck')
   })
 
   it('writes the coverage report, then extracts and scores every function, in that order', () => {
-    const order = [
-      lines.indexOf('npm run test:coverage'),
-      lines.indexOf(ccLine),
-      lines.indexOf(crapLine)
-    ]
+    const order = [lines.indexOf('npm run -s test:coverage'), lines.indexOf(SCORE)]
     expect(Math.min(...order)).toBeGreaterThanOrEqual(0)
     expect(order).toEqual([...order].sort((x, y) => x - y))
+    expect(ccPart).toMatch(/^node tools\/crap\/cc_ts\.mjs .*> coverage\/functions\.json$/)
+    expect(crapPart).toMatch(/^node tools\/crap\/crap\.mjs --functions coverage\/functions\.json /)
   })
 
   it('scores with CRAP limit 30 against the pinned allow list', () => {
-    expect(crapLine).toMatch(/--limit 30(\s|$)/)
-    expect(crapLine).toMatch(/--allow crap-allow\.json(\s|$)/)
+    expect(crapPart).toMatch(/--limit 30(\s|$)/)
+    expect(crapPart).toMatch(/--allow crap-allow\.json(\s|$)/)
   })
 
   // An empty base on the first change failed every pin as new (PR #4's first CI run).
   it('compares the allow list with main’s copy, the branch’s own when main has none', () => {
-    expect(crapLine).toMatch(/--base-allow "\$RUNNER_TEMP\/base-allow\.json"/)
-    expect(lines).toContain(
-      `git show origin/main:crap-allow.json > "$RUNNER_TEMP/base-allow.json" || cp crap-allow.json "$RUNNER_TEMP/base-allow.json"`
-    )
-    expect(lines).toContain('git fetch --no-tags --depth=1 origin main')
+    const copy = lines.indexOf(BASE_COPY)
+    expect(copy).toBeGreaterThanOrEqual(0)
+    expect(copy).toBeLessThan(lines.indexOf(SCORE))
+    // Only a main with no list falls back to the branch's own; any other read failure is red.
+    expect(lines[copy - 1]).toBe('if git cat-file -e origin/main:crap-allow.json 2>/dev/null; then')
+    // The shallow CI clone fetches main into `origin/main` first, or it does not exist there.
+    expect(lines.indexOf(FETCH)).toBeGreaterThanOrEqual(0)
+    expect(lines.indexOf(FETCH)).toBeLessThan(copy)
   })
 
   it('leaves the mods out of the score and out of the coverage run', () => {
-    expect(crapLine).toMatch(/--exclude src\/mod\/(\s|$)/)
+    expect(crapPart).toMatch(/--exclude src\/mod\/(\s|$)/)
     expect(config.test?.coverage?.exclude).toContain('src/mod/**')
-  })
-
-  it('`npm run crap` runs the same extractor and check, with everything but the base copy', () => {
-    const local = crapLine.replace(/ --base-allow "\$RUNNER_TEMP\/base-allow\.json"/, '')
-    expect(pkg.scripts.crap).toBe(`${ccLine} && ${local}`)
   })
 })

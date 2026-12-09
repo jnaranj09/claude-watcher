@@ -1,6 +1,7 @@
-# The gate (CLAUDE.md "Gates"): typecheck, lint, test (with coverage), the CRAP budget, build, and
-# the security scans (`npm run security`, docs/threat-model.md). Runs on every push and PR to main,
-# and is CALLED by release.yml so a release never skips it.
+# The gate (CLAUDE.md "Gates"): `npm run gate:ci` (typecheck, lint, test with coverage, the CRAP
+# budget, build; the same script the `pre-push` hook runs), and the security scans
+# (`npm run security`, docs/threat-model.md). Runs on every push and PR to main, and is CALLED by
+# release.yml so a release never skips it.
 # Jobs: `gate` (the desktop), `security`, `dast`, `mobile` (the phone app in `mobile/`: its own
 # typecheck, lint and tests, then `expo prebuild` and a Gradle debug build), and the changed-code
 # gates `flow-docs` (docs/flows/ vs the code) and `mutation-run` + `mutation-gate` (mutation score of
@@ -30,20 +31,14 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm run lint
-      # `npm test` plus the per-function coverage report the CRAP check reads (coverage/lcov.info).
-      - run: npm run test:coverage
-      # CRAP budget (tests/main/crapBudget.guard.test.ts): `npm run crap`, plus `--base-allow`, the
-      # allow list as it is on main, so a new entry or a higher pin fails. While main has none (the
-      # change that brings the list), the branch's own list is the base: its pins are the start.
-      - name: CRAP budget
-        run: |
-          git fetch --no-tags --depth=1 origin main
-          git show origin/main:crap-allow.json > "$RUNNER_TEMP/base-allow.json" || cp crap-allow.json "$RUNNER_TEMP/base-allow.json"
-          node tools/crap/cc_ts.mjs --root . src > coverage/functions.json
-          node tools/crap/crap.mjs --functions coverage/functions.json --coverage coverage/lcov.info --exclude src/mod/ --exclude src/__fixtures__/ --exclude src/renderer/src/test/ --cc-cap 0 --limit 30 --allow crap-allow.json --base-allow "$RUNNER_TEMP/base-allow.json"
-      - run: npm run build
+      # The whole gate is ONE local command (tools/gate/ci-local.sh): typecheck, lint, test:coverage,
+      # the CRAP budget against main's pins, build. The same script runs before every push (the
+      # `pre-push` hook), so CI never learns something the machine could not. Guard:
+      # tests/main/ciParity.guard.test.ts. The clone is shallow, so the flow-docs check is left to
+      # the `flow-docs` job below.
+      - run: npm run gate:ci
+        env:
+          GATE_CI_SKIP_FLOWS: '1'
 
   # The changed-code gates (`flow-docs`, `mutation-run`, `mutation-gate`) run on a pull request and
   # on a push to main. `github.workflow` is the CALLER's name when release.yml calls this file, so
