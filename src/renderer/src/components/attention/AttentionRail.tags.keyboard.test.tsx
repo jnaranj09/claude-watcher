@@ -1,5 +1,5 @@
-// The rail peek's `+ tag` from the keyboard (slice 2 review, round 1): the tag list is portaled,
-// so it takes focus when it opens; Escape hands focus back to `+ tag`.
+// The rail peek's chip button from the keyboard (slice 2 review, round 1): the tag list is
+// portaled, so it takes focus when it opens; Escape hands focus back to the chip button.
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { act } from 'react'
 import { render, screen } from '@testing-library/react'
@@ -29,14 +29,14 @@ afterEach(() => {
   unmount = undefined
 })
 
-describe('AttentionRail — + tag from the keyboard', () => {
-  it('the list takes focus on open, and Escape returns to + tag', async () => {
+describe('AttentionRail — the peek chip button from the keyboard', () => {
+  it('the list takes focus on open, and Escape returns to the chip button', async () => {
     const onSetSessionTags = vi.fn()
     unmount = render(
       <AttentionRail onActivateSession={() => {}} onSetSessionTags={onSetSessionTags} />
     ).unmount
     await userEvent.click(screen.getByTestId('rail-tags-peek'))
-    const add = screen.getByTestId('rail-tags-add')
+    const add = screen.getByTestId('rail-tags-edit')
     await userEvent.click(add)
     expect(screen.getByTestId('rail-tag-picker-row-t-deploy')).toHaveFocus()
     await userEvent.keyboard(' ')

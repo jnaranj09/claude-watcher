@@ -31,8 +31,8 @@ function naturalHeight(popup: HTMLElement): number {
 }
 
 /** The trigger edge the popover lines up with: the asked one, unless the popover would then pass
- *  the window's far edge and the other edge keeps it inside (the rail's `+ tag` sits near the
- *  left edge, so its right-aligned list ran off the window). */
+ *  the window's far edge and the other edge keeps it inside (the rail peek's chips sit near the
+ *  left edge, so a right-aligned list ran off the window). */
 function sideFor(align: 'start' | 'end', rect: DOMRect, width: number): 'start' | 'end' {
   const fitsEnd = rect.right - width >= 0
   const fitsStart = rect.left + width <= window.innerWidth

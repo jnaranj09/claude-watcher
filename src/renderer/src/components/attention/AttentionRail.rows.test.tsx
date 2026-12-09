@@ -339,7 +339,7 @@ describe('AttentionRail — tags (T-27, T-28)', () => {
     expect(r.container.querySelector('[data-testid="rail-tags-panel"]')).toBeNull()
   })
 
-  it('peek opens a panel with every chip; Edit opens the picker that sets the tags', () => {
+  it('peek opens a panel with every chip; clicking the chips opens the picker that sets the tags', () => {
     seed()
     const onSetSessionTags = vi.fn()
     const onActivateSession = vi.fn()
@@ -354,7 +354,7 @@ describe('AttentionRail — tags (T-27, T-28)', () => {
     expect(
       [...(panel?.querySelectorAll('[data-testid="tag-chip"]') ?? [])].map((c) => c.textContent)
     ).toEqual(['deploy', 'prod'])
-    act(() => item?.querySelector<HTMLButtonElement>('[data-testid="rail-tags-add"]')?.click())
+    act(() => item?.querySelector<HTMLButtonElement>('[data-testid="rail-tags-edit"]')?.click())
     // A real click starts with a mousedown, and TagPicker closes on a mousedown outside its anchor
     // and its list: the list is portaled, so it must count as inside, or it is gone before the
     // click lands.
@@ -370,7 +370,7 @@ describe('AttentionRail — tags (T-27, T-28)', () => {
     expect(onActivateSession).not.toHaveBeenCalled()
   })
 
-  it('the peek draws INSIDE the row card, ending in a + tag whose real button stays outside the row', () => {
+  it('the peek draws INSIDE the row card, its chips covered by a button that stays outside the row', () => {
     seed()
     const r = renderRail({ onSetSessionTags: vi.fn() })
     const item = itemOf(r, 'tagged')
@@ -380,28 +380,31 @@ describe('AttentionRail — tags (T-27, T-28)', () => {
     expect(panel).not.toBeNull()
     expect(row?.contains(panel ?? null)).toBe(true)
     expect(row?.hasAttribute('data-two-line')).toBe(true)
-    // The ghost holds the pill's place as the LAST item of the chip flow, hidden from assistive
-    // tech.
-    const ghost = panel?.querySelector('[data-testid="rail-tags-add-ghost"]')
-    expect(ghost?.getAttribute('aria-hidden')).toBe('true')
-    expect(ghost?.parentElement?.lastElementChild).toBe(ghost)
-    // A <button> cannot hold a <button>: the real `+ tag` is the row's sibling, laid over the
-    // ghost.
-    const add = item?.querySelector('[data-testid="rail-tags-add"]')
-    expect(add?.textContent).toBe('+ tag')
-    expect(row?.contains(add ?? null)).toBe(false)
+    // No `+ tag` pill any more: the line holds the chips only.
+    expect(panel?.textContent).toBe('deployprod')
+    // A <button> cannot hold a <button>: the chips' button is the row's sibling, laid over them.
+    const edit = item?.querySelector('[data-testid="rail-tags-edit"]')
+    expect(edit?.getAttribute('aria-label')).toBe('Add or remove tags for s-tagged')
+    expect(row?.contains(edit ?? null)).toBe(false)
   })
 
-  it('an untagged peek holds just the + tag — no chip, no "No tags" line', () => {
+  it('an untagged row has no peek: its toggle opens the picker directly', () => {
     seed()
-    const r = renderRail({ onSetSessionTags: vi.fn() })
+    const onSetSessionTags = vi.fn()
+    const r = renderRail({ onSetSessionTags })
     const item = itemOf(r, 'plain')
-    act(() => item?.querySelector<HTMLButtonElement>('[data-testid="rail-tags-peek"]')?.click())
-    const panel = item?.querySelector('[data-testid="rail-tags-panel"]')
-    expect(panel?.querySelectorAll('[data-testid="tag-chip"]')).toHaveLength(0)
-    expect(panel?.querySelector('[data-testid="rail-tags-add-ghost"]')).not.toBeNull()
-    expect(panel?.textContent).not.toContain('No tags')
-    expect(item?.querySelector('[data-testid="rail-tags-add"]')).not.toBeNull()
+    const toggle = item?.querySelector<HTMLButtonElement>('[data-testid="rail-tags-peek"]')
+    act(() => toggle?.click())
+    expect(item?.querySelector('[data-testid="rail-tags-panel"]')).toBeNull()
+    expect(toggle?.getAttribute('aria-expanded')).toBe('true')
+    const picker = document.querySelector('[data-testid="rail-tag-picker"]')
+    expect(toggle?.getAttribute('aria-controls')).toBe(picker?.id)
+    act(() =>
+      document
+        .querySelector<HTMLButtonElement>('[data-testid="rail-tag-picker-row-t-deploy"]')
+        ?.click()
+    )
+    expect(onSetSessionTags).toHaveBeenCalledWith('plain', ['t-deploy'])
   })
 
   it('the open toggle is LIT: its mark switches to the button ink, and closing restores the hues', () => {
@@ -436,7 +439,7 @@ describe('AttentionRail — tags (T-27, T-28)', () => {
     const r = renderRail({ onSetSessionTags: vi.fn() })
     const item = itemOf(r, 'tagged')
     act(() => item?.querySelector<HTMLButtonElement>('[data-testid="rail-tags-peek"]')?.click())
-    act(() => item?.querySelector<HTMLButtonElement>('[data-testid="rail-tags-add"]')?.click())
+    act(() => item?.querySelector<HTMLButtonElement>('[data-testid="rail-tags-edit"]')?.click())
     expect(document.querySelector('[data-testid="rail-tag-picker-row-t-other"]')).toBeNull()
     expect(document.querySelector('[data-testid="rail-tag-picker-row-t-own"]')).not.toBeNull()
     expect(document.querySelector('[data-testid="rail-tag-picker-row-t-deploy"]')).not.toBeNull()
@@ -524,7 +527,7 @@ describe('AttentionRail — tags (T-27, T-28)', () => {
     expect(hasTags).not.toMatch(/height/)
   })
 
-  it('open/on toggles are LIT (Button `lit`) like the filter toggle; + tag is laid over its ghost', () => {
+  it('open/on toggles are LIT (Button `lit`) like the filter toggle; the chip button is laid over the chips', () => {
     // The row's open peek toggle and the header's "Show all tags" while on are the shared Button's
     // `lit` state (`data-lit`, present only while on — Button.module.css owns the fill and ink).
     seed()
@@ -547,19 +550,17 @@ describe('AttentionRail — tags (T-27, T-28)', () => {
     const css = readBesideTest('./AttentionRail.module.css')
     const block = (re: RegExp): string => re.exec(css)?.[1] ?? ''
     expect(css.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/--text-on-lit|data-lit/)
-    // Each wrapper scopes its own anchor; the ghost names it and stays invisible; the real button
-    // is laid over it.
-    expect(block(/\.rowWrap\s*\{([^}]*)\}/)).toMatch(/anchor-scope:\s*--rail-add-tag/)
-    const ghost = block(/\.addTagGhost\s*\{([^}]*)\}/)
-    expect(ghost).toMatch(/anchor-name:\s*--rail-add-tag/)
-    expect(ghost).toMatch(/visibility:\s*hidden/)
-    const button = block(/\.addTagButton\s*\{([^}]*)\}/)
+    // Each wrapper scopes its own anchor; the chip flow names it; the real button covers it.
+    expect(block(/\.rowWrap\s*\{([^}]*)\}/)).toMatch(/anchor-scope:\s*--rail-tag-chips/)
+    expect(block(/\.peekChips\s*\{([^}]*)\}/)).toMatch(/anchor-name:\s*--rail-tag-chips/)
+    const button = block(/\.chipsEdit\s*\{([^}]*)\}/)
     expect(button).toMatch(/position:\s*absolute/)
-    expect(button).toMatch(/position-anchor:\s*--rail-add-tag/)
-    // The default (`anchors-visible`) force-hides a box whose anchor is invisible — the ghost is.
-    expect(button).toMatch(/position-visibility:\s*always/)
-    expect(button).toMatch(/top:\s*anchor\(top\)/)
-    expect(button).toMatch(/left:\s*anchor\(left\)/)
+    expect(button).toMatch(/position-anchor:\s*--rail-tag-chips/)
+    for (const side of ['top', 'left', 'right', 'bottom']) {
+      expect(button).toMatch(new RegExp(`${side}:\\s*anchor\\(${side}\\)`))
+    }
+    // The dashed `+ tag` pill is gone.
+    expect(css).not.toMatch(/\.addTag/)
     // The panel under the row and the stacked Edit button are gone.
     expect(css).not.toMatch(/\.peekPanel|\.peekEdit|data-peek-edit/)
   })

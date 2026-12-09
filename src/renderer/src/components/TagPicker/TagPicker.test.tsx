@@ -228,7 +228,7 @@ describe('TagPicker — portaled under its trigger', () => {
     expect(wrap()).not.toHaveStyle({ visibility: 'hidden' })
   })
 
-  // The rail's `+ tag` sits near the window's left edge: lined up by right edges, the list ran off
+  // The rail peek's chips sit near the window's left edge: lined up by right edges, the list ran off
   // the window (owner screenshot, 2026-11-16).
   it("lines up left edges when right-aligning would push the list past the window's left edge", () => {
     const NEAR_LEFT = { top: 100, bottom: 128, left: 40, right: 90, width: 50, height: 28 }
