@@ -2,8 +2,15 @@
 // as checked (value) and which count at all (total).
 import { describe, it, expect } from 'vitest'
 import fc from 'fast-check'
-import { splitRefs } from './threatModel.guard.test'
 import { threatCount } from '../support/threatCount'
+
+// A local splitter for these plain fixtures: importing the guard test file would run the guard's own
+// tests again in this file (vitest registers them per importer; owner, 2026-12-10).
+const splitRefs = (covered: string): string[] =>
+  covered
+    .split('; ')
+    .map((r) => r.trim())
+    .filter((r) => r !== '')
 
 const ok = (): null => null
 const bad = (ref: string): string | null => (ref === 'test:broken' ? 'missing' : null)

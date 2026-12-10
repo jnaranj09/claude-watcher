@@ -19,7 +19,6 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { parseThreatTable, splitRefs } from './threatModel.guard.test'
 import { threatCount } from '../support/threatCount'
 
 const ROOT = resolve(__dirname, '../..')
@@ -129,6 +128,33 @@ describe('A2 the trap keeps the gate exit status', () => {
 })
 
 const readJson = (p: string): unknown => JSON.parse(readFileSync(p, 'utf8'))
+
+// A4 reads the threat table itself: importing the guard test file would register (and run) the
+// guard's tests again in this file (owner, 2026-12-10). Same table shape and reference split as the
+// guard: the rows under `## Threats`, the fifth cell is "Covered by".
+function threatRows(md: string): { covered: string }[] {
+  const start = md.indexOf('\n## Threats')
+  const rows: { covered: string }[] = []
+  for (const line of md
+    .slice(start + 1)
+    .split('\n')
+    .slice(1)) {
+    if (line.startsWith('## ')) break
+    const cells = line
+      .split('|')
+      .slice(1, -1)
+      .map((c) => c.trim())
+    if (!line.startsWith('|') || cells.length !== 5 || cells[0] === 'ID') continue
+    if (cells.every((c) => /^-+$/.test(c))) continue
+    rows.push({ covered: cells[4] ?? '' })
+  }
+  return rows
+}
+const splitRefs = (covered: string): string[] =>
+  covered
+    .split(/;\s+(?=(?:test|file|npm|ci|accepted|out of scope|manual|gap):)/)
+    .map((r) => r.trim())
+    .filter((r) => r !== '')
 const pinOf = (file: string): number => {
   const m = /^const PINNED_TOTAL = (\d+)$/m.exec(readFileSync(join(ROOT, file), 'utf8'))
   if (m?.[1] === undefined) throw new Error(`${file}: no PINNED_TOTAL`)
@@ -161,7 +187,8 @@ describe('A4 the guards write exactly their real totals', () => {
       expect(readJson(join(dir, 'suppressions-stylelint.json'))).toEqual({
         value: pinOf(GUARDS[1] ?? '')
       })
-      const rows = parseThreatTable(readFileSync(join(ROOT, 'docs/threat-model.md'), 'utf8'))
+      const rows = threatRows(readFileSync(join(ROOT, 'docs/threat-model.md'), 'utf8'))
+      expect(rows.length).toBeGreaterThan(0)
       expect(readJson(join(dir, 'threats.json'))).toEqual(threatCount(rows, splitRefs, () => null))
     } finally {
       rmSync(dir, { recursive: true, force: true })
