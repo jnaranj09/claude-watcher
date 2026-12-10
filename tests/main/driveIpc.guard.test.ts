@@ -106,5 +106,6 @@ describe('drive IPC guard', () => {
       'preload/index.ts',
       'shared/ipc/contract.ts'
     ])
-  })
+    // Parses every source file: ~0.5 s alone, several seconds in the full coverage run on a busy PC.
+  }, 15_000)
 })

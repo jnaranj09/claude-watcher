@@ -142,7 +142,12 @@ describe('A4 the guards write exactly their real totals', () => {
     const dir = mkdtempSync(join(tmpdir(), 'metrics-a4-'))
     try {
       const env = { ...process.env, METRICS_DIR: dir }
-      const r = spawnSync('npx', ['vitest', 'run', ...GUARDS], { cwd: ROOT, env, encoding: 'utf8' })
+      // One worker: a nested full pool competes with the outer run for every core (owner, 2026-12-10).
+      const r = spawnSync('npx', ['vitest', 'run', '--maxWorkers=1', ...GUARDS], {
+        cwd: ROOT,
+        env,
+        encoding: 'utf8'
+      })
       expect(r.status).toBe(0)
       const written = readdirSync(dir).filter((f) => !/^tests-.*\.xml$/.test(f))
       expect(written.sort()).toEqual([
