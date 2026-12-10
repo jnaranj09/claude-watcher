@@ -11,6 +11,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { writeMetricsReport } from '../support/metricsReport'
 
 const FILE = resolve(__dirname, '../../eslint-suppressions.json')
 
@@ -53,5 +54,8 @@ describe('suppressionTotal', () => {
 describe('eslint-suppressions.json budget', () => {
   it('total equals PINNED_TOTAL (it may only fall; lower the pin with the fix)', () => {
     expect(suppressionTotal(JSON.parse(readFileSync(FILE, 'utf8')))).toBe(PINNED_TOTAL)
+    writeMetricsReport('suppressions-eslint', {
+      value: suppressionTotal(JSON.parse(readFileSync(FILE, 'utf8')))
+    })
   })
 })

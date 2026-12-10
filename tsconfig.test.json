@@ -26,6 +26,9 @@
   "compilerOptions": {
     "composite": false,
     "noEmit": true,
+    // tests/main/metricsConfig.test.ts imports mobile/vitest.config.mts by its real name (RPMS metrics,
+    // T20); allowed because this program never emits.
+    "allowImportingTsExtensions": true,
     "jsx": "react-jsx",
     "baseUrl": ".",
     // `vite/client` provides the ambient `*.module.css` module declaration so the

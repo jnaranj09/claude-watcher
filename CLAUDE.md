@@ -39,7 +39,7 @@ Single test — Vitest projects `unit` (jsdom), `shared-node`, `main-unit`, `zon
 
 **Visual changes:** tests cannot see CSS. `npm run build`, then drive the built app
 (`tests/drive/driveApp.mjs`) — recipe in `.claude/rules/run-app.md`.
-**Gates:** `npm run gate:ci` = CI's `gate` job (typecheck, lint, `test:coverage`, `crap` vs main's pins, flow docs, build); `-- --all` adds security (Docker), mutation and mobile; the `pre-push` hook runs `--all` on the working tree. Never push to find out; only the owner uses `--no-verify`. CI-only: `dast`, Gradle. node-pty / preload / packaging also
+**Gates:** `npm run gate:ci` = CI's `gate` job (typecheck, lint, `test:coverage`, `crap` vs main's pins, flow docs, build); `-- --all` adds security (Docker), mutation and mobile; the `pre-push` hook runs `--all` on the working tree. RPMS metrics: the gate also checks `docs/agent/metrics.json` (`metrics check`, blocks) and, with `--all` on the owner's PC, records the run for the flow dashboard (`tools/gate/metrics.sh`, skill `metrics`; targets: today's pins, red on growth). Never push to find out; only the owner uses `--no-verify`. CI-only: `dast`, Gradle. node-pty / preload / packaging also
 need `build:dir` + `smoke` (proves node-pty survives packaging — load-bearing).
 
 ## Architecture

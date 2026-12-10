@@ -136,13 +136,16 @@ const pinOf = (file: string): number => {
 }
 
 describe('A4 the guards write exactly their real totals', () => {
+  // The vitest run itself also writes its JUnit report (tests-*.xml, vitest.config.ts) there: that
+  // file is the config's, not a guard's, so it is left out of the list (owner, 2026-12-10).
   it('writes the two suppression parts and threats.json, and nothing else', () => {
     const dir = mkdtempSync(join(tmpdir(), 'metrics-a4-'))
     try {
       const env = { ...process.env, METRICS_DIR: dir }
       const r = spawnSync('npx', ['vitest', 'run', ...GUARDS], { cwd: ROOT, env, encoding: 'utf8' })
       expect(r.status).toBe(0)
-      expect(readdirSync(dir).sort()).toEqual([
+      const written = readdirSync(dir).filter((f) => !/^tests-.*\.xml$/.test(f))
+      expect(written.sort()).toEqual([
         'suppressions-eslint.json',
         'suppressions-stylelint.json',
         'threats.json'

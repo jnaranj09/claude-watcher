@@ -44,3 +44,6 @@ __pycache__/
 /TASKS.md
 docs/bootstrap-status.html
 docs/bootstrap-evidence.json
+
+# RPMS metrics run folders (tools/gate/metrics.sh; removed by the gate, a killed run can leave one)
+.metrics/

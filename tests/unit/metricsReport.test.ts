@@ -52,7 +52,10 @@ describe('A5 only a valid count report is written', () => {
           const file = join(d, `${name}.json`)
           const written: unknown = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null
           expect({ files: readdirSync(d), written }).toEqual(
-            valid ? { files: [`${name}.json`], written: report } : { files: [], written: null }
+            // The file holds the report's JSON: -0 is written as 0 (fast-check draws -0; owner, 2026-12-10).
+            valid
+              ? { files: [`${name}.json`], written: JSON.parse(JSON.stringify(report)) as unknown }
+              : { files: [], written: null }
           )
         }
       ),

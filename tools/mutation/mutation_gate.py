@@ -2,6 +2,7 @@
 """Mutation gate (stdlib only, Python 3.11+). Hard CI gate on changed code.
 
   python3 mutation_gate.py --root DIR --base REF --report PATH [--tool T] [--target-config-ref REF]
+                          [--count-out FILE]
 
 Reads DIR/mutation.json: {"tool": "pit|stryker|mutmut|gremlins", "source_globs": [...],
 "exclude_globs": [...] (optional), "threshold": 0-100}. Other keys are an error.
@@ -17,6 +18,12 @@ Exit 0 = score >= threshold (or nothing changed), 1 = below threshold or thresho
 2 = config, report, tool or git error (a missing or unparseable report is never "0 survivors").
 No changed source files in scope = exit 0. A valid report with no mutants on the changed source files
 (an interface, a constants class) prints `uncovered: <file>` per file and a warning, exit 0.
+
+--count-out FILE (bootstrap T20, RPMS metric `mutation.score`): when a score is computed (exit 0 or 1),
+write {"value": <score in %>, "total": <mutants scored>} to FILE. When nothing is scored ("no changed
+source files", or no mutants on the changed source files) write `mutation.score.skipped` beside FILE
+instead, holding one line of reason. Nothing is written on exit 2 or a lowered threshold. A file that
+cannot be written is exit 2. Exit codes and output are otherwise the same with or without it.
 
 Mutant path matching: a mutant file matches a changed file when equal or when the changed path ends
 with "/" + mutant file (PIT reports package path + basename, e.g. com/x/Order.java).
@@ -41,6 +48,19 @@ def _matches(mutant_file: str, changed: list[str]) -> bool:
     return any(c == mf or c.endswith("/" + mf) for c in changed)
 
 
+def _write(path: Path, text: str) -> None:
+    try:
+        path.write_text(text, encoding="utf-8")
+    except OSError as e:
+        raise ValueError(f"cannot write --count-out report {path}: {e}") from e
+
+
+def _skipped(count_out: str | None, reason: str) -> None:
+    """The `<metric id>.skipped` marker beside the --count-out file: the producer ran, nothing to measure."""
+    if count_out:
+        _write(Path(count_out).parent / "mutation.score.skipped", reason + "\n")
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description="Mutation gate")
     ap.add_argument("--root", default=".")
@@ -48,6 +68,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--report", required=True)
     ap.add_argument("--tool")
     ap.add_argument("--target-config-ref")
+    ap.add_argument("--count-out")
     try:
         args = ap.parse_args(argv)
     except SystemExit as e:
@@ -82,6 +103,7 @@ def main(argv: list[str]) -> int:
 
         changed = ct.changed_files(root, args.base)
         if not changed:
+            _skipped(args.count_out, "no changed source files")
             print("mutation: no changed source files; nothing to score")
             return 0
 
@@ -97,6 +119,14 @@ def main(argv: list[str]) -> int:
     mine = [m for m in mutants if _matches(m.file, changed)]
     survivors = [m for m in mine if m.status in ("survived", "no_coverage")]
     killed = len(mine) - len(survivors)
+    try:
+        if not mine:
+            _skipped(args.count_out, "no mutants on the changed source files")
+        elif args.count_out:
+            _write(Path(args.count_out), json.dumps({"value": 100.0 * killed / len(mine), "total": len(mine)}) + "\n")
+    except ValueError as e:
+        print(f"mutation: error: {e} ({T18})", file=sys.stderr)
+        return 2
     if dropped:
         print(f"mutation: dropped {dropped} mutant(s) in the whole report with an invalid status (not counted; the score line covers changed files only)")
     for m in sorted(survivors, key=lambda m: (m.file, m.line, m.mutator)):

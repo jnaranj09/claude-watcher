@@ -7,6 +7,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { z } from 'zod'
+import { writeMetricsReport } from '../support/metricsReport'
 
 const FILE = resolve(__dirname, '../../stylelint-suppressions.json')
 
@@ -42,5 +43,8 @@ describe('stylelintSuppressed', () => {
 describe('stylelint-suppressions.json budget', () => {
   it('total equals PINNED_TOTAL (it may only fall; lower the pin with the fix)', () => {
     expect(stylelintSuppressed(JSON.parse(readFileSync(FILE, 'utf8')))).toBe(PINNED_TOTAL)
+    writeMetricsReport('suppressions-stylelint', {
+      value: stylelintSuppressed(JSON.parse(readFileSync(FILE, 'utf8')))
+    })
   })
 })

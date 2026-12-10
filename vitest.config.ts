@@ -18,6 +18,7 @@
 // `pool`, `restoreMocks` or `allowOnly`, when `zone-berlin` loses its forks pool, its TZ or its
 // `ZONE_TESTS` glob, when another project stops skipping that glob, or when no zone test exists.
 import { defineConfig } from 'vitest/config'
+import { join } from 'node:path'
 
 // Built with a fixed zone; see `zone-berlin` above. Any folder: the guard pins this glob.
 export const ZONE_TESTS = '**/*.zone.test.ts'
@@ -32,8 +33,19 @@ const NODE_SHARED = [
 // memory mod's protocol) are tested from tests/unit.
 const MOD_TESTS = 'src/mod/**'
 
+// RPMS metrics (bootstrap T20): when the local gate sets METRICS_DIR, the run also writes a JUnit
+// report there (tests-desktop.xml) for `metrics.py collect`. Unset (CI, `npm test`): no change.
+const metricsDir = process.env.METRICS_DIR
+const metricsReport = metricsDir
+  ? {
+      reporters: ['default', 'junit'],
+      outputFile: { junit: join(metricsDir, 'tests-desktop.xml') }
+    }
+  : {}
+
 export default defineConfig({
   test: {
+    ...metricsReport,
     // Per-function coverage for `npm run crap` only (`npm run test:coverage` writes
     // coverage/lcov.info). Off in `npm test`, and no threshold anywhere: coverage is a report that
     // feeds the CRAP score, never a number to reach (.claude/rules/testing.md "Risky code").

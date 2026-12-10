@@ -43,4 +43,4 @@ export function check(
   limit: number,
   ccCap: number
 ): string[]
-export function main(argv: string[], io: Io): number
+export function main(argv: string[], io: Io, env?: NodeJS.ProcessEnv): number

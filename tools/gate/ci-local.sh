@@ -19,9 +19,18 @@
 # The base for the changed-code checks is the merge base with origin/main, the branch a pull request
 # targets. In CI's `gate` job the clone is shallow and has no merge base: the job sets
 # GATE_CI_SKIP_FLOWS=1, because CI's own `flow-docs` job runs that check on the full history.
+#
+# RPMS metrics (bootstrap T20, `tools/gate/metrics.sh`): each run gets a folder `.metrics/<run id>/`
+# (METRICS_DIR) where the steps leave their reports: vitest JUnit, the suppression and threat counts
+# (written by their guard tests, summed by `metrics sums`), `crap.json`, knip and jscpd JSON
+# (`metrics reports`, `--all` only), the mutation score, the scanners' SARIF. `metrics check` keeps
+# docs/agent/metrics.json current and blocks. With `--all` on a machine with the metrics skill, the
+# EXIT trap records the run (`metrics: recorded <run id>`); it never changes the exit status, and it
+# always removes the folder. In CI nothing is recorded.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
+. tools/gate/metrics.sh
 
 security=0
 mutation=0
@@ -31,7 +40,7 @@ for arg in "$@"; do
     --security) security=1 ;;
     --mutation) mutation=1 ;;
     --mobile) mobile=1 ;;
-    --all) security=1 mutation=1 mobile=1 ;;
+    --all) security=1 mutation=1 mobile=1 METRICS_ALL=1 ;;
     *)
       echo "gate:ci: unknown flag '$arg' (use --security, --mutation, --mobile or --all)" >&2
       exit 2
@@ -47,7 +56,13 @@ step() {
 }
 # On every exit: name the red step, and remove the temp copy of main's pins (a red CRAP step exits
 # before the line that would).
-trap 'status=$?; rm -f "$base_allow"; if [ "$status" -ne 0 ]; then printf "\n[gate:ci] RED at: %s (exit %s)\n" "$current" "$status" >&2; fi' EXIT
+trap 'status=$?; trap "" INT TERM; rm -f "$base_allow"; if [ "$status" -ne 0 ]; then printf "\n[gate:ci] RED at: %s (exit %s)\n" "$current" "$status" >&2; fi; metrics_on_exit "$status"; exit "$status"' EXIT
+# Ctrl-C or SIGTERM: exit with the signal's status. Bash runs an EXIT trap with $? = 0 when a signal
+# stops the script, so without these the trap would print no RED line and record a stopped run as a pass. The EXIT
+# trap ignores both while it cleans up and records, so a second Ctrl-C cannot cut that short (M10).
+trap 'exit 130' INT
+trap 'exit 143' TERM
+metrics_start
 
 step 'fetch origin/main'
 # A shallow clone (CI) fetches one commit; a full clone must stay full (--depth would make it shallow).
@@ -69,8 +84,19 @@ npm run -s typecheck
 step 'lint'
 npm run -s lint
 
+if [ "${METRICS_ALL:-}" = 1 ]; then
+  step 'metrics reports'
+  # Never red: a tool error leaves its report out, and the metric shows no data for this run.
+  npx knip --no-progress --reporter json >"$METRICS_DIR/knip.json" || rm -f "$METRICS_DIR/knip.json"
+  { npx jscpd --silent --reporters json --output "$METRICS_DIR" >/dev/null &&
+    mv "$METRICS_DIR/jscpd-report.json" "$METRICS_DIR/jscpd.json"; } || true
+fi
+
 step 'test:coverage'
 npm run -s test:coverage
+
+step 'metrics sums'
+node tools/gate/metrics-sum.mjs
 
 step 'CRAP budget'
 # Main's pins are the base: a new entry or a higher pin fails. Only while main has no list (the
@@ -82,6 +108,8 @@ else
   echo '[gate:ci] main has no crap-allow.json yet: the branch list is the base'
   cp crap-allow.json "$base_allow"
 fi
+# A crap.json a test case left (tests/unit/crap.test.ts spawns crap.mjs) must not stand in for this step's.
+rm -f "$METRICS_DIR/crap.json"
 npm run -s crap -- --base-allow "$base_allow"
 
 if [ "${GATE_CI_SKIP_FLOWS:-}" = 1 ]; then
@@ -91,6 +119,9 @@ else
   base="$(git merge-base HEAD origin/main)"
   python3 tools/flows/check_flows.py --base "$base" --baseline-base origin/main
 fi
+
+step 'metrics check'
+metrics_check
 
 step 'build'
 npm run -s build
@@ -104,7 +135,7 @@ if [ "$mutation" = 1 ]; then
   if [ -n "$scope" ]; then
     npx stryker run --mutate "$scope" --reporters json,clear-text
   fi
-  python3 tools/mutation/mutation_gate.py --base "$base" --report reports/mutation/mutation.json --target-config-ref origin/main
+  python3 tools/mutation/mutation_gate.py --base "$base" --report reports/mutation/mutation.json --target-config-ref origin/main --count-out "$METRICS_DIR/mutation.json"
 fi
 
 if [ "$security" = 1 ]; then

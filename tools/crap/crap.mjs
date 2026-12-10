@@ -282,8 +282,30 @@ function report(rows, n, io) {
     )
 }
 
-/** The whole command; returns the exit code. `io` writes one line to stdout / stderr. */
-export function main(argv, io) {
+/**
+ * RPMS metric `crap.offenders` (bootstrap T20; same meaning as the skill's `crap.py --count-out`):
+ * {value: functions over --limit, pinned ones included, total: functions scored}. The CC cap does not
+ * count. Written only when METRICS_DIR is set (an env, not a flag: the gate's CRAP line is pinned by
+ * tests/main/ciParity.guard.test.ts). When the file cannot be written: one warning on io.err, and the
+ * check's exit code stays what it is (a metrics write never blocks the gate).
+ */
+function writeCount(env, rows, limit, io) {
+  const dir = env.METRICS_DIR
+  if (!dir) return
+  const file = path.join(dir, 'crap.json')
+  try {
+    fs.writeFileSync(
+      file,
+      JSON.stringify({ value: rows.filter((r) => r.crap > limit).length, total: rows.length })
+    )
+  } catch (e) {
+    io.err(`crap: metrics report not written (${e.code ?? e.message}); the check result stands`)
+  }
+}
+
+/** The whole command; returns the exit code. `io` writes one line to stdout / stderr; `env` is
+ * where METRICS_DIR is read (the CLI passes process.env, tests pass their own). */
+export function main(argv, io, env = process.env) {
   const opt = parseArgs(argv)
   if (opt === null) {
     io.err(USAGE)
@@ -300,14 +322,19 @@ export function main(argv, io) {
   if (opt['--report']) report(ctx.rows, Number(opt['--report']), io)
   const findings = check(ctx.rows, ctx.allow, ctx.limit, ctx.ccCap)
   if (ctx.base !== null) findings.push(...checkShrink(ctx.allow, ctx.base))
+  writeCount(env, ctx.rows, ctx.limit, io) // a metrics write never changes the check's result
   for (const f of findings) io.out(f)
   io.out(`crap: ${ctx.rows.length} functions, ${findings.length} finding(s)`)
   return findings.length > 0 ? 1 : 0
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  process.exitCode = main(process.argv.slice(2), {
-    out: (s) => process.stdout.write(s + '\n'),
-    err: (s) => process.stderr.write(s + '\n')
-  })
+  process.exitCode = main(
+    process.argv.slice(2),
+    {
+      out: (s) => process.stdout.write(s + '\n'),
+      err: (s) => process.stderr.write(s + '\n')
+    },
+    process.env
+  )
 }
