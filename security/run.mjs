@@ -11,11 +11,21 @@
 // lockfile missing from Trivy's report. Live `security/allow.json` entries are handed to their
 // tool; an expired entry is not, so its finding comes back (guard `security-allow-list` also
 // fails on it). Node built-ins only: the CI job runs this without `npm ci`.
+//
+// METRICS_DIR set (the local gate, bootstrap T20): each scan also writes SARIF, and when every scan
+// is green the run leaves `sec-<scan>.sarif` there for the RPMS metric `sec.open_high`
+// (security/metricsSarif.mjs). Unset (CI, a plain `npm run security`): nothing changes.
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import {
+  parseSarifText,
+  sarifComplete,
+  toMetricsSarif,
+  writeMetricsSarif
+} from './metricsSarif.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const TOOLS = ['gitleaks', 'trivy', 'semgrep', 'zizmor']
@@ -23,6 +33,22 @@ const USER = `${process.getuid?.() ?? 0}:${process.getgid?.() ?? 0}`
 const SRC_EXCLUDES = ['*.test.ts', '*.test.tsx', '__fixtures__']
 
 class Red extends Error {}
+
+/** RPMS metrics (bootstrap T20): only when the local gate sets METRICS_DIR does a scan also make SARIF. */
+const METRICS = Boolean(process.env.METRICS_DIR)
+
+/** Reads a SARIF file the scan wrote into `out`; a missing or broken one is a red scan. */
+function readSarif(out, name) {
+  let text = ''
+  try {
+    text = readFileSync(join(out, name), 'utf8')
+  } catch (e) {
+    throw new Red(`${name}: no SARIF report (${e.code ?? 'read error'})`)
+  }
+  const doc = parseSarifText(text)
+  if (doc === null) throw new Red(`${name}: the SARIF report is not JSON`)
+  return doc
+}
 
 /** `FROM <ref>@sha256:<64 hex> AS <tool>` per stage; every tool must have one. */
 function images() {
@@ -102,7 +128,30 @@ function gitleaks(ref, out) {
     reports.push(name)
   }
   const found = reports.flatMap((f) => JSON.parse(readFileSync(join(out, f), 'utf8')))
+  const sarif = {}
+  if (METRICS) {
+    // gitleaks writes one format per run: the SARIF is a second run of each scan.
+    for (const [scan, flags] of [
+      ['gitleaks-history', []],
+      ['gitleaks-staged', ['--staged']],
+      ['gitleaks-worktree', ['--pre-commit']]
+    ]) {
+      const r = docker(ref, mounts, [
+        'git',
+        '/repo',
+        ...flags,
+        ...common,
+        '-f',
+        'sarif',
+        '-r',
+        `/out/${scan}.sarif`
+      ])
+      if (r.status !== 0) throw new Red(`gitleaks SARIF ${scan} failed:\n${r.stderr.trim()}`)
+      sarif[scan] = readSarif(out, `${scan}.sarif`)
+    }
+  }
   return {
+    sarif,
     scanned: `${commits} commits + the staged and unstaged changes`,
     findings: found.map((f) => `${f.RuleID} ${f.File}:${f.StartLine} (${f.Fingerprint})`)
   }
@@ -155,7 +204,18 @@ function trivy(ref, out) {
   const results = JSON.parse(readFileSync(join(out, 'trivy.json'), 'utf8')).Results ?? []
   for (const l of locks)
     if (!results.some((x) => x.Target === l)) throw new Red(`trivy did not read ${l}`)
+  const sarif = {}
+  if (METRICS) {
+    const c = docker(
+      ref,
+      [[out, '/out', 'rw']],
+      ['convert', '--format', 'sarif', '--output', '/out/trivy.sarif', '/out/trivy.json']
+    )
+    if (c.status !== 0) throw new Red(`trivy convert to SARIF failed:\n${c.stderr.trim()}`)
+    sarif.trivy = readSarif(out, 'trivy.sarif')
+  }
   return {
+    sarif,
     scanned: locks.join(', '),
     findings: results.flatMap((x) =>
       (x.Vulnerabilities ?? []).map(
@@ -166,9 +226,12 @@ function trivy(ref, out) {
   }
 }
 
-function semgrep(ref) {
+function semgrep(ref, out) {
   const flags = ['--metrics=off', '--disable-version-check']
-  const mounts = [[ROOT, '/src', 'ro']]
+  const mounts = [
+    [ROOT, '/src', 'ro'],
+    [out, '/out', 'rw']
+  ]
   const test = docker(ref, mounts, ['semgrep', '--test', ...flags, 'security/semgrep'], {
     workdir: '/src'
   })
@@ -186,6 +249,7 @@ function semgrep(ref) {
       'security/semgrep',
       ...excludes,
       '--json',
+      ...(METRICS ? ['--sarif-output=/out/semgrep.sarif'] : []),
       '--quiet',
       'src'
     ],
@@ -201,6 +265,7 @@ function semgrep(ref) {
   if (scanned === 0) throw new Red('semgrep scanned 0 files')
   const allowed = new Set(liveAllowed('semgrep'))
   return {
+    sarif: METRICS ? { semgrep: readSarif(out, 'semgrep.sarif') } : {},
     scanned: `${scanned} files`,
     findings: report.results
       .map((x) => ({ id: `${x.check_id.split('.').pop()}:${x.path}`, line: x.start.line }))
@@ -209,20 +274,34 @@ function semgrep(ref) {
   }
 }
 
-function zizmor(ref) {
+/** One zizmor run on .github in `format`; red unless it exited 0 (clean) or 10–14 (found something). */
+function zizmorRun(ref, format) {
   const r = docker(
     ref,
     [[join(ROOT, '.github'), '/repo/.github', 'ro']],
-    ['--offline', '--no-progress', '--format', 'json', '--min-severity', 'medium', '.github'],
+    ['--offline', '--no-progress', '--format', format, '--min-severity', 'medium', '.github'],
     { workdir: '/repo' }
   )
-  // zizmor exits 0 when clean and 10–14 when it found something; anything else is a failure.
   if (r.status !== 0 && !(r.status >= 10 && r.status <= 14))
-    throw new Red(`zizmor failed (exit ${r.status}):\n${r.stderr.trim()}`)
+    throw new Red(
+      `zizmor ${format === 'json' ? '' : 'SARIF '}failed (exit ${r.status}):\n${r.stderr.trim()}`
+    )
+  return r
+}
+
+function zizmor(ref) {
+  const r = zizmorRun(ref, 'json')
   const audited = (r.stderr.match(/completed \.github\//g) ?? []).length
   if (audited === 0) throw new Red('zizmor audited 0 files')
   const allowed = new Set(liveAllowed('zizmor'))
+  const sarif = {}
+  if (METRICS) {
+    const z = zizmorRun(ref, 'sarif')
+    sarif.zizmor = parseSarifText(z.stdout)
+    if (sarif.zizmor === null) throw new Red('zizmor: the SARIF output is not JSON')
+  }
   return {
+    sarif,
     scanned: `${audited} files`,
     findings: JSON.parse(r.stdout)
       .map((f) => {
@@ -233,6 +312,24 @@ function zizmor(ref) {
       .filter((f) => !allowed.has(f.id))
       .map((f) => `${f.id} (${f.sev})`)
   }
+}
+
+/** Marks a scan's SARIF (allow list, severity) and keeps it for the metrics write. */
+function keepSarif(tool, sarif, reports) {
+  const allowed = new Set(['semgrep', 'zizmor'].includes(tool) ? liveAllowed(tool) : [])
+  for (const [name, doc] of Object.entries(sarif))
+    reports.set(name, toMetricsSarif(name, doc, allowed))
+}
+
+/** Prints a scan's result; true when it found nothing. */
+function printResult(tool, scanned, findings) {
+  if (findings.length === 0) {
+    console.log(`security: ${tool} ok (${scanned})`)
+    return true
+  }
+  console.error(`security: ${tool} RED — ${findings.length} finding(s) in ${scanned}:`)
+  for (const f of findings) console.error(`  ${f}`)
+  return false
 }
 
 function main() {
@@ -251,6 +348,7 @@ function main() {
   }
   const out = mkdtempSync(join(tmpdir(), 'cw-security-'))
   const scans = { gitleaks, trivy, semgrep, zizmor }
+  const reports = new Map()
   try {
     for (const tool of tools) {
       const scan = scans[tool]
@@ -260,20 +358,17 @@ function main() {
       }
       try {
         ensureImage(refs[tool])
-        const { scanned, findings } = scan(refs[tool], out)
-        if (findings.length === 0) {
-          console.log(`security: ${tool} ok (${scanned})`)
-        } else {
-          red = true
-          console.error(`security: ${tool} RED — ${findings.length} finding(s) in ${scanned}:`)
-          for (const f of findings) console.error(`  ${f}`)
-        }
+        const { scanned, findings, sarif } = scan(refs[tool], out)
+        keepSarif(tool, sarif, reports)
+        if (!printResult(tool, scanned, findings)) red = true
       } catch (e) {
         if (!(e instanceof Red)) throw e
         red = true
         console.error(`security: ${tool} RED — NOT RUN: ${e.message}`)
       }
     }
+    // All or nothing: a red or skipped scan leaves no SARIF, so the metric shows no data, not a subset.
+    writeMetricsSarif(process.env, reports, sarifComplete(tools, TOOLS, red))
   } finally {
     rmSync(out, { recursive: true, force: true })
   }

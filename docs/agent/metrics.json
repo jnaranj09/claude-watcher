@@ -1,0 +1,27 @@
+{
+  "catalog_version": 1,
+  "flags": {
+    "dast_local": false,
+    "has_auth": true,
+    "has_db": true,
+    "has_outside_io": true,
+    "has_ui": true,
+    "parses_outside_data": true
+  },
+  "off": {},
+  "shape": "monolith",
+  "targets": {
+    "change.files_per_feature": 10,
+    "crap.offenders": 32,
+    "dead.count": 0,
+    "dup.percent": 3,
+    "mutation.score": 70,
+    "sec.allow_entries": 21,
+    "sec.allow_oldest_days": 90,
+    "sec.open_high": 0,
+    "sec.threats_checked": 55,
+    "suppressions.count": 1575,
+    "tests.failed": 0
+  },
+  "v": 1
+}

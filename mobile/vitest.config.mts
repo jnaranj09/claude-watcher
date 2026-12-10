@@ -1,5 +1,6 @@
 import { defineConfig } from 'vitest/config'
 import { fileURLToPath } from 'node:url'
+import { metricsJunit } from '../tools/gate/metricsJunit.mjs'
 
 const here = (p: string): string => fileURLToPath(new URL(p, import.meta.url))
 
@@ -40,6 +41,8 @@ export default defineConfig({
   },
   test: {
     name: 'mobile',
+    // RPMS metrics (bootstrap T20): a JUnit report in METRICS_DIR when the local gate sets it.
+    ...metricsJunit('tests-mobile.xml'),
     environment: 'node',
     pool: 'threads',
     allowOnly: false,

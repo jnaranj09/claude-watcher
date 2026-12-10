@@ -11,6 +11,8 @@ import { describe, it, expect } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import ts from 'typescript'
+import { writeMetricsReport } from '../support/metricsReport'
+import { threatCount } from '../support/threatCount'
 
 const ROOT = resolve(__dirname, '../..')
 const DOC = 'docs/threat-model.md'
@@ -226,5 +228,8 @@ describe('docs/threat-model.md', () => {
   it('every row resolves to a check that exists, or a written reason', () => {
     const rows = parseThreatTable(readFileSync(resolve(ROOT, DOC), 'utf8'))
     expect(threatProblems(rows, realRepo, GAP_ALLOWED)).toEqual([])
+    writeMetricsReport('threats', {
+      ...threatCount(rows, splitRefs, (ref) => refProblem(ref, realRepo, GAP_ALLOWED))
+    })
   })
 })
