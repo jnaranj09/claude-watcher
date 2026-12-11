@@ -47,6 +47,13 @@ export const SessionSetTagsSchema = z.object({
 })
 export type SessionSetTagsRequest = z.infer<typeof SessionSetTagsSchema>
 
+/** One tag turned on or off on one session, live or past (desktop IPC and phone rpc). Existence and
+ *  scope are checked in main (`checkTagAttachable`). */
+export const TagToggleSchema = z
+  .object({ id: z.string().min(1), tagId: TagIdSchema, on: z.boolean() })
+  .strict()
+export type TagToggle = z.infer<typeof TagToggleSchema>
+
 export const TAGS_FILE_VERSION = 1 as const
 export const TagsFileSchema = z.object({
   version: z.literal(TAGS_FILE_VERSION),

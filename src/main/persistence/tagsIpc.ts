@@ -51,6 +51,20 @@ export function parseSessionSetTags(
 }
 
 /**
+ * One tag turned ON for a card in `workspaceId`: does it exist, and may the card carry it (T-11)?
+ * Null when attachable, else the refusal code. Only a tag being turned on is checked.
+ */
+export function checkTagAttachable(
+  tags: Pick<TagsStore, 'get'>,
+  tagId: string,
+  workspaceId: string
+): null | typeof TAG_ERROR.notFound | typeof TAG_ERROR.outOfScope {
+  const tag = tags.get(tagId)
+  if (tag === null) return TAG_ERROR.notFound
+  return isTagVisibleIn(tag, workspaceId) ? null : TAG_ERROR.outOfScope
+}
+
+/**
  * After the catalog changed (a tag deleted, or re-scoped away from a workspace): the cards that
  * carry a tag they can no longer see, each with the list it keeps. Cards that keep everything are
  * left out, so the caller emits no delta for them (spec §1.4).

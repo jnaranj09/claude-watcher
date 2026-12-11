@@ -60,3 +60,29 @@ export function tagsDroppedByMove<T extends Pick<Tag, 'workspaceId'>>(
 ): T[] {
   return tags.filter((t) => !isTagVisibleIn(t, toWorkspaceId))
 }
+
+/**
+ * One tag turned on or off in a set. Every other id keeps its place; turning ON appends at the end
+ * (a held id stays where it is); turning OFF removes. A no-op hands back `current` itself, so a
+ * caller tells "nothing to write" by reference.
+ */
+export function applyTagToggle(
+  current: readonly string[],
+  tagId: string,
+  on: boolean
+): readonly string[] {
+  if (current.includes(tagId) === on) return current
+  return on ? [...current, tagId] : current.filter((id) => id !== tagId)
+}
+
+/** The tags a card in `workspaceId` is offered, in draw order: global tags first, then the
+ *  workspace's own, each group in the input (catalog) order. Other workspaces' tags are dropped. */
+export function tagsInDrawOrder<T extends Pick<Tag, 'workspaceId'>>(
+  tags: readonly T[],
+  workspaceId: string
+): T[] {
+  return [
+    ...tags.filter((t) => t.workspaceId === null),
+    ...tags.filter((t) => t.workspaceId === workspaceId)
+  ]
+}
