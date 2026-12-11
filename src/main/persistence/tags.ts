@@ -21,6 +21,7 @@ import {
   type StorageReporter
 } from './persistedBlob'
 import { STORE_WRITE_FAILED } from '../../shared/schemas/storageHealth'
+import { createChangeEmitter } from './changeEmitter'
 
 export type TagsBlobStore = PersistedBlobStore<TagsFile>
 
@@ -60,6 +61,9 @@ export interface TagsStore {
   /** Workspaces — delete every tag scoped to `workspaceId`; returns how many. Called ONLY by the
    *  workspaces store's cascade, after a delete was allowed. Global tags are never touched. */
   removeByWorkspace(workspaceId: string): number
+  /** `listener` runs after `save`, `remove` and `removeByWorkspace` changed the list (never for a
+   *  read or a no-op). A throwing listener is contained. Returns the unsubscribe. */
+  onChange(listener: () => void): () => void
 }
 
 const LOG_PREFIX = '[claude-watcher][tags]'
@@ -71,6 +75,7 @@ export function createTagsStore(options: TagsStoreOptions = {}): TagsStore {
   const newId = options.newId ?? randomUUID
   const ruleRefs = options.ruleRefs ?? ((): TagRuleRef[] => [])
   const byId = new Map<string, Tag>()
+  const changes = createChangeEmitter('tags', (line) => log(`${LOG_PREFIX} ${line}`))
 
   const loaded = loadPersistedOrReset<TagsFile>({
     blobStore,
@@ -127,6 +132,7 @@ export function createTagsStore(options: TagsStoreOptions = {}): TagsStore {
     const previous = byId.get(id)
     byId.set(id, saved)
     commit(() => (previous === undefined ? byId.delete(id) : byId.set(id, previous)))
+    changes.emit()
     return { saved, tags: list() }
   }
 
@@ -137,6 +143,7 @@ export function createTagsStore(options: TagsStoreOptions = {}): TagsStore {
     const previous = byId.get(id)
     byId.delete(id)
     commit(() => previous !== undefined && byId.set(id, previous))
+    changes.emit()
     return list()
   }
 
@@ -148,7 +155,10 @@ export function createTagsStore(options: TagsStoreOptions = {}): TagsStore {
         removed += 1
       }
     }
-    if (removed > 0) persistOrReport()
+    if (removed > 0) {
+      persistOrReport()
+      changes.emit()
+    }
     return removed
   }
 
@@ -165,7 +175,7 @@ export function createTagsStore(options: TagsStoreOptions = {}): TagsStore {
     return false
   }
 
-  return { list, get, save, remove, removeByWorkspace }
+  return { list, get, save, remove, removeByWorkspace, onChange: changes.onChange }
 }
 
 function nameKey(name: string): string {
