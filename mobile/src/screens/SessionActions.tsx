@@ -9,6 +9,7 @@ import archivePng from '../../assets/icons/archive.png'
 import deletePng from '../../assets/icons/delete.png'
 import markSeenPng from '../../assets/icons/mark-seen.png'
 import renamePng from '../../assets/icons/rename.png'
+import tagPng from '../../assets/icons/tag.png'
 import { liveTagRefusalCopy } from '@shared/copy/tagTerms'
 import type { RemoteSession } from '@shared/remote/protocol'
 import { Banner } from '../ui/Banner'
@@ -158,6 +159,7 @@ export function SessionActions({
           />
           <ListItem
             title={WORDS.tagsRow}
+            icon={tagPng}
             focusRef={tagsRow}
             testID="session-actions-tags"
             onPress={() => setMode('tags')}
