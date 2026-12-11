@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState, type FormEvent, type JSX } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { PastSession, Tag, Workspace } from '../../../../shared/ipc/contract'
+import { TAGS_LABEL } from '../../../../shared/copy/tagTerms'
 import { PAST_SESSIONS_MAX } from '../../../../shared/schemas/pastSession'
 import { PAST_SESSIONS_TERMS } from '../../copy/terms'
 import { ManageDialog, useManageDialogContext } from '../ManageDialog/ManageDialog'
@@ -409,7 +410,7 @@ function PastSessionDetails({
           tone={workspace?.color ?? 'orphan'}
         />
       </p>
-      <ManageDialog.Label>Tags</ManageDialog.Label>
+      <ManageDialog.Label>{TAGS_LABEL}</ManageDialog.Label>
       <TagRowField
         shownTags={shownTags}
         offeredTags={offeredTags}

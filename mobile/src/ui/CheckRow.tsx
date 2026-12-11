@@ -2,6 +2,7 @@
 // no check mark: owner pick 2026-12-10), the label (and a quieter supporting line), an optional end
 // text. TalkBack: role `checkbox`, `checked` and `busy` state. A busy row shows a spinner in the
 // box's place and takes no press (the `ListItem` busy precedent).
+import type { ReactNode } from 'react'
 import { ActivityIndicator, Pressable, View } from 'react-native'
 import { Text } from './Text'
 import { useColors, withAlpha } from './theme'
@@ -9,6 +10,8 @@ import { shape, size, space, stateLayer, touch } from './tokens'
 
 export interface CheckRowProps {
   label: string
+  /** Drawn in place of the label text (a tag's coloured pill); `label` stays the TalkBack name. */
+  content?: ReactNode
   checked: boolean
   /** This row's write is running: a spinner in the box's place, not pressable, announced busy. */
   busy?: boolean
@@ -23,6 +26,7 @@ export interface CheckRowProps {
 
 export function CheckRow({
   label,
+  content,
   checked,
   busy = false,
   endText,
@@ -72,7 +76,7 @@ export function CheckRow({
         />
       )}
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text variant="bodyLarge">{label}</Text>
+        {content ?? <Text variant="bodyLarge">{label}</Text>}
         {supporting !== undefined ? (
           <Text variant="bodyMedium" tone="onVar">
             {supporting}

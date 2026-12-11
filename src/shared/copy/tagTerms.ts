@@ -3,6 +3,11 @@
 // Electron's wrapped errors. Never a raw message.
 import { STORE_WRITE_FAILED_COPY } from './storageTerms'
 
+/** Words both apps type for tags (spec 2026-12-10 phone tags, `## Copy`): the Tags label and the
+ *  global scope's name. One owner. */
+export const TAGS_LABEL = 'Tags'
+export const GLOBAL_LABEL = 'Global'
+
 export const TAG_WRITE_FALLBACK = 'Could not update tags.'
 
 /** `tag_not_found`, wherever a tag write meets a deleted tag (the Tags dialog's save too). */

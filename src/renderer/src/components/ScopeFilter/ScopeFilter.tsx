@@ -9,6 +9,7 @@
 // dropped a white list with a blue highlight over the dark dialog, and neither
 // `color-scheme: dark` nor `nativeTheme.themeSource` changed it.
 import type { JSX } from 'react'
+import { GLOBAL_LABEL } from '../../../../shared/copy/tagTerms'
 import type { Workspace } from '../../../../shared/ipc/contract'
 import { WorkspaceLabel } from '../WorkspaceLabel/WorkspaceLabel'
 import { Select, type SelectOption } from '../Select/Select'
@@ -53,8 +54,8 @@ export function ScopeFilter({
       ? [
           {
             value: 'global' as ScopeFilterValue,
-            label: 'Global',
-            display: <WorkspaceLabel name="Global" tone="global" />
+            label: GLOBAL_LABEL,
+            display: <WorkspaceLabel name={GLOBAL_LABEL} tone="global" />
           }
         ]
       : []),

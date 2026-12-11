@@ -19,6 +19,16 @@ export const KeyboardAvoidingView = host('KeyboardAvoidingView')
 export const ActivityIndicator = host('ActivityIndicator')
 export const Image = host('Image')
 
+/** Test hook: every `AccessibilityInfo.setAccessibilityFocus` call, with the handle it got. */
+export const focusCalls: unknown[] = []
+/** The ref's node is its own handle (a test's `createNodeMock` makes the node). */
+export const findNodeHandle = (node: unknown): unknown => node ?? null
+export const AccessibilityInfo = {
+  setAccessibilityFocus: (handle: unknown): void => {
+    focusCalls.push(handle)
+  }
+}
+
 /** A `Pressable` is not pressed until a test presses it: `pressIn(node)` / `pressOut(node)` (below)
  *  re-render it with `pressed: true` / `false`, so its function `style` and `children` resolve for
  *  that state, and call the caller's `onPressIn` / `onPressOut`. */

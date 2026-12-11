@@ -11,13 +11,16 @@
 // `<Dialog visible={false} title="" />`), takes no touches, is hidden from TalkBack, and back or the
 // scrim do nothing more.
 // Under reduced motion a close unmounts at once.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react'
 import {
+  AccessibilityInfo,
+  findNodeHandle,
   KeyboardAvoidingView,
   Modal,
   Pressable,
   ScrollView,
   View,
+  type Text as NativeText,
   useWindowDimensions
 } from 'react-native'
 import Animated, {
@@ -48,6 +51,8 @@ export interface DialogProps {
   onBack?: () => void
   /** The body's side padding: `space.xxl` (default) or `space.md` (a 7 x 48 dp day grid fits 360 dp). */
   inset?: 'default' | 'tight'
+  /** TalkBack focus goes to the subtitle once the panel shows with this on (a mode opened). */
+  focusSubtitle?: boolean
 }
 
 type Variant = 'dialog' | 'sheet'
@@ -112,7 +117,8 @@ export function Dialog({
   subtitle,
   dividedActions = false,
   onBack,
-  inset = 'default'
+  inset = 'default',
+  focusSubtitle = false
 }: DialogProps): React.JSX.Element {
   const c = useColors()
   const reduced = useReducedMotion()
@@ -129,6 +135,15 @@ export function Dialog({
   const [state, setState] = useState<DialogPhase>(() => nextPhase(HIDDEN, visible, props, reduced))
   const next = nextPhase(state, visible, props, reduced)
   if (next !== state) setState(next)
+
+  // A mode that opens (`focusSubtitle`) moves TalkBack to the subtitle once the panel is up.
+  const subtitleRef = useRef<ComponentRef<typeof NativeText>>(null)
+  const panelUp = next.phase === 'entering' || next.phase === 'shown'
+  useEffect(() => {
+    if (!focusSubtitle || !panelUp) return
+    const handle = findNodeHandle(subtitleRef.current)
+    if (handle !== null && handle !== undefined) AccessibilityInfo.setAccessibilityFocus(handle)
+  }, [focusSubtitle, panelUp])
 
   // Each enter or exit gets a number; an animation end only acts if it is still the latest, so the
   // end of an exit that a reopen replaced never hides the new one.
@@ -288,7 +303,13 @@ export function Dialog({
             {payload.title}
           </Text>
           {payload.subtitle !== undefined ? (
-            <Text variant="bodyMedium" tone="onVar" accessibilityLiveRegion="polite">
+            <Text
+              ref={subtitleRef}
+              testID="dialog-subtitle"
+              variant="bodyMedium"
+              tone="onVar"
+              accessibilityLiveRegion="polite"
+            >
               {payload.subtitle}
             </Text>
           ) : null}

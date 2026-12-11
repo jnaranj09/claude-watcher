@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Tag, TagToggle } from '@shared/schemas/tag'
 import { liveTagRefusalCopy } from '@shared/copy/tagTerms'
 import { RpcError } from '../connection/rpc'
+import { TagChip } from '../ui/TagChip'
 import { TagChecklist, type TagChecklistProps } from './TagChecklist'
 import { useTagsStore } from './tagsStore'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -119,6 +120,26 @@ describe('TagChecklist rows (M1)', () => {
     expect(busy(row(tree, 'name-a, Global'))).toBe(true)
     await press(row(tree, 'name-a, Global'))
     expect(calls).toHaveLength(1)
+  })
+
+  it('two rows busy at once resolve independently', async () => {
+    const { tree, calls } = await render({ tagIds: [] })
+    await press(row(tree, 'name-a, Global'))
+    await press(row(tree, 'name-b'))
+    expect(calls).toHaveLength(2)
+    expect(busy(row(tree, 'name-a, Global'))).toBe(true)
+    expect(busy(row(tree, 'name-b'))).toBe(true)
+    await settle(() => calls[1]?.ok(['b']))
+    expect(busy(row(tree, 'name-b'))).toBe(false)
+    expect(busy(row(tree, 'name-a, Global'))).toBe(true)
+    await settle(() => calls[0]?.fail(new RpcError('rpc_timeout', null)))
+    expect(busy(row(tree, 'name-a, Global'))).toBe(false)
+    expect(checked(row(tree, 'name-b'))).toBe(true)
+  })
+
+  it('draws each tag as its coloured TagChip', async () => {
+    const { tree } = await render()
+    expect(tree.root.findAllByType(TagChip).map((n) => n.props.tag.id)).toEqual(['a', 'b'])
   })
 
   it('a checked row sends on: false', async () => {

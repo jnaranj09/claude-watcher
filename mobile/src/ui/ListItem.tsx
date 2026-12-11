@@ -4,7 +4,7 @@
 // `IconButton`); a data row (a session, a recent folder) has its own mark or none. `danger` draws
 // the icon and the title in `error` (Delete). `busy` (a running action on this row, Button's pattern)
 // draws a spinner at the row's end; a busy or `disabled` row is not pressable and tells TalkBack so.
-import type { ReactNode } from 'react'
+import type { ComponentRef, ReactNode, Ref } from 'react'
 import { ActivityIndicator, Image, Pressable, View, type ImageSourcePropType } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { usePressScale } from './pressScale'
@@ -46,6 +46,8 @@ export interface ListItemProps {
   /** Appended to the TalkBack name (`, tags: a, b`). */
   accessibilityTagsSuffix?: string
   testID?: string
+  /** A handle to the row, for a screen that moves TalkBack focus to it. */
+  focusRef?: Ref<ComponentRef<typeof Pressable>>
 }
 
 export function ListItem({
@@ -68,7 +70,8 @@ export function ListItem({
   accessibilityHint,
   footer,
   accessibilityTagsSuffix = '',
-  testID
+  testID,
+  focusRef
 }: ListItemProps): React.JSX.Element {
   const c = useColors()
   const press = usePressScale({ onPressIn, onPressOut })
@@ -90,6 +93,7 @@ export function ListItem({
         onPressIn={press.onPressIn}
         onPressOut={press.onPressOut}
         testID={testID}
+        ref={focusRef}
         style={({ pressed }) => ({
           minHeight: supporting === undefined ? size.listItem : size.listItemTwo,
           flexDirection: 'row',

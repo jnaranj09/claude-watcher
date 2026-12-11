@@ -11,6 +11,7 @@ import { RpcError } from '../connection/rpc'
 import { WORDS } from '../copy'
 import { Banner } from '../ui/Banner'
 import { CheckRow } from '../ui/CheckRow'
+import { TagChip } from '../ui/TagChip'
 import { Text } from '../ui/Text'
 import { useColors } from '../ui/theme'
 import { space } from '../ui/tokens'
@@ -31,8 +32,6 @@ export interface TagChecklistProps {
   onTagIds?(ids: string[]): void
 }
 
-type RowState = 'idle' | 'busy' | 'failed'
-
 export function TagChecklist({
   sessionId,
   workspaceId,
@@ -43,7 +42,8 @@ export function TagChecklist({
 }: TagChecklistProps): React.JSX.Element {
   const c = useColors()
   const tags = useTagsStore((s) => s.tags)
-  const [rows, setRows] = useState<ReadonlyMap<string, RowState>>(new Map())
+  // The tags whose write is running: one row's press never blocks another's.
+  const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(new Set())
   const [banner, setBanner] = useState<string | null>(null)
   // The last answer, shown until `tagIds` itself changes (a delta or a reload agrees with it).
   const [answer, setAnswer] = useState<string[] | null>(null)
@@ -77,16 +77,21 @@ export function TagChecklist({
     )
   }
   const held = answer ?? tagIds
-  const setRow = (tagId: string, state: RowState): void =>
-    setRows((m) => new Map(m).set(tagId, state))
+  const setBusy = (tagId: string, on: boolean): void =>
+    setBusyIds((ids) => {
+      const next = new Set(ids)
+      if (on) next.add(tagId)
+      else next.delete(tagId)
+      return next
+    })
 
   const press = (tagId: string): void => {
     setBanner(null)
-    setRow(tagId, 'busy')
+    setBusy(tagId, true)
     void write({ id: sessionId, tagId, on: !held.includes(tagId) }).then(
       (ids) => {
         if (!alive.current) return
-        setRow(tagId, 'idle')
+        setBusy(tagId, false)
         // The tag left the list while the write ran: its answer is dropped.
         if (
           !selectVisibleTags(useTagsStore.getState().tags, workspaceId).some((t) => t.id === tagId)
@@ -97,7 +102,7 @@ export function TagChecklist({
       },
       (error: unknown) => {
         if (!alive.current) return
-        setRow(tagId, 'failed')
+        setBusy(tagId, false)
         setBanner(refusalCopy(error instanceof RpcError ? error.code : ''))
       }
     )
@@ -112,8 +117,9 @@ export function TagChecklist({
           <CheckRow
             key={tag.id}
             label={tag.name}
+            content={<TagChip tag={tag} />}
             checked={held.includes(tag.id)}
-            busy={(rows.get(tag.id) ?? 'idle') === 'busy'}
+            busy={busyIds.has(tag.id)}
             {...(global ? { endText: WORDS.global } : {})}
             accessibilityLabel={global ? `${tag.name}, ${WORDS.global}` : tag.name}
             onPress={() => press(tag.id)}

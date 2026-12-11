@@ -2,7 +2,8 @@
 // `Confirm delete`, like the desktop). A sheet over the screen; each action is one remote command.
 // A refused or failed command keeps the sheet open with one failure line. `Tags` is a mode of the
 // same sheet (spec 2026-12-10 phone tags): the checklist, `Done`; Android back returns to the menu.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type ComponentRef } from 'react'
+import { AccessibilityInfo, findNodeHandle, type Pressable } from 'react-native'
 import { WORDS } from '../copy'
 import archivePng from '../../assets/icons/archive.png'
 import deletePng from '../../assets/icons/delete.png'
@@ -51,6 +52,7 @@ export function SessionActions({
   const gone = mode === 'tags' && session !== null && live === undefined
 
   const close = (): void => {
+    fromTags.current = false
     setMode('menu')
     action.clear()
     onClose()
@@ -62,11 +64,27 @@ export function SessionActions({
     }
   }
 
+  // The session left the board while its Tags mode was open: tell the screen to close the sheet.
   useEffect(() => {
-    if (gone) close()
-    // `close` only resets this sheet's own state and calls `onClose`: it runs when the session goes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gone])
+    if (gone) onClose()
+  }, [gone, onClose])
+  // A sheet with no session starts again at the menu (the next session must not open in Tags).
+  if (session === null && (mode !== 'menu' || action.failed)) {
+    setMode('menu')
+    action.clear()
+  }
+
+  // Back from the Tags mode returns TalkBack to the `Tags` row (the mode's open is the Dialog's
+  // `focusSubtitle`). A close (`Done`, the scrim) clears the flag: the sheet is going away.
+  const tagsRow = useRef<ComponentRef<typeof Pressable>>(null)
+  const fromTags = useRef(false)
+  useEffect(() => {
+    if (mode === 'menu' && fromTags.current) {
+      const handle = findNodeHandle(tagsRow.current)
+      if (handle !== null && handle !== undefined) AccessibilityInfo.setAccessibilityFocus(handle)
+    }
+    fromTags.current = mode === 'tags'
+  }, [mode])
 
   if (session === null) return <Dialog visible={false} title="" onDismiss={close} />
   const back = (): void => {
@@ -110,7 +128,7 @@ export function SessionActions({
       title={session.sessionName}
       onDismiss={close}
       actions={actions}
-      {...(mode === 'tags' ? { subtitle: WORDS.tagsRow, onBack: back } : {})}
+      {...(mode === 'tags' ? { subtitle: WORDS.tagsRow, onBack: back, focusSubtitle: true } : {})}
     >
       {action.failed ? <Banner inset={false} tone="error" lines={[WORDS.actionFailed]} /> : null}
       {mode === 'rename' ? (
@@ -138,7 +156,12 @@ export function SessionActions({
             icon={markSeenPng}
             onPress={() => void run(() => markSeen(client, session.id))}
           />
-          <ListItem title={WORDS.tagsRow} onPress={() => setMode('tags')} />
+          <ListItem
+            title={WORDS.tagsRow}
+            focusRef={tagsRow}
+            testID="session-actions-tags"
+            onPress={() => setMode('tags')}
+          />
           <ListItem
             title={WORDS.archive}
             icon={archivePng}
