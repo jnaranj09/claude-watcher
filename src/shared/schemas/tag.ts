@@ -39,16 +39,9 @@ export type TagSaveRequest = z.infer<typeof TagSaveSchema>
 export const TagDeleteSchema = z.object({ id: TagIdSchema })
 export type TagDeleteRequest = z.infer<typeof TagDeleteSchema>
 
-/** `session:set-tags` arg (spec §2.4). Duplicates collapse, first occurrence wins, so a double
- *  click can never store one tag twice. Existence and scope are checked in main (tagsIpc.ts). */
-export const SessionSetTagsSchema = z.object({
-  sessionId: z.string().min(1),
-  tagIds: z.array(TagIdSchema).transform((ids) => [...new Set(ids)])
-})
-export type SessionSetTagsRequest = z.infer<typeof SessionSetTagsSchema>
-
-/** One tag turned on or off on one session, live or past (desktop IPC and phone rpc). Existence and
- *  scope are checked in main (`checkTagAttachable`). */
+/** One tag turned on or off on one session, live or past: the `session:tag` and
+ *  `past-sessions:tag` arg and the phone's rpc body. Existence and scope are checked in main
+ *  (`checkTagAttachable`). */
 export const TagToggleSchema = z
   .object({ id: z.string().min(1), tagId: TagIdSchema, on: z.boolean() })
   .strict()

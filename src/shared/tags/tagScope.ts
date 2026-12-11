@@ -38,7 +38,8 @@ export function keepVisibleTags(
 }
 
 /** A card's tags are a SET: order carries no meaning (chips render in tag-list order). Inputs are
- *  duplicate-free (SessionSetTagsSchema and the reducer never store a duplicate). */
+ *  duplicate-free (`applyTagToggle` never adds a tag twice, and the reducer never stores a
+ *  duplicate). */
 export function sameTagSet(a: readonly string[], b: readonly string[]): boolean {
   if (a.length !== b.length) return false
   const set = new Set(a)

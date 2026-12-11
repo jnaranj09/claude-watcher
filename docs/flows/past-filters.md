@@ -1,6 +1,6 @@
 ---
 flow: past-filters
-checked: 2026-12-11 — the session filters and the Past view move to src/shared; the desktop Past page now calls pastView, behaviour unchanged
+checked: 2026-12-11 — tagTerms.ts: the tag_not_found words become one constant (TAG_NOT_FOUND_COPY) and the Past map is as const; the view and its words are unchanged
 covers:
   - src/shared/filters/pastFilters.ts
   - src/shared/filters/sessionFilters.ts

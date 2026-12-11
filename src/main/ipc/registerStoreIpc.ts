@@ -36,6 +36,7 @@ import type { ApiSeam } from '../api/apiSeam'
 import { hubBoard, type SessionHub } from '../hub/sessionHub'
 import { isExistingDirectory } from './registerLaunchIpc'
 import { boardWorkspaceOf } from './boardWorkspaceOf'
+import { handlePastSessionTag } from './tagToggleIpc'
 import type { TrustedIpc } from './trustedIpc'
 
 /** What the store-backed registrars read from the app. Every store, the theme pieces, the API
@@ -233,14 +234,19 @@ export function createStoreIpc(deps: StoreIpcDeps): StoreIpc {
   }
 
   // Past sessions — register ONCE (mirrors registerTemplatesIpc). Handler bodies live in
-  // persistence/pastSessionsIpc.ts (unit-tested); this only binds `list`/`forget`/`setTags` to CH.* channels.
+  // persistence/pastSessionsIpc.ts and ipc/tagToggleIpc.ts (unit-tested); this only binds
+  // `list`/`forget`/`tag` to CH.* channels.
   // `session:archive`, `session:delete` and `past-sessions:open` get their bridges now but their
   // main handlers are wired later — they need the launch service and the reducer.
   function registerPastSessionsIpc(): void {
-    const handlers = createPastSessionsIpcHandlers(requirePastSessionsStore(), requireTagsStore())
+    const pastSessions = requirePastSessionsStore()
+    const tags = requireTagsStore()
+    const handlers = createPastSessionsIpcHandlers(pastSessions)
     ipc.handle(CH.pastSessionsList, () => handlers.list())
     ipc.handle(CH.pastSessionsForget, (_evt, raw: unknown) => handlers.forget(raw))
-    ipc.handle(CH.pastSessionSetTags, (_evt, raw: unknown) => handlers.setTags(raw))
+    ipc.handle(CH.pastSessionTag, (_evt, raw: unknown) =>
+      handlePastSessionTag(raw, { pastSessions, tags })
+    )
     // CH.pastSessionOpen is bound in registerLaunchIpc (it needs the launch service) — Task 9.
   }
 

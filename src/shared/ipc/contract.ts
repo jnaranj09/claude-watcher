@@ -137,20 +137,25 @@ export const CH = {
   workspacesDelete: 'workspaces:delete',
   workspacesSetActive: 'workspaces:set-active',
   // Tags — the tag catalog's CRUD invokes (main-owned file; the renderer holds a projection in
-  // tagsStore.ts) plus `session:set-tags`, the manual-tagging write (spec §2.4). Invoke returning
-  // void; the tagged card comes back the normal way, as a `session.updated` delta.
+  // tagsStore.ts) plus `session:tag`, the manual-tagging write: ONE tag turned on or off on a live
+  // card (`TagToggleSchema`, spec 2026-12-10). It answers the card's tags after the write; the
+  // tagged card itself comes back the normal way, as a `session.updated` delta.
   tagsList: 'tags:list',
   tagsSave: 'tags:save',
   tagsDelete: 'tags:delete',
-  sessionSetTags: 'session:set-tags',
+  sessionTag: 'session:tag',
   // Past sessions — the history's invokes (main-owned file; the renderer holds a projection in
   // pastSessionsStore.ts). `past-sessions:open` resumes a record as a live card and returns the
   // same shape as `session:launch` plus the record's name, so the renderer opens the terminal
   // through the popover's own path (D-12: Open takes the view).
   pastSessionsList: 'past-sessions:list',
   pastSessionsForget: 'past-sessions:forget',
-  // Edit the tags of an ended record (a live card's tags go through `session:set-tags`).
-  pastSessionSetTags: 'past-sessions:set-tags',
+  // One tag turned on or off on an ended record (a live card's go through `session:tag`); answers
+  // the whole list. `past-sessions:changed` is the PUSH (main → renderer) after any change to the
+  // listed records, whoever made it (a phone edit too): an empty payload validated at source
+  // (sendPastSessionsChanged.ts); an open Past page lists again.
+  pastSessionTag: 'past-sessions:tag',
+  pastSessionsChanged: 'past-sessions:changed',
   pastSessionOpen: 'past-sessions:open',
   // UX-10 — the dead pane's Resume: the conversation a dead terminal last ran (main resolves it).
   pastSessionResumeTerminal: 'past-sessions:resume-terminal',
@@ -765,7 +770,7 @@ export type TemplatesSaveResult = { saved: Template; templates: Template[] }
 export type SessionLaunchFromTemplateRequest = { templateId: string; name: string }
 
 // Tags — main-owned catalog; the renderer holds a projection (tagsStore.ts).
-export type { Tag, TagSaveRequest, TagDeleteRequest, SessionSetTagsRequest } from '../schemas/tag'
+export type { Tag, TagSaveRequest, TagDeleteRequest, TagToggle } from '../schemas/tag'
 /** `tags:save` result — the saved row (so the dialog can select it) + the full sorted list. */
 export type TagsSaveResult = { saved: Tag; tags: Tag[] }
 
@@ -962,8 +967,7 @@ export type {
   PastSessionForgetRequest,
   PastSessionImportRequest,
   PastSessionOpenRequest,
-  PastSessionResumeTerminalRequest,
-  PastSessionSetTagsRequest
+  PastSessionResumeTerminalRequest
 } from '../schemas/pastSession'
 
 // Workspaces — `session:set-workspace` request. Defined (via z.infer) at

@@ -5,18 +5,22 @@ import { STORE_WRITE_FAILED_COPY } from './storageTerms'
 
 export const TAG_WRITE_FALLBACK = 'Could not update tags.'
 
-/** A refused tag toggle on a PAST record. */
-export const PAST_TAG_REFUSAL_COPY: Readonly<Record<string, string>> = {
-  tag_not_found: 'That tag no longer exists.',
+/** `tag_not_found`, wherever a tag write meets a deleted tag (the Tags dialog's save too). */
+export const TAG_NOT_FOUND_COPY = 'That tag no longer exists.'
+
+/** A refused tag toggle on a PAST record. `as const`, so the desktop's Open copy can read the same
+ *  words for the same codes. */
+export const PAST_TAG_REFUSAL_COPY = {
+  tag_not_found: TAG_NOT_FOUND_COPY,
   session_not_found: 'That session is no longer in the history',
   already_open: 'That session is already open',
   store_write_failed: STORE_WRITE_FAILED_COPY
-}
+} as const satisfies Readonly<Record<string, string>>
 
 /** A refused tag toggle on a LIVE session. */
 export const LIVE_TAG_REFUSAL_COPY: Readonly<Record<string, string>> = {
   session_not_found: 'That session is no longer running.',
-  tag_not_found: 'That tag no longer exists.'
+  tag_not_found: TAG_NOT_FOUND_COPY
 }
 
 function lookup(copy: Readonly<Record<string, string>>, code: string): string {

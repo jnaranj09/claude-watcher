@@ -44,7 +44,8 @@ declare global {
     launch: LaunchApi
     // Session templates — the templates CRUD bridge (list/save/remove/setFavorite via CH.templates*).
     templates: TemplatesApi
-    // Past sessions — the history bridge (list/forget/setTags/open via CH.pastSession*).
+    // Past sessions — the history bridge (list/forget/setTag/open via CH.pastSession*, and
+    // onChanged for the past-sessions:changed push).
     pastSessions: PastSessionsApi
     // Phrase shortcuts — the shortcuts CRUD bridge (list/save/remove/setFavorite via CH.shortcuts*).
     shortcuts: ShortcutsApi

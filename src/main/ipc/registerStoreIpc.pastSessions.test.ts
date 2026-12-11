@@ -47,9 +47,9 @@ beforeEach(() => {
 })
 
 describe('registerPastSessionsIpc binds each handler to its own channel', () => {
-  it('binds exactly list, forget and set-tags', () => {
+  it('binds exactly list, forget and tag', () => {
     expect([...handlers.keys()].sort()).toEqual(
-      [CH.pastSessionsList, CH.pastSessionsForget, CH.pastSessionSetTags].sort()
+      [CH.pastSessionsList, CH.pastSessionsForget, CH.pastSessionTag].sort()
     )
   })
 
@@ -57,8 +57,8 @@ describe('registerPastSessionsIpc binds each handler to its own channel', () => 
     expect(call(CH.pastSessionsList)).toEqual([ROW])
   })
 
-  it('set-tags sets the record tags and answers the list', () => {
-    expect(call(CH.pastSessionSetTags, { id: 's1', tagIds: ['t1'] })).toEqual([
+  it('tag sets the record tags and answers the list', () => {
+    expect(call(CH.pastSessionTag, { id: 's1', tagId: 't1', on: true })).toEqual([
       { ...ROW, tagIds: ['t1'] }
     ])
   })

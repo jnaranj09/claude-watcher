@@ -94,7 +94,8 @@ export interface PastSessionsStore {
   setMemory(sessionId: string, memory: PastSessionMemory): void
   /** Sets the tags of a listed record (an ended one in a visible workspace). Throws `not_found`
    *  for a missing, live or hidden record; the caller checked the tags themselves
-   *  (`parseSessionSetTags`). A refused write is undone and throws `store_write_failed`.
+   *  (`togglePastTag` in tags/tagToggle.ts, through `checkTagAttachable`). A refused write is
+   *  undone and throws `store_write_failed`.
    *  Returns the new list. */
   setTags(id: string, tagIds: readonly string[]): PastSession[]
   /** Idempotent. Returns the new list. */

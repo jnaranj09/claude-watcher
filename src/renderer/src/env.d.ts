@@ -156,9 +156,9 @@ declare global {
       // id. Resolves void; the moved card arrives as a normal `session.updated` delta, not as
       // the resolve value (mirrors `rename` above — never optimistic).
       setWorkspace(sessionId: string, workspaceId: string): Promise<void>
-      // Tags — replace a card's tags by its stable session id. Resolves void; the tagged card
-      // arrives as a `session.updated` delta (mirrors `setWorkspace`).
-      setTags(sessionId: string, tagIds: string[]): Promise<void>
+      // Tags — turn ONE tag on or off on a card by its stable session id. Resolves with the
+      // card's tags after the write; the tagged card arrives as a `session.updated` delta first.
+      setTag(id: string, tagId: string, on: boolean): Promise<{ tagIds: string[] }>
       // Deterministic-attention (Task 6) — report "the operator is viewing this session" (active
       // rail tab, focused window). Main demotes ONLY a YourTurn session to idle; questions/
       // permissions are untouched. Rejects on a blank id (parse-and-throw at the main boundary).
@@ -197,7 +197,10 @@ declare global {
     pastSessions: {
       list(): Promise<PastSession[]>
       forget(id: string): Promise<PastSession[]>
-      setTags(id: string, tagIds: string[]): Promise<PastSession[]>
+      // One tag on or off on an ended record; resolves with the new list.
+      setTag(id: string, tagId: string, on: boolean): Promise<PastSession[]>
+      // The past-sessions:changed push (any change to the listed records); returns the unsubscribe.
+      onChanged(cb: () => void): () => void
       open(id: string): Promise<PastSessionOpenResult>
       // UX-10 — the dead pane's Resume (main resolves the session id from the terminal).
       resumeTerminal(terminalId: string): Promise<PastSessionOpenResult>

@@ -1,5 +1,6 @@
 // Past sessions — the renderer PROJECTION of main's history (state.md: main is truth; this is a
-// hydrated copy replaced wholesale from every IPC result). Loaded when the dialog opens.
+// hydrated copy replaced wholesale from every IPC result). Loaded when the dialog opens, and again
+// on each `past-sessions:changed` push while the Past page is open (a phone edit shows).
 import { createStore, type StoreApi } from 'zustand/vanilla'
 import { useStore } from 'zustand'
 import type { PastSession, PastSessionOpenResult } from '../../../shared/ipc/contract'
@@ -32,12 +33,20 @@ export const selectPastSessionsLoaded = (s: PastSessionsState): boolean => s.loa
 
 const LOG_PREFIX = '[claude-watcher][past-sessions]'
 
+/** Latest wins: every list read and every tag write takes the next number when it is SENT, and
+ *  a list that lands after a newer one was sent is dropped (main answers invokes in order, so the
+ *  newest sent is the freshest). */
+let loadSeq = 0
+
 /** Resolves `false` on a failed load (logged by code; the list already held is kept) so the dialog
  *  can say so in its load-error Callout — a swallowed failure left `loaded` false and the rail blank,
- *  indistinguishable from a load still in flight. Never rejects. */
+ *  indistinguishable from a load still in flight. An answer older than a newer read or tag write is
+ *  dropped (latest wins); it still resolves `true`. Never rejects. */
 export async function loadPastSessions(): Promise<boolean> {
+  const seq = ++loadSeq
   try {
-    pastSessionsStore.getState().hydrate(await window.pastSessions.list())
+    const sessions = await window.pastSessions.list()
+    if (seq === loadSeq) pastSessionsStore.getState().hydrate(sessions)
     return true
   } catch {
     console.warn(`${LOG_PREFIX} code=past_sessions_load_failed`)
@@ -45,15 +54,42 @@ export async function loadPastSessions(): Promise<boolean> {
   }
 }
 
+/** Whether the Past page is mounted: the page sets it in an effect. A push lists again only
+ *  while it is on, so a closed page reads nothing. */
+let pastSessionsPageOpen = false
+
+export function setPastSessionsPageOpen(open: boolean): void {
+  pastSessionsPageOpen = open
+}
+
+/** The renderer's ONE subscription to `past-sessions:changed`, made once by the app entry
+ *  (`main.tsx`) for the window's life: while the Past page is open, each push lists again (a phone
+ *  edit shows, I14). Returns the unsubscribe. */
+export function subscribePastSessionsChanged(): () => void {
+  return window.pastSessions.onChanged(() => {
+    if (pastSessionsPageOpen) void loadPastSessions()
+  })
+}
+
 /** Rethrows: the dialog maps the code to copy. */
 export async function forgetPastSession(id: string): Promise<void> {
   pastSessionsStore.getState().hydrate(await window.pastSessions.forget(id))
 }
 
-/** Replace a record's tags (the Past sessions form's picker). Hydrates with the list main answers;
- *  rethrows: the caller (`setSessionTags`'s `onError`) maps the code to copy. */
-export async function setPastSessionTags(id: string, tagIds: string[]): Promise<void> {
-  pastSessionsStore.getState().hydrate(await window.pastSessions.setTags(id, tagIds))
+/** Turn one tag on or off on a record (the Past sessions form's picker, through
+ *  `setSessionTags`). Hydrates with the list main answers BEFORE it resolves, so the click's
+ *  pending entry settles onto the new list, never onto a stale base; a list read sent before this
+ *  write is then dropped when it lands. Resolves with that list. Rethrows: the caller (`setSessionTags`'s `onError`) maps
+ *  the code to copy. */
+export async function setPastSessionTag(
+  id: string,
+  tagId: string,
+  on: boolean
+): Promise<PastSession[]> {
+  loadSeq++
+  const sessions = await window.pastSessions.setTag(id, tagId, on)
+  pastSessionsStore.getState().hydrate(sessions)
+  return sessions
 }
 
 /** Open's tail, shared with Resume by id: the launch's workspace becomes the active one first,

@@ -84,30 +84,30 @@ describe('tagsStore — IPC', () => {
     await expect(removeTag('a')).rejects.toThrow('tag_in_use')
   })
 
-  it('setSessionTags calls window.launch.setTags and logs a code on a rejection', async () => {
+  it('setSessionTags calls window.launch.setTag and logs a code on a rejection', async () => {
     tagsStore.setState({ tags: [GLOBAL, IN_A], pendingBySession: new Map() })
-    const setTags = vi.fn(() => Promise.resolve())
-    ;(window as unknown as { launch: { setTags: unknown } }).launch = { setTags }
+    const setTag = vi.fn(() => Promise.resolve())
+    ;(window as unknown as { launch: { setTag: unknown } }).launch = { setTag }
     await setSessionTags('s1', ['g'], () => [])
-    expect(setTags).toHaveBeenCalledWith('s1', ['g'])
+    expect(setTag).toHaveBeenCalledWith('s1', 'g', true)
 
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    setTags.mockReturnValueOnce(Promise.reject(new Error('tag_out_of_scope')))
+    setTag.mockReturnValueOnce(Promise.reject(new Error('tag_out_of_scope')))
     await setSessionTags('s1', ['a'], () => [])
     expect(warn).toHaveBeenCalledWith('[claude-watcher][tags] code=set_tags_failed')
   })
 
   it("a custom writer and onError are used instead of the card's", async () => {
     tagsStore.setState({ tags: [GLOBAL, IN_A], pendingBySession: new Map() })
-    const launchSetTags = vi.fn(() => Promise.resolve())
-    ;(window as unknown as { launch: { setTags: unknown } }).launch = { setTags: launchSetTags }
+    const launchSetTag = vi.fn(() => Promise.resolve())
+    ;(window as unknown as { launch: { setTag: unknown } }).launch = { setTag: launchSetTag }
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const write = vi.fn(() => Promise.reject(new Error('store_write_failed')))
     const onError = vi.fn()
     await setSessionTags('s1', ['g'], () => [], { write, onError })
-    expect(write).toHaveBeenCalledWith('s1', ['g'])
+    expect(write).toHaveBeenCalledWith('s1', 'g', true)
     expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'store_write_failed' }))
-    expect(launchSetTags).not.toHaveBeenCalled()
+    expect(launchSetTag).not.toHaveBeenCalled()
     expect(warn).not.toHaveBeenCalled()
     expect(tagsStore.getState().pendingBySession.get('s1')).toBeUndefined()
   })

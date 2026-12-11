@@ -11,7 +11,9 @@ describe('the CH channel registry', () => {
     expect(CH.tagsList).toBe('tags:list')
     expect(CH.tagsSave).toBe('tags:save')
     expect(CH.tagsDelete).toBe('tags:delete')
-    expect(CH.sessionSetTags).toBe('session:set-tags')
+    expect(CH.sessionTag).toBe('session:tag')
+    expect(CH.pastSessionTag).toBe('past-sessions:tag')
+    expect(CH.pastSessionsChanged).toBe('past-sessions:changed')
   })
 
   it('names the rule channels domain:action', () => {

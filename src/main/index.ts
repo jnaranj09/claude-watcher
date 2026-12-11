@@ -63,6 +63,8 @@ import type { GoalsView } from '../shared/schemas/goal'
 import { createElectronGoalsBlobStore } from './persistence/electronGoalsBlobStore'
 import { sendGoalsChanged } from './ipc/sendGoalsChanged'
 import { sendMemoryChanged } from './ipc/sendMemoryChanged'
+import { sendPastSessionsChanged } from './ipc/sendPastSessionsChanged'
+import { wirePastSessionsChanged } from './ipc/wirePastSessionsChanged'
 import { createExtractResultPush } from './ipc/extractResultPush'
 import { MEMORY_DB_FILE } from './memory/memoryDb'
 import { createMemoryActivity } from './memory/memoryActivity'
@@ -697,6 +699,11 @@ const pastSessionsDeleteHooks = {
 /** The memory push: any change, whoever made it, tells every window to list again. */
 function pushMemoryChanged(): void {
   for (const win of BrowserWindow.getAllWindows()) sendMemoryChanged(win.webContents)
+}
+/** The Past sessions push: any change to the listed records (a phone edit too) tells every window
+ *  to list again; an open Past page does. */
+function pushPastSessionsChanged(): void {
+  for (const win of BrowserWindow.getAllWindows()) sendPastSessionsChanged(win.webContents)
 }
 
 /** The rules as the engines and the launch path read them: run order + the broken ids (T-23).
@@ -1365,6 +1372,7 @@ app
       })
     }
     registerPastSessionsIpc()
+    wirePastSessionsChanged(pastSessionsStore, pushPastSessionsChanged)
 
     // The one-time memory cleanup (memory/sessionGoalStart.ts), before the catch-up can save.
     regroupMemoryTasks({

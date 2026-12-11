@@ -1,7 +1,8 @@
 // Action feedback (spec 2026-09-29 §2.3) — two pickers (the card's, the rail's) write one session's
 // tags through ONE queue: the ✓ answers the click at once (pending), two fast clicks cannot
-// overwrite each other (one write chain per session, each write built when it RUNS), and a refused
-// write reverts only its own tag and says so. Pending is view-state that expires when main answers.
+// overwrite each other (one write chain per session; each click sends one `setTag` call per tag it
+// changed, spec 2026-12-10), and a refused write reverts only its own tag and says so. Pending is
+// view-state that expires when main answers.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { applyPendingTags, setSessionTags, tagsStore } from './tagsStore'
 import { toastStore } from './toastStore'
@@ -13,17 +14,17 @@ const B: Tag = { id: 'b', name: 'beta', color: 'rose', workspaceId: null }
 
 let base: string[]
 const readBase = (): readonly string[] => base
-let calls: { ids: string[]; d: Deferred<void> }[]
+let calls: { args: [string, string, boolean]; d: Deferred<void> }[]
 
 beforeEach(() => {
   base = []
   calls = []
-  const setTags = vi.fn((_sessionId: string, ids: string[]) => {
+  const setTag = vi.fn((sessionId: string, tagId: string, on: boolean) => {
     const d = deferred<void>()
-    calls.push({ ids, d })
+    calls.push({ args: [sessionId, tagId, on], d })
     return d.promise
   })
-  ;(window as unknown as { launch: unknown }).launch = { setTags }
+  ;(window as unknown as { launch: unknown }).launch = { setTag }
   tagsStore.setState({ tags: [A, B], loaded: true, pendingBySession: new Map() })
   toastStore.setState({ toasts: [] })
 })
@@ -65,26 +66,29 @@ describe('setSessionTags — the queue', () => {
     expect(effective()).toEqual(['a'])
   })
 
-  it('two clicks before the delta produce two correct lists', async () => {
+  it('two clicks before the delta produce two correct calls', async () => {
     const first = setSessionTags('s1', ['a'], readBase) // click 1: the picker showed []
     await settle()
-    expect(calls.map((c) => c.ids)).toEqual([['a']])
+    expect(calls.map((c) => c.args)).toEqual([['s1', 'a', true]])
     const second = setSessionTags('s1', effective().concat('b'), readBase) // click 2 sees ['a']
     await settle()
-    expect(calls.map((c) => c.ids)).toEqual([['a']]) // serialized: the second waits
+    expect(calls.map((c) => c.args)).toEqual([['s1', 'a', true]]) // serialized: the second waits
     base = ['a'] // main applied write 1 and shipped the delta before it answered
     calls[0]?.d.resolve()
     await settle()
-    expect(calls.map((c) => c.ids)).toEqual([['a'], ['a', 'b']])
+    expect(calls.map((c) => c.args)).toEqual([
+      ['s1', 'a', true],
+      ['s1', 'b', true]
+    ])
     base = ['a', 'b']
     calls[1]?.d.resolve()
     await Promise.all([first, second])
     expect(tagsStore.getState().pendingBySession.get('s1')).toBeUndefined()
   })
 
-  it('a write sends the base AND the pending toggles as they stand when it runs', async () => {
+  it("a write sends only its own click's tags", async () => {
     // Click 2 lands while write 1 is in flight and main has NOT shipped write 1's delta yet: the
-    // second write must still carry 'a' — from pending, since the base does not have it.
+    // second write sends only 'b', never 'a' again and never the unrelated base change.
     const first = setSessionTags('s1', ['a'], readBase)
     await settle()
     const second = setSessionTags('s1', effective().concat('b'), readBase)
@@ -92,8 +96,11 @@ describe('setSessionTags — the queue', () => {
     base = ['x'] // an unrelated change reached the card meanwhile
     calls[0]?.d.resolve()
     await settle()
-    // write 1 settled → its 'a' entry is gone; the base does not carry 'a' → only 'b' pending
-    expect(calls[1]?.ids).toEqual(['x', 'b'])
+    // write 1 settled → its 'a' entry is gone; click 2 changed only 'b'
+    expect(calls.map((c) => c.args)).toEqual([
+      ['s1', 'a', true],
+      ['s1', 'b', true]
+    ])
     calls[1]?.d.resolve()
     await Promise.all([first, second])
   })
@@ -121,7 +128,7 @@ describe('setSessionTags — the queue', () => {
     calls[0]?.d.reject(new Error('tag_out_of_scope'))
     await settle()
     expect(effective()).toEqual(['b']) // 'a' reverted, 'b' still answers its click
-    expect(calls[1]?.ids).toEqual(['b'])
+    expect(calls[1]?.args).toEqual(['s1', 'b', true])
     calls[1]?.d.resolve()
     await Promise.all([first, second])
   })
@@ -136,7 +143,7 @@ describe('setSessionTags — the queue', () => {
     calls[0]?.d.resolve()
     await settle()
     expect(effective()).toEqual([]) // write 1's settle must not drop click 2's 'off'
-    expect(calls[1]?.ids).toEqual([])
+    expect(calls[1]?.args).toEqual(['s1', 'a', false])
     base = []
     calls[1]?.d.resolve()
     await Promise.all([first, second])
@@ -149,11 +156,11 @@ describe('setSessionTags — the queue', () => {
     expect(calls).toEqual([])
   })
 
-  it('an id the catalog does not know is never touched', async () => {
+  it('an id the catalog does not know is never sent', async () => {
     base = ['ghost']
     const run = setSessionTags('s1', ['a'], readBase) // the picker never lists 'ghost'
     await settle()
-    expect(calls[0]?.ids).toEqual(['ghost', 'a'])
+    expect(calls.map((c) => c.args)).toEqual([['s1', 'a', true]])
     calls[0]?.d.resolve()
     await run
   })

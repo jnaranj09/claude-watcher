@@ -1,13 +1,7 @@
 // The tags IPC handler BODIES, kept out of index.ts so they are unit-testable in node. Every arg is
 // UNTRUSTED cross-process input → Schema.parse(raw) throws typed on bad input (zod-boundaries.md
 // IPC-arg row). index.ts only binds them to CH.* channels and routes to the owning window.
-import {
-  SessionSetTagsSchema,
-  TagDeleteSchema,
-  TagSaveSchema,
-  type SessionSetTagsRequest,
-  type Tag
-} from '../../shared/schemas/tag'
+import { TagDeleteSchema, TagSaveSchema, type Tag } from '../../shared/schemas/tag'
 import type { TagsSaveResult } from '../../shared/ipc/contract'
 import type { Session } from '../../shared/schemas/session'
 import { isTagVisibleIn, keepVisibleTags, sameTagSet } from '../../shared/tags/tagScope'
@@ -25,29 +19,6 @@ export function createTagsIpcHandlers(store: TagsStore): TagsIpcHandlers {
     save: (raw) => store.save(TagSaveSchema.parse(raw)),
     remove: (raw) => store.remove(TagDeleteSchema.parse(raw).id)
   }
-}
-
-/**
- * `session:set-tags` — parse, then prove every id exists (`tag_not_found`) and is visible to the
- * card's workspace (`tag_out_of_scope`, T-11). An UNKNOWN session is deliberately not checked here:
- * the reducer's `set_tags_unknown_id` no-op owns it (a tag write racing a stop that removed the
- * card). Neither id is logged — the throw IS the signal.
- */
-export function parseSessionSetTags(
-  store: TagsStore,
-  raw: unknown,
-  workspaceOf: (sessionId: string) => string | undefined
-): SessionSetTagsRequest {
-  const req = SessionSetTagsSchema.parse(raw)
-  const workspaceId = workspaceOf(req.sessionId)
-  for (const id of req.tagIds) {
-    const tag = store.get(id)
-    if (tag === null) throw new Error(TAG_ERROR.notFound)
-    if (workspaceId !== undefined && !isTagVisibleIn(tag, workspaceId)) {
-      throw new Error(TAG_ERROR.outOfScope)
-    }
-  }
-  return req
 }
 
 /**

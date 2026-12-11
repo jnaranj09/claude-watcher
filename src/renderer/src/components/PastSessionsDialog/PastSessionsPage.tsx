@@ -46,7 +46,8 @@ import {
   openPastSession,
   selectPastSessions,
   selectPastSessionsLoaded,
-  setPastSessionTags,
+  setPastSessionTag,
+  setPastSessionsPageOpen,
   pastSessionsStore,
   usePastSessions
 } from '../../stores/pastSessionsStore'
@@ -103,6 +104,13 @@ export function PastSessionsPage({
       alive = false
     }
   }, [loadGeneration])
+
+  // While this page is open, a change to the listed records (a phone edit, an exit, a Forget
+  // elsewhere) lists again (spec 2026-12-10, I14; the push is subscribed once in main.tsx).
+  useEffect(() => {
+    setPastSessionsPageOpen(true)
+    return () => setPastSessionsPageOpen(false)
+  }, [])
 
   // Focus once, on mount — a Retry must not pull focus back to the search box.
   useEffect(() => {
@@ -349,8 +357,9 @@ function useEpisode(episodeId: string | null): Episode | null {
  *  times, then what memory kept from the session (PICK.md look 2: the `Memory:` line as a label,
  *  the episode's title as a value and its body as a wrapping paragraph; no colour for any state).
  *  Tags are the one editable field: the shared `TagRowField` (the Memory form's too), writing
- *  through `setSessionTags` to `window.pastSessions.setTags` (a refusal is the dialog's result
- *  toast; any edit clears the last one). The name changes on the live card after Open. */
+ *  through `setSessionTags` to `window.pastSessions.setTag`, one call per changed tag (a refusal
+ *  is the dialog's result toast; any edit clears the last one). The name changes on the live card
+ *  after Open. */
 function PastSessionDetails({
   session,
   workspaces,
@@ -409,7 +418,7 @@ function PastSessionDetails({
         onChange={(next) => {
           setError(null) // editing a field clears the last error (design.md)
           void setSessionTags(session.id, next, readRecordTags, {
-            write: setPastSessionTags,
+            write: setPastSessionTag,
             onError: (err) => setError(pastSessionTagsErrorMessage(err))
           })
         }}

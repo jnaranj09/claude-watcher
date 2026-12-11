@@ -27,7 +27,6 @@ import { parseSessionWorkspaceMove, pickDirectoryDefaultPath } from '../persiste
 import type { TemplatesStore } from '../persistence/templates'
 import type { PastSessionsStore } from '../persistence/pastSessions'
 import type { TagsStore } from '../persistence/tags'
-import { parseSessionSetTags } from '../persistence/tagsIpc'
 import { resolveTemplateLaunch } from '../pty/launchFromTemplate'
 import type { ClaudeLaunchFlags, LaunchRequest } from '../pty/launchSession'
 // Story 3.2 (FR-11) — the in-app LAUNCH flow built ON TOP of the Story-3.1 terminal: the raw
@@ -63,7 +62,7 @@ import type { HookChannel } from '../hooks/hookChannel'
 import type { ServerHealthState } from '../serverHealth'
 import type { ModSkipReason } from '../../shared/schemas/contextIpc'
 import type { ClaudeVersion } from '../../shared/launch/claudeVersion'
-import { hubBoard, type SessionHub } from '../hub/sessionHub'
+import type { SessionHub } from '../hub/sessionHub'
 import {
   archiveSession,
   deleteSession,
@@ -76,7 +75,7 @@ import type { MemorySpawnExtras } from '../memory/memoryLaunch'
 import type { FilesSpawnExtras } from '../files/filesLaunch'
 import { claudeSpawnCommand, type ClaudeSpawnDeps } from '../pty/claudeSpawnCommand'
 import type { TrustedIpc } from './trustedIpc'
-import { boardWorkspaceOf } from './boardWorkspaceOf'
+import { handleSessionTag } from './tagToggleIpc'
 
 /** claude resolved on disk the way every spawn does it (a launch, the version probe, a memory
  *  save call), from `env`'s PATH and `CLAUDE_WATCHER_CLAUDE_BIN`. Never throws. */
@@ -646,19 +645,11 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
     getHub()?.setWorkspaceLaunched(sessionId, workspaceId)
   })
 
-  // session:set-tags — UNTRUSTED cross-process input; parse-and-throw at THIS boundary. Every id
-  // must exist and be visible to the card's workspace (tagsIpc.ts parseSessionSetTags — unit-
-  // testable, unlike this file). Routed to the hub's board. Returns void; the tagged card arrives as
-  // a normal `session.updated` delta.
-  ipc.handle(CH.sessionSetTags, (_event, raw: unknown) => {
-    const hub = getHub()
-    const { sessionId, tagIds } = parseSessionSetTags(
-      requireTagsStore(),
-      raw,
-      boardWorkspaceOf(hubBoard(hub), 'hub')
-    )
-    hub?.setTagsLaunched(sessionId, tagIds)
-  })
+  // session:tag — UNTRUSTED cross-process input: one tag on a live card. Parse, checks and the
+  // write live in tagToggleIpc.ts (unit-testable, unlike this file); this only binds the channel.
+  ipc.handle(CH.sessionTag, (_event, raw: unknown) =>
+    handleSessionTag(raw, { hub: getHub(), tags: requireTagsStore() })
+  )
 
   // session:seen — UNTRUSTED cross-process input; parse-and-throw at THIS boundary. Routed to the
   // hub's board. The reducer's

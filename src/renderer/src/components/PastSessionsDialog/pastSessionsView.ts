@@ -7,7 +7,8 @@
 // No React, no store.
 import { formatVersion, MIN_CLAUDE_VERSION } from '../../../../shared/launch/claudeVersion'
 import type { PastSession, PastSessionOpenResult } from '../../../../shared/ipc/contract'
-import { STORE_WRITE_FAILED_COPY } from '../../lib/storageHealthCopy'
+import { PAST_TAG_REFUSAL_COPY, pastTagRefusalCopy } from '../../../../shared/copy/tagTerms'
+import { tagRefusalCode } from '../../lib/tagRefusalCopy'
 import { NO_PAST_MATCH } from '../../../../shared/copy/filterTerms'
 
 export { filterPastByName, relativeEnded } from '../../../../shared/pastSessionView'
@@ -64,9 +65,10 @@ export function pastMemoryLine(memory: PastSession['memory']): string | null {
 }
 
 const ERROR_COPY = {
-  not_found: 'That session is no longer in the history',
+  // The same words a refused Past tag write shows for the same refusal (one owner: tagTerms.ts).
+  not_found: PAST_TAG_REFUSAL_COPY.session_not_found,
   folder_missing: 'That folder no longer exists',
-  already_open: 'That session is already open',
+  already_open: PAST_TAG_REFUSAL_COPY.already_open,
   // UX-08 — claude deleted the conversation (its own history cleanup), or never wrote one.
   transcript_missing:
     'Claude no longer has this conversation. Forget it to remove it from the list',
@@ -114,17 +116,11 @@ export function resumeByIdErrorMessage(err: unknown): string {
   return copyForCode(err, RESUME_BY_ID_COPY, 'Could not resume the session')
 }
 
-// Tag edits: in match order — `tag_not_found` contains `not_found`, so it comes first.
-const TAGS_COPY: Readonly<Record<string, string>> = {
-  store_write_failed: STORE_WRITE_FAILED_COPY,
-  tag_not_found: 'That tag no longer exists.',
-  not_found: ERROR_COPY.not_found
-}
-
-/** The Past form's tag edit refusal (`not_found`, `tag_not_found`, `tag_out_of_scope`,
- *  `store_write_failed`), matched like `pastSessionErrorMessage`. */
+/** The Past form's tag edit refusal (`session_not_found`, `already_open`, `tag_not_found`,
+ *  `tag_out_of_scope`, `store_write_failed`): the shared Past refusal words (`tagTerms.ts`), the
+ *  code read out of Electron's wrapped message by `tagRefusalCode`. */
 export function pastSessionTagsErrorMessage(err: unknown): string {
-  return copyForCode(err, TAGS_COPY, 'Could not update tags.')
+  return pastTagRefusalCopy(tagRefusalCode(err, PAST_TAG_REFUSAL_COPY) ?? '')
 }
 
 /** Open's `already_open` refusal — the session is live on the board (spec Open step 3: the
