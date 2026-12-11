@@ -182,9 +182,8 @@ export const REMOTE_TERMS = {
 
   // ---- Past sessions (spec 2026-12-01-phone-past-sessions `## Copy`). The desktop's own sentences
   //  are in `DESKTOP_WORDS` (`mobile/src/copy.ts`), except the claude-version one, a template.
-  //  `Search` is there too: the desktop types it by hand. ----
-  /** The empty list under a search; the desktop's twin also names its filters, the phone has none. */
-  noPastMatch: 'No past sessions match your search.',
+  //  `Search` is there too: the desktop types it by hand. The empty list under a search or filters is
+  //  `NO_PAST_MATCH` (`filterTerms.ts`), shared. ----
   /** The desktop's refusal with `Forget it` (a desktop button) changed to its place. */
   pastTranscriptMissing:
     'Claude no longer has this conversation. Forget it on the desktop to remove it from the list',

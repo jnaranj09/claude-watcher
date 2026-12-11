@@ -1,22 +1,32 @@
 // Past sessions (spec 2026-12-01-phone-past-sessions "Phone"): the ended sessions of the workspace
-// the list shows, newest end first (main sorts), searchable by name. Loads on mount, when the shown
-// workspace changes, on a pull (`PullScroll`, the session list's pull) and on `Try again`; the pull
-// indicator also shows the first load. The top bar names the workspace it lists; Search shows only
-// when there are rows to search. A tap resumes the record on the desktop (`past.open`, the
+// the list shows, newest end first (main sorts), searchable by name through the shared `pastView`
+// (I13). Loads on mount, when the shown workspace changes, on a pull (`PullScroll`, the session
+// list's pull), on `Try again` and on every `past.changed` (silent: the rows stay, M2); the pull
+// indicator shows the first load and a pull. The top bar names the workspace it lists; the search
+// row and the count line are pinned above the list and show only when there are rows to search.
+// Each row draws its tags and a trailing ⋮ that opens `PastTagsSheet`. A tap resumes the record on the desktop (`past.open`, the
 // desktop's own Open) and goes to its terminal. `already_open` goes to the live card's terminal when the board has it, else says
 // so; any other refusal is one line and the list reloads, so a record that vanished goes away.
 // While the desktop does not answer, no rows: only the line and the connection banner.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
-import { filterPastByName, relativeEnded } from '@shared/pastSessionView'
+import { countLine, filterButtonLabel, NO_PAST_MATCH } from '@shared/copy/filterTerms'
+import { pastView } from '@shared/filters/pastFilters'
+import { activeFilterCount, NO_FILTERS } from '@shared/filters/sessionFilters'
+import { relativeEnded } from '@shared/pastSessionView'
 import type { RemotePastSession } from '@shared/schemas/pastSession'
 import backPng from '../../assets/icons/back.png'
+import morePng from '../../assets/icons/more.png'
 import { useConnectionStore } from '../connection/state'
 import { WORDS } from '../copy'
 import { Banner } from '../ui/Banner'
+import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
+import { IconButton } from '../ui/IconButton'
 import { ListItem } from '../ui/ListItem'
 import { PullScroll } from '../ui/PullScroll'
+import { TagChipRow, tagsA11ySuffix } from '../ui/TagChip'
+import { Text } from '../ui/Text'
 import { TextField } from '../ui/TextField'
 import { TopBar } from '../ui/TopBar'
 import { useColors } from '../ui/theme'
@@ -27,7 +37,10 @@ import { ConnectionBanner } from './ConnectionBanner'
 import { folderName } from './launchForm'
 import { useNavStore } from './navStore'
 import { isAlreadyOpen, pastOpenErrorLine } from './pastOpenError'
+import { PastTagsSheet } from './PastTagsSheet'
+import { usePastStore } from './pastStore'
 import { loadPastSessions, openPastSession } from './remoteData'
+import { selectChipTags, selectVisibleTags, useTagsStore } from './tagsStore'
 import { useAction } from './useAction'
 import { useBack } from './useBack'
 import { useNow } from './useNow'
@@ -50,6 +63,8 @@ export function PastSessionsScreen(): React.JSX.Element {
   const back = useNavStore((s) => s.back)
   const openTerminal = useNavStore((s) => s.open)
   const now = useNow()
+  const pastChanged = usePastStore((s) => s.changed)
+  const tags = useTagsStore((s) => s.tags)
   const [load, setLoad] = useState(0)
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   /** Settles the pull's promise: by its load's answer, or when the workspace changes or the screen
@@ -71,6 +86,8 @@ export function PastSessionsScreen(): React.JSX.Element {
   /** The row whose Open runs (or ran last): busy while `opening.busy`, the others disabled. */
   const [tapped, setTapped] = useState<string | null>(null)
   const opening = useAction()
+  /** The record whose Tags sheet is open (by id: the sheet follows the row's reloaded tags). */
+  const [tagsFor, setTagsFor] = useState<string | null>(null)
 
   useBack(
     useCallback(() => {
@@ -98,7 +115,7 @@ export function PastSessionsScreen(): React.JSX.Element {
     return () => {
       live = false
     }
-  }, [client, connected, workspaceId, load, endPull])
+  }, [client, connected, workspaceId, load, pastChanged, endPull])
 
   // A pull still waiting when the shown workspace changes, the desktop stops answering or the
   // screen unmounts ends there. (Not in the load effect: a pull's own reload re-runs that cleanup.)
@@ -117,7 +134,16 @@ export function PastSessionsScreen(): React.JSX.Element {
   const current = loaded !== null && loaded.workspaceId === workspaceId ? loaded : null
   const failed = current !== null && 'failed' in current
   const rows = current !== null && 'rows' in current ? current.rows : null
-  const shown = rows === null ? [] : filterPastByName(rows, query)
+  // The filter sheet is Task 11's: until then the filters stay off.
+  const filters = NO_FILTERS
+  const visibleTagIds = new Set(
+    (workspaceId === null ? [] : selectVisibleTags(tags, workspaceId)).map((t) => t.id)
+  )
+  const shown = rows === null ? [] : pastView({ rows, query, filters, visibleTagIds, now })
+  const narrowed = query.trim() !== '' || activeFilterCount(filters) > 0
+  const sheetRecord = tagsFor === null ? undefined : rows?.find((r) => r.id === tagsFor)
+  // The record left the list (it was opened, forgotten or trimmed): its sheet closes.
+  if (tagsFor !== null && rows !== null && sheetRecord === undefined) setTagsFor(null)
   // The first load of a workspace shows the pull indicator: a progress mark with no word to type.
   const busy = connected && workspaceId !== null && current === null
 
@@ -151,7 +177,7 @@ export function PastSessionsScreen(): React.JSX.Element {
       : rows.length === 0
         ? WORDS.noPastInWorkspace
         : shown.length === 0
-          ? WORDS.noPastMatch
+          ? NO_PAST_MATCH
           : null
 
   return (
@@ -178,6 +204,26 @@ export function PastSessionsScreen(): React.JSX.Element {
             />
           ) : null}
           {refusal !== null ? <Banner tone="error" lines={[refusal]} /> : null}
+          {rows !== null && rows.length > 0 ? (
+            <View style={{ paddingHorizontal: space.lg, paddingTop: space.lg, gap: space.sm }}>
+              <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.md }}>
+                <View style={{ flex: 1 }}>
+                  <TextField label={WORDS.search} value={query} onChangeText={setQuery} />
+                </View>
+                <Button
+                  variant="tonal"
+                  label={filterButtonLabel(0)}
+                  count={activeFilterCount(filters)}
+                  onPress={() => undefined}
+                />
+              </View>
+              {narrowed ? (
+                <Text variant="bodyMedium" tone="onVar" accessibilityLiveRegion="polite">
+                  {countLine(shown.length, rows.length - shown.length)}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
           <PullScroll
             onRefresh={pullReload}
             busy={busy}
@@ -187,26 +233,43 @@ export function PastSessionsScreen(): React.JSX.Element {
               ...(empty !== null ? { flexGrow: 1 } : {})
             }}
           >
-            {rows !== null && rows.length > 0 ? (
-              <View style={{ padding: space.lg }}>
-                <TextField label={WORDS.search} value={query} onChangeText={setQuery} />
-              </View>
-            ) : null}
             {empty !== null ? <EmptyState icon="idle" text={empty} /> : null}
-            {shown.map((row) => (
-              <ListItem
-                key={row.id}
-                title={row.name}
-                supporting={`${folderName(row.cwd)} · ${relativeEnded(row.endedAt, now)}`}
-                accessibilityHint={WORDS.open}
-                busy={opening.busy && tapped === row.id}
-                disabled={opening.busy && tapped !== row.id}
-                onPress={() => {
-                  if (!opening.busy) openRow(row)
-                }}
-              />
-            ))}
+            {shown.map((row) => {
+              const chipTags =
+                workspaceId === null ? [] : selectChipTags(tags, workspaceId, row.tagIds)
+              return (
+                <View key={row.id} style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <ListItem
+                      title={row.name}
+                      supporting={`${folderName(row.cwd)} · ${relativeEnded(row.endedAt, now)}`}
+                      accessibilityHint={WORDS.open}
+                      accessibilityTagsSuffix={tagsA11ySuffix(chipTags)}
+                      {...(chipTags.length === 0 ? {} : { footer: <TagChipRow tags={chipTags} /> })}
+                      busy={opening.busy && tapped === row.id}
+                      disabled={opening.busy && tapped !== row.id}
+                      onPress={() => {
+                        if (!opening.busy) openRow(row)
+                      }}
+                    />
+                  </View>
+                  <IconButton
+                    icon={morePng}
+                    label={`${WORDS.tagsRow}: ${row.name}`}
+                    disabled={opening.busy}
+                    onPress={() => setTagsFor(row.id)}
+                  />
+                </View>
+              )
+            })}
           </PullScroll>
+          {sheetRecord !== undefined && workspaceId !== null ? (
+            <PastTagsSheet
+              record={sheetRecord}
+              workspaceId={workspaceId}
+              onClose={() => setTagsFor(null)}
+            />
+          ) : null}
         </>
       )}
     </View>

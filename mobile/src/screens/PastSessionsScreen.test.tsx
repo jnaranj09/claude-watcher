@@ -151,7 +151,7 @@ describe('PastSessionsScreen', () => {
       search.props.onChangeText('zzz')
     })
     expect(rows(tree)).toEqual([])
-    expect(texts(tree)).toContain('No past sessions match your search.')
+    expect(texts(tree)).toContain('No past sessions match your search or filters.')
   })
 
   it('an empty workspace says No past sessions in this workspace.', async () => {
