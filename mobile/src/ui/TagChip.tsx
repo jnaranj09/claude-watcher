@@ -37,6 +37,7 @@ export function TagChip({ tag, onRemove, removeLabel }: TagChipProps): React.JSX
         flexDirection: 'row',
         alignItems: 'center',
         gap: space.xs,
+        maxWidth: '100%',
         paddingHorizontal: space.sm,
         borderRadius: shape.full,
         borderWidth: size.hairline,
@@ -44,9 +45,11 @@ export function TagChip({ tag, onRemove, removeLabel }: TagChipProps): React.JSX
         backgroundColor: c[roles.fill]
       }}
     >
-      <Text variant="labelMedium" tone={roles.text} numberOfLines={1}>
-        {tag.name}
-      </Text>
+      <View style={{ flexShrink: 1 }}>
+        <Text variant="labelMedium" tone={roles.text} numberOfLines={1}>
+          {tag.name}
+        </Text>
+      </View>
       {removable ? (
         <Text variant="labelMedium" tone={roles.text}>
           ×
@@ -60,7 +63,12 @@ export function TagChip({ tag, onRemove, removeLabel }: TagChipProps): React.JSX
       accessibilityRole="button"
       accessibilityLabel={removeLabel ?? `Remove the ${tag.name} tag filter`}
       onPress={onRemove}
-      style={{ minHeight: touch.min, minWidth: touch.min, justifyContent: 'center' }}
+      style={{
+        minHeight: touch.min,
+        minWidth: touch.min,
+        maxWidth: '100%',
+        justifyContent: 'center'
+      }}
     >
       {pill}
     </Pressable>
@@ -76,15 +84,15 @@ export function TagChipRow({
   tags: Pick<Tag, 'id' | 'name' | 'color'>[]
 }): React.JSX.Element | null {
   const [width, setWidth] = useState<number | null>(null)
-  const [widths, setWidths] = useState<Record<number, number>>({})
+  const [widths, setWidths] = useState<Record<string, number>>({})
   if (tags.length === 0) return null
 
   // How many pills fit: all of them when they fit with no `+N`, else as many as fit beside it.
   let shown = tags.length
-  const known = tags.every((_, i) => widths[i] !== undefined)
+  const known = tags.every((t) => widths[t.id] !== undefined)
   if (width !== null && known) {
     const total = (n: number): number =>
-      tags.slice(0, n).reduce((sum, _t, i) => sum + (widths[i] ?? 0) + (i > 0 ? space.xs : 0), 0)
+      tags.slice(0, n).reduce((sum, t, i) => sum + (widths[t.id] ?? 0) + (i > 0 ? space.xs : 0), 0)
     if (total(tags.length) > width) {
       shown = tags.length
       while (shown > 0 && total(shown) + space.xs + MORE_RESERVE > width) shown -= 1
@@ -105,7 +113,7 @@ export function TagChipRow({
           testID={`tag-chip-slot-${i}`}
           onLayout={(e: LayoutChangeEvent) => {
             const w = e.nativeEvent.layout.width
-            setWidths((prev) => (prev[i] === w ? prev : { ...prev, [i]: w }))
+            setWidths((prev) => (prev[t.id] === w ? prev : { ...prev, [t.id]: w }))
           }}
           style={{ flexShrink: 0 }}
         >

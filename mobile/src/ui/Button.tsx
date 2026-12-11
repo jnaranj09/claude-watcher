@@ -19,7 +19,9 @@ export interface ButtonProps {
   busy?: boolean
   /** Share the row's width with its neighbours (the Deny and Allow strip). */
   fill?: boolean
-  /** A number badge after the label (the Filter button: types on). Nothing at 0 or unset; the TalkBack name becomes `Filter, <n> on`. */
+  /** A number badge after the label (the Filter button: types on). Nothing at 0 or unset. A count
+   *  implies the shared `Filter` label: the TalkBack name becomes `filterButtonLabel(n)` (`Filter, <n> on`),
+   *  whatever `label` says. */
   count?: number
   /** Only when the TalkBack name must say more than the label (Allow: send 1). */
   accessibilityLabel?: string

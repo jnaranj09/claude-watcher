@@ -72,11 +72,9 @@ export function CheckRow({
         />
       )}
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text variant="bodyLarge" numberOfLines={1}>
-          {label}
-        </Text>
+        <Text variant="bodyLarge">{label}</Text>
         {supporting !== undefined ? (
-          <Text variant="bodyMedium" tone="onVar" numberOfLines={1}>
+          <Text variant="bodyMedium" tone="onVar">
             {supporting}
           </Text>
         ) : null}
