@@ -35,18 +35,15 @@ function fakeWrite(): { write: TagChecklistProps['write']; calls: Deferred[] } {
 async function render(over: Partial<TagChecklistProps> = {}): Promise<{
   tree: ReactTestRenderer
   calls: Deferred[]
-  onTagIds: ReturnType<typeof vi.fn>
   setProps(next: Partial<TagChecklistProps>): Promise<void>
 }> {
   const { write, calls } = fakeWrite()
-  const onTagIds = vi.fn()
   const props: TagChecklistProps = {
     sessionId: 's1',
     workspaceId: 'w',
     tagIds: [],
     write,
     refusalCopy: liveTagRefusalCopy,
-    onTagIds,
     ...over
   }
   let tree: ReactTestRenderer | undefined
@@ -57,7 +54,6 @@ async function render(over: Partial<TagChecklistProps> = {}): Promise<{
   return {
     tree: t,
     calls,
-    onTagIds,
     setProps: async (next) => {
       Object.assign(props, next)
       await act(async () => t.update(<TagChecklist {...props} />))
@@ -148,13 +144,12 @@ describe('TagChecklist rows (M1)', () => {
     expect(calls[0]?.req).toEqual({ id: 's1', tagId: 'b', on: false })
   })
 
-  it("Busy -> Idle: ok shows the answer's tagIds at once and reports them", async () => {
-    const { tree, calls, onTagIds } = await render({ tagIds: ['b'] })
+  it("Busy -> Idle: ok shows the answer's tagIds at once", async () => {
+    const { tree, calls } = await render({ tagIds: ['b'] })
     await press(row(tree, 'name-a, Global'))
     await settle(() => calls[0]?.ok(['b', 'a']))
     expect(busy(row(tree, 'name-a, Global'))).toBe(false)
     expect(checked(row(tree, 'name-a, Global'))).toBe(true)
-    expect(onTagIds).toHaveBeenCalledWith(['b', 'a'])
   })
 
   it('a state.delta (new tagIds) redraws the boxes', async () => {
@@ -217,14 +212,13 @@ describe('TagChecklist rows (M1)', () => {
   })
 
   it('drops a row whose tag left the list: a new tags frame, then the late answer is ignored', async () => {
-    const { tree, calls, onTagIds } = await render()
+    const { tree, calls } = await render()
     await press(row(tree, 'name-b'))
     await act(async () => useTagsStore.getState().apply([tag('a')]))
     expect(rows(tree).map((r) => r.props.accessibilityLabel)).toEqual(['name-a, Global'])
-    await settle(() => calls[0]?.ok(['b']))
+    await settle(() => calls[0]?.ok(['a', 'b']))
     expect(rows(tree).map((r) => r.props.accessibilityLabel)).toEqual(['name-a, Global'])
     expect(checked(row(tree, 'name-a, Global'))).toBe(false)
-    expect(onTagIds).not.toHaveBeenCalled()
   })
 
   it('a tags frame redraws the rows with the same state', async () => {
@@ -234,13 +228,15 @@ describe('TagChecklist rows (M1)', () => {
   })
 
   it('unmount with a request in flight: the answer is dropped, no state update warning', async () => {
-    const { tree, calls, onTagIds } = await render()
+    const { tree, calls } = await render()
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     await press(row(tree, 'name-a, Global'))
     await act(async () => tree.unmount())
+    // The late answer's handler returns before it reads the tag list: a dropped answer touches nothing.
+    const readList = vi.spyOn(useTagsStore, 'getState')
     await settle(() => calls[0]?.ok(['a']))
     await act(async () => Promise.resolve())
-    expect(onTagIds).not.toHaveBeenCalled()
+    expect(readList).not.toHaveBeenCalled()
     expect(error).not.toHaveBeenCalled()
   })
 

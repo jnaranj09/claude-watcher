@@ -1,7 +1,8 @@
 // The desktop's tag list as the last `tags` frame left it (spec 2026-12-10, "Phone"). `null` until
 // a frame arrives and again whenever a socket starts connecting (`boardBinding.ts`): a stale list
-// is never drawn as live. A frame that fails its schema keeps the last good list (I12) and logs
-// the code only: tag names are operator text.
+// is never drawn as live. `apply` parses its input again (I12): `frames.ts` already parses every
+// frame with `MainFrameSchema`, so in the app this guards direct callers (and tests), not production
+// frames. A list that fails keeps the last good one and logs the code only: tag names are operator text.
 import { create } from 'zustand'
 import { z } from 'zod'
 import { TAGS_FRAME_MAX } from '@shared/remote/protocol'
@@ -22,6 +23,7 @@ export const useTagsStore = create<TagsState>((set) => ({
   apply: (raw) => {
     const parsed = TagsListSchema.safeParse(raw)
     if (!parsed.success) {
+      // Not reached by production frames (`frames.ts` parsed them); direct callers and tests only.
       console.warn('[claude-watcher][tags] code=tags_frame_invalid')
       return
     }

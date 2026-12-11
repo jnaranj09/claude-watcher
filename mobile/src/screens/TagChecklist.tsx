@@ -28,8 +28,6 @@ export interface TagChecklistProps {
   write(req: TagToggle): Promise<string[]>
   /** The refusal words for a code (live or Past map); anything unknown says `Could not update tags.` */
   refusalCopy(code: string): string
-  /** Called with the answer's `tagIds` while the checklist is still open (Past reloads its row). */
-  onTagIds?(ids: string[]): void
 }
 
 export function TagChecklist({
@@ -37,8 +35,7 @@ export function TagChecklist({
   workspaceId,
   tagIds,
   write,
-  refusalCopy,
-  onTagIds
+  refusalCopy
 }: TagChecklistProps): React.JSX.Element {
   const c = useColors()
   const tags = useTagsStore((s) => s.tags)
@@ -98,7 +95,6 @@ export function TagChecklist({
         )
           return
         setAnswer(ids)
-        onTagIds?.(ids)
       },
       (error: unknown) => {
         if (!alive.current) return
