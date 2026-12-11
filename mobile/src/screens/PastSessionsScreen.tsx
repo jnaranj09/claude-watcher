@@ -128,7 +128,10 @@ export function PastSessionsScreen(): React.JSX.Element {
   const filters = usePastFiltersStore((s) =>
     workspaceId === null ? NO_FILTERS : (s.byWorkspace[workspaceId] ?? NO_FILTERS)
   )
-  const [filterOpen, setFilterOpen] = useState(false)
+  /** The workspace whose filter sheet is open. A change of the shown workspace closes it, so it
+   *  never reopens by itself on another workspace's list. */
+  const [filterFor, setFilterFor] = useState<string | null>(null)
+  if (filterFor !== null && filterFor !== workspaceId) setFilterFor(null)
   const [load, setLoad] = useState(0)
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   /** Settles the pull's promise: by its load's answer, or when the workspace changes or the screen
@@ -296,8 +299,9 @@ export function PastSessionsScreen(): React.JSX.Element {
                   variant="tonal"
                   label={FILTER_LABEL}
                   count={filterCount}
+                  testID="past-filter"
                   focusRef={filterRef}
-                  onPress={() => setFilterOpen(true)}
+                  onPress={() => setFilterFor(workspaceId)}
                 />
               </View>
               {pills.length > 0 ? (
@@ -383,11 +387,11 @@ export function PastSessionsScreen(): React.JSX.Element {
           </PullScroll>
           {rows !== null && workspaceId !== null ? (
             <FilterSheet
-              visible={filterOpen}
+              visible={filterFor === workspaceId}
               workspaceId={workspaceId}
               rows={rows}
               query={query}
-              onDismiss={() => setFilterOpen(false)}
+              onDismiss={() => setFilterFor(null)}
             />
           ) : null}
           {sheetRecord !== undefined && workspaceId !== null ? (

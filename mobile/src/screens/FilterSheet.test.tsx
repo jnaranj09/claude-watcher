@@ -14,7 +14,7 @@ import type { Client } from '../connection/client'
 import { INITIAL_CONNECTION, useConnectionStore } from '../connection/state'
 import { WORDS } from '../copy'
 import { focusCalls, windowSize } from '../ui/testing/reactNativeStub'
-import { reset as resetReanimated } from '../ui/testing/reanimatedStub'
+import { finishAnimations, reset as resetReanimated } from '../ui/testing/reanimatedStub'
 import { darkColors, touch } from '../ui/tokens'
 import { ClientProvider } from './ClientContext'
 import { FilterSheet } from './FilterSheet'
@@ -107,11 +107,21 @@ function Host({ onDismiss, rows = ROWS }: { onDismiss: () => void; rows?: Remote
   )
 }
 
+/** Every `scrollTo` a ScrollView's handle got, with that ScrollView's `testID`. */
+const scrolls: { id: unknown; y: number; animated: boolean }[] = []
+
 async function renderSheet(rows: RemotePastSession[] = ROWS) {
   const onDismiss = vi.fn()
   let tree: ReactTestRenderer | undefined
   await act(async () => {
-    tree = create(<Host onDismiss={onDismiss} rows={rows} />)
+    tree = create(<Host onDismiss={onDismiss} rows={rows} />, {
+      createNodeMock: (el) => {
+        const id = (el.props as { testID?: unknown }).testID
+        return {
+          scrollTo: (o: { y: number; animated: boolean }) => scrolls.push({ id, ...o })
+        }
+      }
+    })
   })
   mounted.push(tree as ReactTestRenderer)
   return { tree: tree as ReactTestRenderer, onDismiss }
@@ -126,8 +136,11 @@ async function renderScreen(): Promise<ReactTestRenderer> {
         <PastSessionsScreen />
       </ClientProvider>,
       {
+        // A node keeps the props it was made with (the Filter button was `Filter, 2 on` then):
+        // the `testID` names the node exactly.
         createNodeMock: (el) => ({
-          label: (el.props as { accessibilityLabel?: string }).accessibilityLabel
+          label: (el.props as { accessibilityLabel?: string }).accessibilityLabel,
+          testID: (el.props as { testID?: string }).testID
         })
       }
     )
@@ -149,6 +162,7 @@ describe('FilterSheet (I21)', () => {
     vi.setSystemTime(NOW)
     windowSize.value = { width: 800, height: 1280 }
     focusCalls.length = 0
+    scrolls.length = 0
     usePastFiltersStore.setState({ byWorkspace: {} })
     usePastStore.setState({ changed: 0 })
     useTagsStore.getState().apply([tag('t1', null), tag('t2', 'w')])
@@ -248,7 +262,9 @@ describe('FilterSheet (I21)', () => {
       const cells = dayCells(tree)
       expect(cells.length).toBe(31)
       expect(
-        cells.every((c) => c.props.style.width === touch.min && c.props.style.height === touch.min)
+        cells.every(
+          (c) => c.props.style.minWidth === touch.min && c.props.style.minHeight === touch.min
+        )
       ).toBe(true)
       const scroll = tree.root.find(
         (n) => String(n.type) === 'ScrollView' && n.props.horizontal === true
@@ -275,6 +291,31 @@ describe('FilterSheet (I21)', () => {
     expect(onDismiss).toHaveBeenCalledTimes(1)
     await act(async () => tree.root.find((n) => String(n.type) === 'ReopenProbe').props.onPress())
     expect(title(tree)).toBe('Filter')
+  })
+
+  it('back from day mode puts the sheet and the Tag box back at their scroll offsets', async () => {
+    const { tree } = await renderSheet()
+    const scrollOf = (id: string): ReactTestInstance =>
+      tree.root.find((n) => String(n.type) === 'ScrollView' && n.props.testID === id)
+    const scrollTo = (id: string, y: number): Promise<void> =>
+      act(async () => scrollOf(id).props.onScroll({ nativeEvent: { contentOffset: { y } } }))
+    await scrollTo('dialog-body', 300)
+    await scrollTo('filter-box-tag-scroll', 64)
+    await pressChip(tree, 'ended', 'On a day')
+    // The body stays mounted, hidden; the scrolls it reports while hidden are clamps, not the operator's.
+    const main = tree.root.find(
+      (n) => String(n.type) === 'View' && n.props.testID === 'filter-main'
+    )
+    expect(main.props.style.display).toBe('none')
+    await scrollTo('dialog-body', 0)
+    await scrollTo('filter-box-tag-scroll', 0)
+    await press(tree, WORDS.cancel)
+    expect(scrolls).toEqual(
+      expect.arrayContaining([
+        { id: 'dialog-body', y: 300, animated: false },
+        { id: 'filter-box-tag-scroll', y: 64, animated: false }
+      ])
+    )
   })
 
   it('the Tag box is surfHi, at most 192 dp, scrolls on its own and fades only while more is below', async () => {
@@ -317,6 +358,7 @@ describe('Past sessions screen with filters (I21)', () => {
     vi.setSystemTime(NOW)
     windowSize.value = { width: 800, height: 1280 }
     focusCalls.length = 0
+    scrolls.length = 0
     usePastFiltersStore.setState({ byWorkspace: {} })
     usePastStore.setState({ changed: 0 })
     useTagsStore.getState().apply([tag('t1', null), tag('t2', 'w')])
@@ -347,6 +389,21 @@ describe('Past sessions screen with filters (I21)', () => {
     expect(filterButton(tree).props.accessibilityLabel).toBe('Filter')
     await act(async () => useWorkspaceStore.setState({ picked: 'w' }))
     expect(filterButton(tree).props.accessibilityLabel).toBe('Filter, 1 on')
+  })
+
+  it('a change of the shown workspace closes the sheet, and it does not reopen on the way back', async () => {
+    const tree = await renderScreen()
+    const headers = (): string[] =>
+      tree.root
+        .findAll((n) => String(n.type) === 'Text' && n.props.accessibilityRole === 'header')
+        .map((n) => [n.props.children].flat().join(''))
+    await act(async () => filterButton(tree).props.onPress())
+    expect(headers()).toContain('Filter')
+    await act(async () => useWorkspaceStore.setState({ picked: 'v' }))
+    await act(async () => finishAnimations())
+    await act(async () => useWorkspaceStore.setState({ picked: 'w' }))
+    await act(async () => finishAnimations())
+    expect(headers()).not.toContain('Filter')
   })
 
   it('Clear all empties the four types and keeps the search', async () => {
@@ -415,10 +472,9 @@ describe('Past sessions screen with filters (I21)', () => {
     const tree = await renderScreen()
     await press(tree, 'Remove the name-t1 tag filter')
     expect(usePastFiltersStore.getState().get('w').tagIds).toEqual([])
-    expect(focusCalls.at(-1)).toEqual({ label: 'Remove the ended filter' })
+    expect(focusCalls.at(-1)).toEqual({ label: 'Remove the ended filter', testID: undefined })
     await press(tree, 'Remove the ended filter')
     expect(usePastFiltersStore.getState().get('w').ended).toBeNull()
-    // The node mock keeps the props it was made with: the button was `Filter, 2 on` then.
-    expect(String((focusCalls.at(-1) as { label: string }).label)).toMatch(/^Filter/)
+    expect(focusCalls.at(-1)).toEqual({ label: 'Filter, 2 on', testID: 'past-filter' })
   })
 })

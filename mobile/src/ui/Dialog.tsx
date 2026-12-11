@@ -11,7 +11,15 @@
 // `<Dialog visible={false} title="" />`), takes no touches, is hidden from TalkBack, and back or the
 // scrim do nothing more.
 // Under reduced motion a close unmounts at once.
-import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+  type Ref
+} from 'react'
 import {
   AccessibilityInfo,
   findNodeHandle,
@@ -53,6 +61,10 @@ export interface DialogProps {
   inset?: 'default' | 'tight'
   /** TalkBack focus goes to the subtitle once the panel shows with this on (a mode opened). */
   focusSubtitle?: boolean
+  /** A handle to the body's scroll, for a caller that puts it back where it was (a mode's return). */
+  bodyRef?: Ref<ComponentRef<typeof ScrollView>>
+  /** The body's scroll offset as it moves. */
+  onBodyScroll?: (y: number) => void
 }
 
 type Variant = 'dialog' | 'sheet'
@@ -118,7 +130,9 @@ export function Dialog({
   dividedActions = false,
   onBack,
   inset = 'default',
-  focusSubtitle = false
+  focusSubtitle = false,
+  bodyRef,
+  onBodyScroll
 }: DialogProps): React.JSX.Element {
   const c = useColors()
   const reduced = useReducedMotion()
@@ -318,7 +332,11 @@ export function Dialog({
               the negative margin, so content still lines up with the title) keeps the border
               and its 2 dp error/focus outline inside the clip. */}
           <ScrollView
+            ref={bodyRef}
+            testID="dialog-body"
             keyboardShouldPersistTaps="handled"
+            scrollEventThrottle={16}
+            onScroll={(e) => onBodyScroll?.(e.nativeEvent.contentOffset.y)}
             style={{
               flexGrow: 0,
               marginHorizontal: payload.inset === 'tight' ? -space.xxl : -size.outlineFocus

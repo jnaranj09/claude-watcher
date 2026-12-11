@@ -1,8 +1,7 @@
 // Filter words both apps show (spec 2026-12-10 phone tags, Shared): the four Past filter types,
 // the time ranges, the day hints, the day picker's arrows, weekdays and day names, the pills, the
-// `Filter` button name and the count line. The
-// desktop's `lib/filterCopy.ts` adds its own types (Goal, Session, Updated, Memory's) and
-// re-exports the rest. One owner per string.
+// `Filter` button name and the count line. The desktop's `lib/filterCopy.ts` adds its own types
+// (Goal, Session, Updated, Memory's) and re-exports the rest. One owner per string.
 import type { TimePick, TimeRange } from '../filters/sessionFilters'
 import { dayWindow } from '../filters/sessionFilters'
 import type { PastFilterType } from '../filters/pastFilters'
@@ -29,6 +28,9 @@ export const DAY_HINT = {
 
 /** The day picker's month arrows (TalkBack / `aria-label`). */
 export const MONTH_NAV_LABEL = { prev: 'Previous month', next: 'Next month' } as const
+
+/** The month arrows' glyphs (what the arrow shows; its name is `MONTH_NAV_LABEL`). */
+export const MONTH_NAV_GLYPH = { prev: '‹', next: '›' } as const
 
 /** The day picker's column heads, Monday first. */
 export const WEEKDAY_SHORT = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'] as const

@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type JSX, type KeyboardEvent } from 'react
 import {
   DAY_HINT,
   longDayLabel,
+  MONTH_NAV_GLYPH,
   MONTH_NAV_LABEL,
   WEEKDAY_SHORT
 } from '../../../../shared/copy/filterTerms'
@@ -122,7 +123,7 @@ export function Calendar({
             disabled={!canPrev}
             onClick={() => showMonth(addMonths(shown, -1))}
           >
-            ‹
+            {MONTH_NAV_GLYPH.prev}
           </Button>
           <span className={styles.title} aria-live="polite">
             {monthTitle(shown)}
@@ -136,7 +137,7 @@ export function Calendar({
             disabled={!canNext}
             onClick={() => showMonth(addMonths(shown, 1))}
           >
-            ›
+            {MONTH_NAV_GLYPH.next}
           </Button>
         </div>
         <div

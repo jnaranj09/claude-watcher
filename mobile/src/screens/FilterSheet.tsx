@@ -6,9 +6,11 @@
 // types, never the search; `Done` and the scrim close. A type with no values says `None yet.`
 //
 // `On a day` / `Since a day` open day mode, a mode of the same sheet: the day's title, the desktop's
-// hint as the subtitle (TalkBack goes there), the `DayGrid` in the tight inset and `Cancel`. Back or
-// `Cancel` return to the sheet, a pick returns with the chip reading `On Tue, Dec 8`, and TalkBack
-// goes back to that chip; the scrim closes it all. A closed sheet opens again on the main mode.
+// hint as the subtitle (TalkBack goes there), the `DayGrid` in the tight inset and `Cancel`. The
+// sheet's body stays mounted but hidden meanwhile. Back or `Cancel` return to the sheet with its
+// scroll kept (the body's and each box's offset put back), a pick returns with the chip reading
+// `On Tue, Dec 8`, and TalkBack goes back to that chip; the scrim closes it all. A closed sheet
+// opens again on the main mode.
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react'
 import { findNodeHandle, AccessibilityInfo, ScrollView, View, type Pressable } from 'react-native'
 import {
@@ -74,12 +76,30 @@ function dayTitle(type: TimeType, pick: DayMode): string {
 
 /** A Tag or Folder box: `surfHi`, at most `size.filterBox`, its own scroll, fading its bottom only
  *  while more rows are below. */
-function FilterBox({ testID, children }: { testID: string; children: ReactNode }) {
+function FilterBox({
+  testID,
+  active,
+  children
+}: {
+  testID: string
+  /** False while day mode hides the sheet's body: the box stays mounted, and its scroll is put back
+   *  where it was when the body shows again. */
+  active: boolean
+  children: ReactNode
+}) {
   const c = useColors()
   const [view, setView] = useState(0)
   const [content, setContent] = useState(0)
   const [offset, setOffset] = useState(0)
   const more = view > 0 && content - (offset + view) > 1
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
+  const kept = useRef(0)
+  const wasActive = useRef(active)
+  useEffect(() => {
+    if (active && !wasActive.current)
+      scrollRef.current?.scrollTo({ y: kept.current, animated: false })
+    wasActive.current = active
+  }, [active])
   return (
     <View
       testID={testID}
@@ -91,11 +111,18 @@ function FilterBox({ testID, children }: { testID: string; children: ReactNode }
       }}
     >
       <ScrollView
+        ref={scrollRef}
+        testID={`${testID}-scroll`}
         nestedScrollEnabled
         scrollEventThrottle={16}
         onLayout={(e) => setView(e.nativeEvent.layout.height)}
         onContentSizeChange={(_w, h) => setContent(h)}
-        onScroll={(e) => setOffset(e.nativeEvent.contentOffset.y)}
+        onScroll={(e) => {
+          // A hidden box's scroll (clamped while it has no height) is not the operator's.
+          if (!active) return
+          kept.current = e.nativeEvent.contentOffset.y
+          setOffset(kept.current)
+        }}
         contentContainerStyle={{ paddingHorizontal: space.lg }}
       >
         {children}
@@ -151,9 +178,12 @@ export function FilterSheet({
   // A closed sheet opens again on its main mode.
   if (!visible && mode.kind !== 'main') setMode(MAIN)
 
-  // Back from day mode puts TalkBack on the day chip that opened it; a close moves nothing.
+  // Back from day mode puts the sheet's scroll back where it was and TalkBack on the day chip that
+  // opened it; a close moves nothing.
   const dayChips = useRef<Record<string, ChipRef | null>>({})
   const fromDay = useRef<string | null>(null)
+  const bodyRef = useRef<ComponentRef<typeof ScrollView>>(null)
+  const bodyY = useRef(0)
   useEffect(() => {
     if (mode.kind === 'day') {
       fromDay.current = `${mode.type}-${mode.pick}`
@@ -162,6 +192,7 @@ export function FilterSheet({
     const key = fromDay.current
     fromDay.current = null
     if (key === null || !visible) return
+    bodyRef.current?.scrollTo({ y: bodyY.current, animated: false })
     const handle = findNodeHandle(dayChips.current[key] ?? null)
     if (handle !== null && handle !== undefined) AccessibilityInfo.setAccessibilityFocus(handle)
   }, [mode, visible])
@@ -174,32 +205,6 @@ export function FilterSheet({
   const close = (): void => {
     fromDay.current = null
     onDismiss()
-  }
-
-  if (mode.kind === 'day') {
-    const pick = filters[mode.type]
-    return (
-      <Dialog
-        visible={visible}
-        variant="sheet"
-        title={dayTitle(mode.type, mode.pick)}
-        subtitle={DAY_HINT[mode.pick]}
-        focusSubtitle
-        inset="tight"
-        onDismiss={close}
-        onBack={() => setMode(MAIN)}
-        actions={<Button variant="text" label={WORDS.cancel} onPress={() => setMode(MAIN)} />}
-      >
-        <DayGrid
-          value={pick !== null && pick.kind === mode.pick ? pick.day : null}
-          now={now}
-          onPick={(day) => {
-            write({ ...filters, [mode.type]: { kind: mode.pick, day } })
-            setMode(MAIN)
-          }}
-        />
-      </Dialog>
-    )
   }
 
   const toggleTag = (id: string): void =>
@@ -219,102 +224,134 @@ export function FilterSheet({
   // Folders from the loaded rows, plus a picked one whose records went (it stays, desktop rule).
   const folders = folderOptions([...rows, ...filters.folders.map((cwd) => ({ cwd }))])
 
+  const day = mode.kind === 'day' ? mode : null
+  const dayPick = day === null ? null : filters[day.type]
+  const back = (): void => setMode(MAIN)
+  const mainActions = (
+    <>
+      <Button
+        variant="text"
+        label={WORDS.clearAll}
+        onPress={() => usePastFiltersStore.getState().clearAll(workspaceId)}
+      />
+      <Button label={WORDS.done} onPress={close} />
+    </>
+  )
+
+  // Day mode hides the body rather than replace it, so the boxes keep their scroll (spec: back
+  // returns to the sheet "with its scroll kept").
   return (
     <Dialog
       visible={visible}
       variant="sheet"
-      title={FILTER_LABEL}
-      subtitle={countLine(shown, rows.length - shown)}
-      dividedActions
+      title={day === null ? FILTER_LABEL : dayTitle(day.type, day.pick)}
+      subtitle={day === null ? countLine(shown, rows.length - shown) : DAY_HINT[day.pick]}
+      focusSubtitle={day !== null}
+      inset={day === null ? 'default' : 'tight'}
+      dividedActions={day === null}
       onDismiss={close}
+      {...(day === null ? {} : { onBack: back })}
+      bodyRef={bodyRef}
+      onBodyScroll={(y) => {
+        if (day === null) bodyY.current = y
+      }}
       actions={
-        <>
-          <Button
-            variant="text"
-            label={WORDS.clearAll}
-            onPress={() => usePastFiltersStore.getState().clearAll(workspaceId)}
-          />
-          <Button label={WORDS.done} onPress={close} />
-        </>
+        day === null ? mainActions : <Button variant="text" label={WORDS.cancel} onPress={back} />
       }
     >
-      <Section label={FILTER_TYPE_LABEL.tag}>
-        {visibleTags.length === 0 ? (
-          <NoneYet />
-        ) : (
-          <FilterBox testID="filter-box-tag">
-            {visibleTags.map((tag) => {
-              const global = tag.workspaceId === null
-              return (
+      <View
+        testID="filter-main"
+        style={{ gap: space.md, display: day === null ? 'flex' : 'none' }}
+        importantForAccessibility={day === null ? 'auto' : 'no-hide-descendants'}
+      >
+        <Section label={FILTER_TYPE_LABEL.tag}>
+          {visibleTags.length === 0 ? (
+            <NoneYet />
+          ) : (
+            <FilterBox testID="filter-box-tag" active={day === null}>
+              {visibleTags.map((tag) => {
+                const global = tag.workspaceId === null
+                return (
+                  <CheckRow
+                    key={tag.id}
+                    label={tag.name}
+                    content={<TagChip tag={tag} />}
+                    checked={effective.tagIds.includes(tag.id)}
+                    {...(global ? { endText: WORDS.global } : {})}
+                    accessibilityLabel={global ? `${tag.name}, ${WORDS.global}` : tag.name}
+                    onPress={() => toggleTag(tag.id)}
+                  />
+                )
+              })}
+            </FilterBox>
+          )}
+        </Section>
+        <Section label={FILTER_TYPE_LABEL.folder}>
+          {folders.length === 0 ? (
+            <NoneYet />
+          ) : (
+            <FilterBox testID="filter-box-folder" active={day === null}>
+              {folders.map((f) => (
                 <CheckRow
-                  key={tag.id}
-                  label={tag.name}
-                  content={<TagChip tag={tag} />}
-                  checked={effective.tagIds.includes(tag.id)}
-                  {...(global ? { endText: WORDS.global } : {})}
-                  accessibilityLabel={global ? `${tag.name}, ${WORDS.global}` : tag.name}
-                  onPress={() => toggleTag(tag.id)}
-                />
-              )
-            })}
-          </FilterBox>
-        )}
-      </Section>
-      <Section label={FILTER_TYPE_LABEL.folder}>
-        {folders.length === 0 ? (
-          <NoneYet />
-        ) : (
-          <FilterBox testID="filter-box-folder">
-            {folders.map((f) => (
-              <CheckRow
-                key={f.path}
-                label={f.name}
-                supporting={f.parent}
-                checked={filters.folders.includes(f.path)}
-                onPress={() => toggleFolder(f.path)}
-              />
-            ))}
-          </FilterBox>
-        )}
-      </Section>
-      {TIME_TYPES.map((type) => {
-        const pick = filters[type]
-        return (
-          <Section key={type} label={FILTER_TYPE_LABEL[type]}>
-            <View
-              testID={`filter-${type}`}
-              style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}
-            >
-              {PRESETS.map((range) => (
-                <Chip
-                  key={range}
-                  toggle
-                  label={TIME_RANGE_LABEL[range]}
-                  selected={isPreset(pick, range)}
-                  onPress={() =>
-                    write({
-                      ...filters,
-                      [type]: isPreset(pick, range) ? null : { kind: 'preset', range }
-                    })
-                  }
+                  key={f.path}
+                  label={f.name}
+                  supporting={f.parent}
+                  checked={filters.folders.includes(f.path)}
+                  onPress={() => toggleFolder(f.path)}
                 />
               ))}
-              {DAY_MODES.map((dayMode) => (
-                <Chip
-                  key={dayMode}
-                  toggle
-                  label={timePickRowLabel(pick, dayMode)}
-                  selected={pick !== null && pick.kind === dayMode}
-                  focusRef={(node) => {
-                    dayChips.current[`${type}-${dayMode}`] = node
-                  }}
-                  onPress={() => setMode({ kind: 'day', type, pick: dayMode })}
-                />
-              ))}
-            </View>
-          </Section>
-        )
-      })}
+            </FilterBox>
+          )}
+        </Section>
+        {TIME_TYPES.map((type) => {
+          const pick = filters[type]
+          return (
+            <Section key={type} label={FILTER_TYPE_LABEL[type]}>
+              <View
+                testID={`filter-${type}`}
+                style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}
+              >
+                {PRESETS.map((range) => (
+                  <Chip
+                    key={range}
+                    toggle
+                    label={TIME_RANGE_LABEL[range]}
+                    selected={isPreset(pick, range)}
+                    onPress={() =>
+                      write({
+                        ...filters,
+                        [type]: isPreset(pick, range) ? null : { kind: 'preset', range }
+                      })
+                    }
+                  />
+                ))}
+                {DAY_MODES.map((dayMode) => (
+                  <Chip
+                    key={dayMode}
+                    toggle
+                    label={timePickRowLabel(pick, dayMode)}
+                    selected={pick !== null && pick.kind === dayMode}
+                    focusRef={(node) => {
+                      dayChips.current[`${type}-${dayMode}`] = node
+                    }}
+                    onPress={() => setMode({ kind: 'day', type, pick: dayMode })}
+                  />
+                ))}
+              </View>
+            </Section>
+          )
+        })}
+      </View>
+      {day !== null ? (
+        <DayGrid
+          value={dayPick !== null && dayPick.kind === day.pick ? dayPick.day : null}
+          now={now}
+          onPick={(d) => {
+            write({ ...filters, [day.type]: { kind: day.pick, day: d } })
+            back()
+          }}
+        />
+      ) : null}
     </Dialog>
   )
 }
