@@ -130,6 +130,8 @@ export function createTagsStore(options: TagsStoreOptions = {}): TagsStore {
     }
     const saved: Tag = { id, name: input.name, color: input.color, workspaceId: input.workspaceId }
     const previous = byId.get(id)
+    // A save that changes nothing writes nothing and tells no listener (I8).
+    if (previous !== undefined && sameTag(previous, saved)) return { saved: previous, tags: list() }
     byId.set(id, saved)
     commit(() => (previous === undefined ? byId.delete(id) : byId.set(id, previous)))
     changes.emit()
@@ -176,6 +178,11 @@ export function createTagsStore(options: TagsStoreOptions = {}): TagsStore {
   }
 
   return { list, get, save, remove, removeByWorkspace, onChange: changes.onChange }
+}
+
+/** Same name, colour and scope: the fields a save sets. */
+function sameTag(a: Tag, b: Tag): boolean {
+  return a.name === b.name && a.color === b.color && a.workspaceId === b.workspaceId
 }
 
 function nameKey(name: string): string {

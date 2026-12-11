@@ -1,9 +1,9 @@
 // The phone's answer to a tag write (`sessions.tag`, `past.tag`): the one tag write in main
 // (`tags/tagToggle.ts`) answers a result; this maps it to the rpc's status and body, so the two
 // commands cannot map a refusal differently. Nothing here logs.
-import type { TagToggleOutput } from '../../../shared/schemas/tag'
+import type { TagToggleOutput, TagWriteRefusal } from '../../../shared/schemas/tag'
 import type { ApiErr, ApiResult } from '../../api/registry'
-import type { TagToggleResult, TagWriteRefusal } from '../../tags/tagToggle'
+import type { TagToggleResult } from '../../tags/tagToggle'
 
 function refusal(code: TagWriteRefusal): ApiErr {
   switch (code) {

@@ -6,15 +6,11 @@ import type { PastSessionsStore } from '../persistence/pastSessions'
 import type { TagsStore } from '../persistence/tags'
 import { checkTagAttachable } from '../persistence/tagsIpc'
 import { STORE_WRITE_FAILED } from '../../shared/schemas/storageHealth'
-import type { TagToggle } from '../../shared/schemas/tag'
+import type { TagToggle, TagWriteRefusal } from '../../shared/schemas/tag'
 import { applyTagToggle } from '../../shared/tags/tagScope'
 
-export type TagWriteRefusal =
-  | 'session_not_found'
-  | 'already_open'
-  | 'tag_not_found'
-  | 'tag_out_of_scope'
-  | 'store_write_failed'
+/** The refusal codes live in `schemas/tag.ts`; named here too for this module's callers. */
+export type { TagWriteRefusal }
 
 export type TagToggleResult = { ok: true; tagIds: string[] } | { ok: false; code: TagWriteRefusal }
 

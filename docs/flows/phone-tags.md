@@ -1,6 +1,6 @@
 ---
 flow: phone-tags
-checked: 2026-12-11 — covers gain the phone tag stores, checklist, sheet, CheckRow, TagChip, tag colours and changeEmitter (the phone side of this flow), and tagToggleContext (the tag write binding, moved out of index.ts; node bind)
+checked: 2026-12-11 — tagToggleContext added (the tag write binding, moved out of index.ts; node bind); TagChip reads its × TalkBack name from removeTagFilterLabel; tagWriteAnswer takes TagWriteRefusal from schemas/tag.ts; covers gain the phone tag stores, checklist, sheet, CheckRow, TagChip, tag colours and changeEmitter
 covers:
   - src/main/remote/commands/sessionsTag.ts
   - src/main/remote/commands/pastTag.ts

@@ -7,6 +7,7 @@
 // that do not fit become `+N`. Before the first measure it draws every pill.
 import { useState, type ComponentRef, type Ref } from 'react'
 import { Pressable, View, type LayoutChangeEvent } from 'react-native'
+import { removeTagFilterLabel } from '@shared/copy/filterTerms'
 import type { Tag } from '@shared/schemas/tag'
 import { Text } from './Text'
 import { tagColorRoles } from './tagColors'
@@ -22,7 +23,7 @@ export interface TagChipProps {
   tag: Pick<Tag, 'name' | 'color'>
   /** Makes it removable: a trailing × in a 48 dp touch row (the active filter row). */
   onRemove?: () => void
-  /** The × button's TalkBack name; default `Remove the <name> tag filter`. */
+  /** The × button's TalkBack name; default `removeTagFilterLabel` (`Remove the <name> tag filter`). */
   removeLabel?: string
   /** A handle to the removable chip, for a screen that moves TalkBack focus to it. */
   focusRef?: Ref<ComponentRef<typeof Pressable>>
@@ -63,7 +64,7 @@ export function TagChip({ tag, onRemove, removeLabel, focusRef }: TagChipProps):
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={removeLabel ?? `Remove the ${tag.name} tag filter`}
+      accessibilityLabel={removeLabel ?? removeTagFilterLabel(tag.name)}
       onPress={onRemove}
       ref={focusRef}
       style={{

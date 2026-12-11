@@ -46,6 +46,14 @@ export const TagToggleSchema = z
   .object({ id: z.string().min(1), tagId: TagIdSchema, on: z.boolean() })
   .strict()
 export type TagToggle = z.infer<typeof TagToggleSchema>
+/** Every code a refused tag toggle answers (`tags/tagToggle.ts` in main). Copy maps key on this
+ *  type (`copy/tagTerms.ts`), so a misspelt or unknown code does not compile. */
+export type TagWriteRefusal =
+  | 'session_not_found'
+  | 'already_open'
+  | 'tag_not_found'
+  | 'tag_out_of_scope'
+  | 'store_write_failed'
 /** The phone's answer to `sessions.tag` / `past.tag`: the session's or record's tags after the
  *  write. */
 export const TagToggleOutputSchema = z.object({ tagIds: z.array(TagIdSchema) }).strict()

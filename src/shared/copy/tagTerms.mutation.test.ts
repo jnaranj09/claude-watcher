@@ -52,6 +52,9 @@ describe('liveTagRefusalCopy', () => {
   it('has no entry for a Past-only code and falls back for it', () => {
     expect(liveTagRefusalCopy('already_open')).toBe(TAG_WRITE_FALLBACK)
     expect(liveTagRefusalCopy('constructor')).toBe(TAG_WRITE_FALLBACK)
-    expect(Object.keys(LIVE_TAG_REFUSAL_COPY).sort()).toEqual(['session_not_found', 'tag_not_found'])
+    expect(Object.keys(LIVE_TAG_REFUSAL_COPY).sort()).toEqual([
+      'session_not_found',
+      'tag_not_found'
+    ])
   })
 })

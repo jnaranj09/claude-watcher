@@ -1,6 +1,6 @@
 ---
 flow: past-filters
-checked: 2026-12-11 — covers gain the phone filter store, sheet, day grid, DayCell and the shared calendarGrid (the phone side of this flow); the view and its words are unchanged
+checked: 2026-12-11 — filterTerms gains removeTagFilterLabel (the phone tag pill ×); the refusal copy maps in tagTerms are typed by TagWriteRefusal; the view and its words are unchanged
 covers:
   - src/shared/filters/pastFilters.ts
   - src/shared/filters/sessionFilters.ts

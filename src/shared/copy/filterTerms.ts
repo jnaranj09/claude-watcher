@@ -89,6 +89,12 @@ export function removeFilterLabel(word: string): string {
   return `Remove the ${word.toLowerCase()} filter`
 }
 
+/** A tag pill's remove button (the phone's active filter row): `Remove the <name> tag filter`.
+ *  `name` is the tag's own name, kept as typed. */
+export function removeTagFilterLabel(name: string): string {
+  return `Remove the ${name} tag filter`
+}
+
 /** The folder pill: `Folder is api` / `Folder is any of api, web` (`names` in the pill's order). */
 export function folderPillText(names: readonly string[]): string {
   const word = FILTER_TYPE_LABEL.folder

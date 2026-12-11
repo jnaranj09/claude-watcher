@@ -1,6 +1,6 @@
 ---
 flow: desktop-tag-writes
-checked: 2026-12-11 — a refused Past tag write lists again while the Past page is open (it dropped an in-flight read); the flow is unchanged
+checked: 2026-12-11 — TagWriteRefusal moved to schemas/tag.ts (tagToggle.ts re-exports it); the write path is unchanged
 covers:
   - src/renderer/src/stores/tagsStore.ts
   - src/renderer/src/stores/pastSessionsStore.ts
