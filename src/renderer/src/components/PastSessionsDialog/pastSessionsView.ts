@@ -1,8 +1,9 @@
-// Past sessions — PURE helpers behind PastSessionsPage.tsx: the scope filter (the session
-// filters are `pastView` in src/shared/filters/pastFilters.ts, spec 2026-10-16), the three empty sentences, the `Memory:` line (memory phase 2), the error
-// copy (open, resume by id, tag edits) and `openOrFocusPast`, the one open step every Open of a
-// record shares (its caller passes the store's open and focus). The name filter and the relative
-// time live in src/shared/pastSessionView.ts (the phone uses them too) and are re-exported here.
+// Past sessions — PURE helpers behind PastSessionsPage.tsx: the scope filter (the session filters
+// are `pastView` in src/shared/filters/pastFilters.ts, spec 2026-10-16), the three empty
+// sentences, the `Memory:` line (memory phase 2), the error copy (open, resume by id, tag edits)
+// and `openOrFocusPast`, the one open step every Open of a record shares (its caller passes the
+// store's open and focus). The name filter and the relative time live in
+// src/shared/pastSessionView.ts (the phone uses them too) and are re-exported here.
 // No React, no store.
 import { formatVersion, MIN_CLAUDE_VERSION } from '../../../../shared/launch/claudeVersion'
 import type { PastSession, PastSessionOpenResult } from '../../../../shared/ipc/contract'
