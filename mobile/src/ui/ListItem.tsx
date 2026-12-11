@@ -41,6 +41,10 @@ export interface ListItemProps {
   accessibilityLabel?: string
   /** What a tap does, read by TalkBack after the label (e.g. `Open`). */
   accessibilityHint?: string
+  /** Drawn under the supporting line (a session's tag pills). */
+  footer?: ReactNode
+  /** Appended to the TalkBack name (`, tags: a, b`). */
+  accessibilityTagsSuffix?: string
   testID?: string
 }
 
@@ -62,6 +66,8 @@ export function ListItem({
   disabled = false,
   accessibilityLabel,
   accessibilityHint,
+  footer,
+  accessibilityTagsSuffix = '',
   testID
 }: ListItemProps): React.JSX.Element {
   const c = useColors()
@@ -74,9 +80,9 @@ export function ListItem({
     <Animated.View style={press.style}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={
+        accessibilityLabel={`${
           accessibilityLabel ?? (supporting === undefined ? title : `${title}, ${supporting}`)
-        }
+        }${accessibilityTagsSuffix}`}
         accessibilityHint={accessibilityHint}
         accessibilityState={{ selected, disabled: off, busy }}
         disabled={off}
@@ -122,6 +128,7 @@ export function ListItem({
               {supporting}
             </Text>
           ) : null}
+          {footer}
         </View>
         {meta !== undefined ? (
           <Text variant="labelSmall" tone="onVar">

@@ -8,15 +8,17 @@ export interface ChipProps {
   label: string
   selected: boolean
   onPress: () => void
+  /** A toggle (a type's presets): role `checkbox` with `checked`, so TalkBack says a press clears it. */
+  toggle?: boolean
 }
 
-export function Chip({ label, selected, onPress }: ChipProps): React.JSX.Element {
+export function Chip({ label, selected, onPress, toggle = false }: ChipProps): React.JSX.Element {
   const c = useColors()
   return (
     <Pressable
-      accessibilityRole="radio"
+      accessibilityRole={toggle ? 'checkbox' : 'radio'}
       accessibilityLabel={label}
-      accessibilityState={{ selected }}
+      accessibilityState={toggle ? { checked: selected } : { selected }}
       onPress={onPress}
       style={{ minHeight: touch.min, minWidth: touch.min, justifyContent: 'center' }}
     >

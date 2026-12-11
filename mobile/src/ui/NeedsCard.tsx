@@ -1,6 +1,7 @@
 // A Needs you session as a large card with a 2 dp gold border and no fill (owner picks: list C with B's cards, then the open look, 2026-12-04): the name, what it
 // waits for (`Bash: npm run test`, in monospace) and how long. The whole card is the touch target;
 // its More actions button is a separate IconButton beside it.
+import type { ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { usePressScale } from './pressScale'
@@ -16,6 +17,10 @@ export interface NeedsCardProps {
   command?: string
   age: string
   accessibilityLabel: string
+  /** Drawn under the command (a session's tag pills). */
+  footer?: ReactNode
+  /** Appended to the TalkBack name (`, tags: a, b`). */
+  accessibilityTagsSuffix?: string
   onPress: () => void
   /** A finger goes down on it / leaves it (the session list holds its layout meanwhile, D4). */
   onPressIn?: () => void
@@ -28,6 +33,8 @@ export function NeedsCard({
   command,
   age,
   accessibilityLabel,
+  footer,
+  accessibilityTagsSuffix = '',
   onPress,
   onPressIn,
   onPressOut
@@ -38,7 +45,7 @@ export function NeedsCard({
     <Animated.View style={[press.style, { flex: 1, minWidth: 0 }]}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={accessibilityLabel}
+        accessibilityLabel={`${accessibilityLabel}${accessibilityTagsSuffix}`}
         onPress={onPress}
         onPressIn={press.onPressIn}
         onPressOut={press.onPressOut}
@@ -72,6 +79,7 @@ export function NeedsCard({
             {command}
           </Text>
         ) : null}
+        {footer}
       </Pressable>
     </Animated.View>
   )

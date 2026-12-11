@@ -1,0 +1,118 @@
+// A tag pill in its own colour (`tagColors.ts` roles; no box around it, owner pick 2026-12-10) and
+// the one-line row of them a session row or card draws in its `footer`. Sizes are minimums
+// (`minHeight`): a pill grows with the system font size.
+//
+// `TagChipRow` is decorative for TalkBack (`no-hide-descendants`): the row's own label carries the
+// tags (`tagsA11ySuffix`). It keeps one line: it measures its width and each pill's, and the pills
+// that do not fit become `+N`. Before the first measure it draws every pill.
+import { useState } from 'react'
+import { Pressable, View, type LayoutChangeEvent } from 'react-native'
+import type { Tag } from '@shared/schemas/tag'
+import { Text } from './Text'
+import { tagColorRoles } from './tagColors'
+import { useColors } from './theme'
+import { control, shape, size, space, touch } from './tokens'
+
+/** `''` without tags, else `, tags: a, b`: the tags part of a row's or card's TalkBack name. */
+export function tagsA11ySuffix(tags: Pick<Tag, 'name'>[]): string {
+  return tags.length === 0 ? '' : `, tags: ${tags.map((t) => t.name).join(', ')}`
+}
+
+export interface TagChipProps {
+  tag: Pick<Tag, 'name' | 'color'>
+  /** Makes it removable: a trailing × in a 48 dp touch row (the active filter row). */
+  onRemove?: () => void
+  /** The × button's TalkBack name; default `Remove the <name> tag filter`. */
+  removeLabel?: string
+}
+
+export function TagChip({ tag, onRemove, removeLabel }: TagChipProps): React.JSX.Element {
+  const c = useColors()
+  const roles = tagColorRoles(tag.color)
+  const removable = onRemove !== undefined
+  const pill = (
+    <View
+      style={{
+        minHeight: removable ? control.chipHeight : size.badge + space.xs,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: space.xs,
+        paddingHorizontal: space.sm,
+        borderRadius: shape.full,
+        borderWidth: size.hairline,
+        borderColor: c[roles.border],
+        backgroundColor: c[roles.fill]
+      }}
+    >
+      <Text variant="labelMedium" tone={roles.text} numberOfLines={1}>
+        {tag.name}
+      </Text>
+      {removable ? (
+        <Text variant="labelMedium" tone={roles.text}>
+          ×
+        </Text>
+      ) : null}
+    </View>
+  )
+  if (!removable) return pill
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={removeLabel ?? `Remove the ${tag.name} tag filter`}
+      onPress={onRemove}
+      style={{ minHeight: touch.min, minWidth: touch.min, justifyContent: 'center' }}
+    >
+      {pill}
+    </Pressable>
+  )
+}
+
+/** Room kept for the `+N` text while it is still unmeasured. */
+const MORE_RESERVE = size.icon + space.sm
+
+export function TagChipRow({
+  tags
+}: {
+  tags: Pick<Tag, 'id' | 'name' | 'color'>[]
+}): React.JSX.Element | null {
+  const [width, setWidth] = useState<number | null>(null)
+  const [widths, setWidths] = useState<Record<number, number>>({})
+  if (tags.length === 0) return null
+
+  // How many pills fit: all of them when they fit with no `+N`, else as many as fit beside it.
+  let shown = tags.length
+  const known = tags.every((_, i) => widths[i] !== undefined)
+  if (width !== null && known) {
+    const total = (n: number): number =>
+      tags.slice(0, n).reduce((sum, _t, i) => sum + (widths[i] ?? 0) + (i > 0 ? space.xs : 0), 0)
+    if (total(tags.length) > width) {
+      shown = tags.length
+      while (shown > 0 && total(shown) + space.xs + MORE_RESERVE > width) shown -= 1
+    }
+  }
+  const hidden = tags.length - shown
+
+  return (
+    <View
+      testID="tag-chip-row"
+      importantForAccessibility="no-hide-descendants"
+      onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, overflow: 'hidden' }}
+    >
+      {tags.slice(0, shown).map((t, i) => (
+        <View
+          key={t.id}
+          testID={`tag-chip-slot-${i}`}
+          onLayout={(e: LayoutChangeEvent) => {
+            const w = e.nativeEvent.layout.width
+            setWidths((prev) => (prev[i] === w ? prev : { ...prev, [i]: w }))
+          }}
+          style={{ flexShrink: 0 }}
+        >
+          <TagChip tag={t} />
+        </View>
+      ))}
+      {hidden > 0 ? <Text variant="labelMedium" tone="onVar">{`+${hidden}`}</Text> : null}
+    </View>
+  )
+}

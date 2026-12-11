@@ -1,7 +1,8 @@
 // A button: filled, tonal, outlined, text, or `deny` (an outlined error button, for Deny). 48 dp
 // tall at least, with an M3 pressed state layer. Screens never style a button; they pick a variant.
-import { Pressable } from 'react-native'
+import { Pressable, View } from 'react-native'
 import Animated from 'react-native-reanimated'
+import { filterButtonLabel } from '@shared/copy/filterTerms'
 import { usePressScale } from './pressScale'
 import { Text } from './Text'
 import { useColors, withAlpha } from './theme'
@@ -18,6 +19,8 @@ export interface ButtonProps {
   busy?: boolean
   /** Share the row's width with its neighbours (the Deny and Allow strip). */
   fill?: boolean
+  /** A number badge after the label (the Filter button: types on). Nothing at 0 or unset; the TalkBack name becomes `Filter, <n> on`. */
+  count?: number
   /** Only when the TalkBack name must say more than the label (Allow: send 1). */
   accessibilityLabel?: string
   testID?: string
@@ -41,6 +44,7 @@ export function Button({
   disabled = false,
   busy = false,
   fill = false,
+  count,
   accessibilityLabel,
   testID
 }: ButtonProps): React.JSX.Element {
@@ -48,11 +52,12 @@ export function Button({
   const off = disabled || busy
   const look = LOOK[variant]
   const press = usePressScale()
+  const counted = count !== undefined && count > 0
   return (
     <Animated.View style={[press.style, fill ? { flex: 1 } : null]}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={accessibilityLabel ?? label}
+        accessibilityLabel={accessibilityLabel ?? (counted ? filterButtonLabel(count) : label)}
         accessibilityState={{ disabled: off, busy }}
         disabled={off}
         onPress={onPress}
@@ -61,6 +66,7 @@ export function Button({
         testID={testID}
         style={({ pressed }) => [
           {
+            flexDirection: 'row',
             minHeight: touch.min,
             minWidth: touch.min,
             paddingHorizontal: variant === 'text' ? space.md : space.xl,
@@ -83,6 +89,25 @@ export function Button({
         <Text variant="labelLarge" tone={look.fg}>
           {label}
         </Text>
+        {counted ? (
+          <View
+            testID="button-count"
+            importantForAccessibility="no-hide-descendants"
+            style={{
+              minWidth: size.badge,
+              minHeight: size.badge,
+              paddingHorizontal: space.xs,
+              borderRadius: shape.full,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: c[look.fg]
+            }}
+          >
+            <Text variant="labelSmall" tone={look.bg ?? 'bg'}>
+              {count}
+            </Text>
+          </View>
+        ) : null}
       </Pressable>
     </Animated.View>
   )
