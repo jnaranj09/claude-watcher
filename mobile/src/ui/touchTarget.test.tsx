@@ -70,6 +70,35 @@ const SAMPLES: Record<string, ReactElement[]> = {
     <ui.Chip key="c" label="Scratch" selected={false} onPress={noop} />,
     <ui.Chip key="t" label="Today" selected={false} toggle onPress={noop} />
   ],
+  DayCell: [
+    <ui.DayCell
+      key="d"
+      day={7}
+      label="Monday, December 7, 2026"
+      today={false}
+      picked={false}
+      disabled={false}
+      onPress={noop}
+    />,
+    <ui.DayCell
+      key="p"
+      day={8}
+      label="Tuesday, December 8, 2026"
+      today
+      picked
+      disabled={false}
+      onPress={noop}
+    />,
+    <ui.DayCell
+      key="f"
+      day={11}
+      label="Friday, December 11, 2026"
+      today={false}
+      picked={false}
+      disabled
+      onPress={noop}
+    />
+  ],
   CheckRow: [
     <ui.CheckRow key="a" label="api" checked onPress={noop} />,
     <ui.CheckRow key="b" label="web" checked={false} endText="Global" onPress={noop} />,

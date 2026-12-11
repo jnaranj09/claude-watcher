@@ -16,13 +16,14 @@ control; a screen composes them and lays them out with `View`.
   primitive exported from `mobile/src/ui/index.ts` and fails on a pressable under 48 dp or a primitive with
   no sample. The 8 dp gap: Prose only. One exception: the filter sheet's day grid puts 7 `DayCell`s of
   at least 48 dp edge to edge (336 dp, the tight body of a 360 dp window) and scrolls sideways on a
-  narrower window. The cell's 48 dp size: `mobile/src/ui/DayCell.test.tsx`; the gap itself is Prose only.
+  narrower window. The cell's 48 dp size: `touchTarget.test.tsx` (its `DayCell` samples); the gap
+  itself is Prose only.
 - **Tag and filter parts:** `CheckRow` is a checkbox row (a filled box when checked, no check glyph; owner
   pick 2026-12-10; optional `content` drawn in place of the label, which stays the TalkBack name); `TagChip` /
   `TagChipRow` draw a tag as a coloured pill; `Chip` has a removable variant (the selected look, a
   trailing `×`, role `button`, `removeLabel`); `DayCell` (`mobile/src/ui/DayCell.tsx`) is the filter
   sheet's 48 dp day button. Sensor: `mobile/src/ui/CheckRow.test.tsx`, `TagChip.test.tsx`,
-  `Chip.toggle.test.tsx`, `DayCell.test.tsx` (its touch-target and contrast checks live there).
+  `Chip.toggle.test.tsx`, `DayCell.test.tsx` (its states and its picked-cell contrast).
 - **A 4 dp grid; every spacing and size number comes from `tokens.ts`** (`space`, `size`, `touch`,
   `control`; a literal 0 is allowed). Sensor: `mobile/eslint.config.mjs` (`no-restricted-syntax`).
 - **Every colour is a role in `mobile/src/ui/palette.json`**, the owner's palette 2, Geist Mono (dark

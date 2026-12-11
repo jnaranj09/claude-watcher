@@ -1,7 +1,6 @@
-// `DayCell` (the filter sheet's day grid; spec 2026-12-10 phone tags, "Day mode"). It is not yet in
-// `index.ts`, so `touchTarget.test.tsx` and `contrast.test.ts` do not see it: this file runs their
-// two checks on it (a pressable of at least 48 dp each way, from its style; the picked cell's
-// number on its fill at 4.5:1 in both sets), plus its TalkBack contract.
+// `DayCell` (the filter sheet's day grid; spec 2026-12-10 phone tags, "Day mode"): its TalkBack
+// contract and states, its 48 dp minimum from style (`touchTarget.test.tsx` samples it too), and the
+// picked cell's number on its fill at 4.5:1 in both sets (a pair `contrast.test.ts` does not list).
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { StyleSheet } from 'react-native'
 import { afterEach, describe, expect, it, vi } from 'vitest'
