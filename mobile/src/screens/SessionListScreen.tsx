@@ -43,6 +43,7 @@ import { ListItem } from '../ui/ListItem'
 import { NeedsCard } from '../ui/NeedsCard'
 import { PullScroll, type PullScrollHandle } from '../ui/PullScroll'
 import { StatusMark } from '../ui/StatusMark'
+import { TagChipRow, tagsA11ySuffix } from '../ui/TagChip'
 import { TopBar } from '../ui/TopBar'
 import { useColors } from '../ui/theme'
 import { motion, space, windowClass } from '../ui/tokens'
@@ -53,6 +54,7 @@ import { LaunchSheet } from './LaunchSheet'
 import { columnsById, entryDelay, listEntries, poppedIds, type Columns } from './listItems'
 import { useNavStore } from './navStore'
 import { loadWorkspaces } from './remoteData'
+import { selectChipTags, useTagsStore } from './tagsStore'
 import { useNow } from './useNow'
 import { SessionActions } from './SessionActions'
 import {
@@ -75,6 +77,7 @@ export function SessionListScreen(): React.JSX.Element {
   const client = useClient()
   const state = useConnectionStore((s) => s.state)
   const sessions = useBoardStore((s) => s.sessions)
+  const tags = useTagsStore((s) => s.tags)
   const workspaces = useWorkspaceStore((s) => s.workspaces)
   const picked = useWorkspaceStore((s) => s.picked)
   const [workspaceSheet, setWorkspaceSheet] = useState(false)
@@ -167,6 +170,12 @@ export function SessionListScreen(): React.JSX.Element {
   const row = (session: RemoteSession, key: ColumnKey): React.JSX.Element => {
     const label = `${cardLabel(session, workspaceName(session), now)}. ${WORDS.openTerminal}`
     const command = pendingCommand(session)
+    // Each card draws its own tags by its own workspace (spec: Phone, Live list); none visible = no line.
+    const chipTags = selectChipTags(tags, session.workspaceId, session.tagIds)
+    const tagProps = {
+      accessibilityTagsSuffix: tagsA11ySuffix(chipTags),
+      ...(chipTags.length === 0 ? {} : { footer: <TagChipRow tags={chipTags} /> })
+    }
     // A held card may show a session that left while the finger was down: a tap on it does
     // nothing, as when its row unmounted under the finger before the hold.
     const ifLive = (action: () => void) => (): void => {
@@ -190,6 +199,7 @@ export function SessionListScreen(): React.JSX.Element {
             age={ageLabel(session.enteredColumnAt, now)}
             accessibilityLabel={label}
             onPress={ifLive(() => open(session.terminalId))}
+            {...tagProps}
             {...hold}
           />
         ) : (
@@ -201,6 +211,7 @@ export function SessionListScreen(): React.JSX.Element {
               leading={<StatusMark status={statusOf(session)} />}
               accessibilityLabel={label}
               onPress={ifLive(() => open(session.terminalId))}
+              {...tagProps}
               {...hold}
             />
           </View>

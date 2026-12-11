@@ -36,4 +36,15 @@ export const DESKTOP_WORDS = {
   pastRunningElsewhere: 'This session is running in another terminal. Close it there first'
 } as const
 
-export const WORDS = { ...REMOTE_TERMS, ...DESKTOP_WORDS } as const
+/** The Tags sheet's words (and `Done`, the sheet's close button) (spec 2026-12-10 phone tags, `## Copy`). `Tags` and `Global` are what the
+ *  desktop already says (`PastSessionsPage.tsx`, `ScopeFilter.tsx`); the other two are new, same
+ *  shape as `pairCodeInvalid`. */
+export const TAG_WORDS = {
+  tagsRow: 'Tags',
+  global: 'Global',
+  done: 'Done',
+  tagsHint: 'Create and edit tags on the desktop.',
+  tagsEmpty: 'No tags yet. Create and edit tags on the desktop.'
+} as const
+
+export const WORDS = { ...REMOTE_TERMS, ...DESKTOP_WORDS, ...TAG_WORDS } as const
