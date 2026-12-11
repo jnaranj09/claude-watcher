@@ -79,7 +79,8 @@ export async function forgetPastSession(id: string): Promise<void> {
 /** Turn one tag on or off on a record (the Past sessions form's picker, through
  *  `setSessionTags`). Hydrates with the list main answers BEFORE it resolves, so the click's
  *  pending entry settles onto the new list, never onto a stale base; a list read sent before this
- *  write is then dropped when it lands. Resolves with that list. Rethrows: the caller (`setSessionTags`'s `onError`) maps
+ *  write is then dropped when it lands, so a refused write lists again while the Past page is
+ *  open. Resolves with that list. Rethrows: the caller (`setSessionTags`'s `onError`) maps
  *  the code to copy. */
 export async function setPastSessionTag(
   id: string,
@@ -87,9 +88,18 @@ export async function setPastSessionTag(
   on: boolean
 ): Promise<PastSession[]> {
   loadSeq++
-  const sessions = await window.pastSessions.setTag(id, tagId, on)
-  pastSessionsStore.getState().hydrate(sessions)
-  return sessions
+  try {
+    const sessions = await window.pastSessions.setTag(id, tagId, on)
+    pastSessionsStore.getState().hydrate(sessions)
+    return sessions
+  } catch (err) {
+    // The bump above dropped any list read still in flight (a push's, e.g. a phone edit), and a
+    // refused write answers no list: read again so the open page does not keep stale rows. The
+    // bump stays before the await: the push of the desktop's own write lands before the reply,
+    // and the fresher read it starts must not be dropped.
+    if (pastSessionsPageOpen) void loadPastSessions()
+    throw err
+  }
 }
 
 /** Open's tail, shared with Resume by id: the launch's workspace becomes the active one first,

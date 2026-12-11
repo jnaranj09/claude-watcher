@@ -1,6 +1,6 @@
 ---
 flow: desktop-tag-writes
-checked: 2026-12-11 — new: the desktop writes one tag per call and the Past page lists again on a Past change (F6)
+checked: 2026-12-11 — a refused Past tag write lists again while the Past page is open (it dropped an in-flight read); the flow is unchanged
 covers:
   - src/renderer/src/stores/tagsStore.ts
   - src/renderer/src/stores/pastSessionsStore.ts
