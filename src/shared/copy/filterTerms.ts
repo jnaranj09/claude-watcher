@@ -1,5 +1,6 @@
 // Filter words both apps show (spec 2026-12-10 phone tags, Shared): the four Past filter types,
-// the time ranges, the day hints, the pills, the `Filter` button name and the count line. The
+// the time ranges, the day hints, the day picker's arrows, weekdays and day names, the pills, the
+// `Filter` button name and the count line. The
 // desktop's `lib/filterCopy.ts` adds its own types (Goal, Session, Updated, Memory's) and
 // re-exports the rest. One owner per string.
 import type { TimePick, TimeRange } from '../filters/sessionFilters'
@@ -25,6 +26,24 @@ export const DAY_HINT = {
   on: 'Pick one day.',
   since: 'From the picked day up to today.'
 } as const
+
+/** The day picker's month arrows (TalkBack / `aria-label`). */
+export const MONTH_NAV_LABEL = { prev: 'Previous month', next: 'Next month' } as const
+
+/** The day picker's column heads, Monday first. */
+export const WEEKDAY_SHORT = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'] as const
+
+const LONG_DAY: Intl.DateTimeFormatOptions = {
+  weekday: 'long',
+  month: 'long',
+  day: 'numeric',
+  year: 'numeric'
+}
+
+/** A day cell's name in the operator's locale (`Tuesday, December 8, 2026` in en-US). */
+export function longDayLabel(day: string): string {
+  return new Date(dayWindow(day).start).toLocaleDateString(undefined, LONG_DAY)
+}
 
 /** The Past page's empty sentence when the search or the filters hide every row. */
 export const NO_PAST_MATCH = 'No past sessions match your search or filters.'
@@ -68,6 +87,12 @@ export function removeFilterLabel(word: string): string {
   return `Remove the ${word.toLowerCase()} filter`
 }
 
+/** The folder pill: `Folder is api` / `Folder is any of api, web` (`names` in the pill's order). */
+export function folderPillText(names: readonly string[]): string {
+  const word = FILTER_TYPE_LABEL.folder
+  return names.length > 1 ? `${word} is any of ${names.join(', ')}` : `${word} is ${names.join('')}`
+}
+
 /** A folder's last path segment (the pill and the row's main text). */
 export function folderName(path: string): string {
   const trimmed = path.replace(/\/+$/, '')
@@ -82,9 +107,12 @@ export function parentPath(path: string): string {
   return cut === 0 ? '/' : trimmed.slice(0, cut)
 }
 
+/** The `Filter` button's word, and the phone's filter sheet title. */
+export const FILTER_LABEL = 'Filter'
+
 /** The `Filter` button's accessible name: `Filter` / `Filter, 2 on` (`n` = types on). */
 export function filterButtonLabel(n: number): string {
-  return n > 0 ? `Filter, ${n} on` : 'Filter'
+  return n > 0 ? `${FILTER_LABEL}, ${n} on` : FILTER_LABEL
 }
 
 /** `3 shown · 2 hidden`. */

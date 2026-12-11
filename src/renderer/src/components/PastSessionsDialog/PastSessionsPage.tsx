@@ -26,7 +26,7 @@ import { TextInput } from '../TextInput/TextInput'
 import { WorkspaceLabel } from '../WorkspaceLabel/WorkspaceLabel'
 import { folderName } from '../../lib/filterCopy'
 import { effectiveFilters, type SessionFilters } from '../../lib/sessionFilters'
-import { pastView, PAST_FILTER_TYPES } from '../../../../shared/filters/pastFilters'
+import { folderOptions, pastView, PAST_FILTER_TYPES } from '../../../../shared/filters/pastFilters'
 import { RailFilter } from '../SessionsDialog/RailFilter'
 import { railTags, type ScopedFilters } from '../SessionsDialog/railFilters'
 import { boardStore, selectPastSessionTarget, useBoard } from '../../stores/boardStore'
@@ -136,7 +136,8 @@ export function PastSessionsPage({
   const shown = effectiveFilters(filters, visibleTagIds)
   const scoped = filterPastByScope(sessions, pastScope)
   const listed = pastView({ rows: scoped, query, filters, visibleTagIds, now: now() })
-  const folders = [...new Set(scoped.map((s) => s.cwd))]
+  // The shared folder list the phone's filter sheet offers too (one owner).
+  const folders = folderOptions(scoped).map((f) => f.path)
   const selected = sessions.find((s) => s.id === dialog.state.selectedId) ?? null
 
   // The record this open started on: selected when the history lists it, with the scope on its

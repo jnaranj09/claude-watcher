@@ -1,6 +1,7 @@
-// The Calendar's pure date maths: Monday-first month grids over LOCAL day keys ('YYYY-MM-DD').
-// Built from calendar fields (`new Date(y, m, d)`), never by adding 24 h.
-import { dayKey, dayWindow } from '../../lib/sessionFilters'
+// The day pickers' pure date maths (the desktop's Calendar and the phone's `DayGrid`): Monday-first
+// month grids over LOCAL day keys ('YYYY-MM-DD'). Built from calendar fields (`new Date(y, m, d)`),
+// never by adding 24 h.
+import { dayKey, dayWindow } from './sessionFilters'
 
 export interface MonthRef {
   year: number

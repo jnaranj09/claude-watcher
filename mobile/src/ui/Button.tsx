@@ -1,5 +1,6 @@
 // A button: filled, tonal, outlined, text, or `deny` (an outlined error button, for Deny). 48 dp
 // tall at least, with an M3 pressed state layer. Screens never style a button; they pick a variant.
+import type { ComponentRef, Ref } from 'react'
 import { Pressable, View } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { filterButtonLabel } from '@shared/copy/filterTerms'
@@ -26,6 +27,8 @@ export interface ButtonProps {
   /** Only when the TalkBack name must say more than the label (Allow: send 1). */
   accessibilityLabel?: string
   testID?: string
+  /** A handle to the button, for a screen that moves TalkBack focus to it. */
+  focusRef?: Ref<ComponentRef<typeof Pressable>>
 }
 
 const LOOK: Record<
@@ -48,7 +51,8 @@ export function Button({
   fill = false,
   count,
   accessibilityLabel,
-  testID
+  testID,
+  focusRef
 }: ButtonProps): React.JSX.Element {
   const c = useColors()
   const off = disabled || busy
@@ -66,6 +70,7 @@ export function Button({
         onPressIn={press.onPressIn}
         onPressOut={press.onPressOut}
         testID={testID}
+        ref={focusRef}
         style={({ pressed }) => [
           {
             flexDirection: 'row',

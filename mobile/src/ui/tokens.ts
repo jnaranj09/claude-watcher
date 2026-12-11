@@ -139,7 +139,11 @@ export const size = {
   hairline: 1,
   outlineFocus: 2,
   /** A tag checkbox's box. */
-  checkbox: 20
+  checkbox: 20,
+  /** The filter sheet's Tag and Folder boxes grow to this, then scroll on their own. */
+  filterBox: 192,
+  /** The bottom fade of a box that scrolls on its own, while more rows are below. */
+  fade: 32
 } as const
 
 /** M3 window size classes: a window narrower than `mediumMin` dp is compact (a phone held upright). */

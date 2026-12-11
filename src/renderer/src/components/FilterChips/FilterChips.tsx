@@ -21,6 +21,7 @@
 import { useEffect, useRef, useState, type JSX, type KeyboardEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { useShallow } from 'zustand/react/shallow'
+import { folderPillText } from '../../../../shared/copy/filterTerms'
 import type { Tag } from '../../../../shared/ipc/contract'
 import {
   clearType,
@@ -611,7 +612,7 @@ export function FilterChips({
     if (type === 'folder') {
       const paths = [...filters.folders].sort(byFolderName)
       const names = paths.map(folderName).join(', ')
-      const text = paths.length > 1 ? `Folder is any of ${names}` : `Folder is ${names}`
+      const text = folderPillText(paths.map(folderName))
       return {
         body: <span className={styles.pillKey}>{text}</span>,
         label: `${word} filter: ${names}. Change it`,

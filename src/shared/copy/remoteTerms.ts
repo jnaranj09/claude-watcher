@@ -190,5 +190,12 @@ export const REMOTE_TERMS = {
   /** The desktop's `claude_version` refusal (`pastSessionsView.ts`), built from the same constants;
    *  `pastClaudeVersion.drift.test.ts` pins the pair. */
   pastClaudeVersion: (): string =>
-    `Update claude to ${formatVersion(MIN_CLAUDE_VERSION)} or newer to open a past session`
+    `Update claude to ${formatVersion(MIN_CLAUDE_VERSION)} or newer to open a past session`,
+
+  // ---- Past filters (spec 2026-12-10 phone tags `## Copy`). The type words, presets, pills, day
+  //  hints and month arrows are `filterTerms.ts`, shared with the desktop's filters. ----
+  /** The filter sheet's button that clears the four filter types (never the search). */
+  clearAll: 'Clear all',
+  /** A filter type with no values to pick, in place of its box. */
+  noneYet: 'None yet.'
 } as const

@@ -5,7 +5,7 @@
 // `TagChipRow` is decorative for TalkBack (`no-hide-descendants`): the row's own label carries the
 // tags (`tagsA11ySuffix`). It keeps one line: it measures its width and each pill's, and the pills
 // that do not fit become `+N`. Before the first measure it draws every pill.
-import { useState } from 'react'
+import { useState, type ComponentRef, type Ref } from 'react'
 import { Pressable, View, type LayoutChangeEvent } from 'react-native'
 import type { Tag } from '@shared/schemas/tag'
 import { Text } from './Text'
@@ -24,9 +24,11 @@ export interface TagChipProps {
   onRemove?: () => void
   /** The × button's TalkBack name; default `Remove the <name> tag filter`. */
   removeLabel?: string
+  /** A handle to the removable chip, for a screen that moves TalkBack focus to it. */
+  focusRef?: Ref<ComponentRef<typeof Pressable>>
 }
 
-export function TagChip({ tag, onRemove, removeLabel }: TagChipProps): React.JSX.Element {
+export function TagChip({ tag, onRemove, removeLabel, focusRef }: TagChipProps): React.JSX.Element {
   const c = useColors()
   const roles = tagColorRoles(tag.color)
   const removable = onRemove !== undefined
@@ -63,6 +65,7 @@ export function TagChip({ tag, onRemove, removeLabel }: TagChipProps): React.JSX
       accessibilityRole="button"
       accessibilityLabel={removeLabel ?? `Remove the ${tag.name} tag filter`}
       onPress={onRemove}
+      ref={focusRef}
       style={{
         minHeight: touch.min,
         minWidth: touch.min,

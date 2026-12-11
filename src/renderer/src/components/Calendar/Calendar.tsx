@@ -4,11 +4,16 @@
 // the pick LIT, future days off, 12 months back at most. Roving focus over the day buttons: arrows
 // move a day / a week, PageUp / PageDown a month, Enter / Space pick (a button's own click).
 import { useEffect, useRef, useState, type JSX, type KeyboardEvent } from 'react'
-import { DAY_HINT } from '../../../../shared/copy/filterTerms'
+import {
+  DAY_HINT,
+  longDayLabel,
+  MONTH_NAV_LABEL,
+  WEEKDAY_SHORT
+} from '../../../../shared/copy/filterTerms'
 import { Button } from '../Button/Button'
 import { Popover } from '../Popover/Popover'
 import { leavingProps, useLeaving } from '../Presence/leaving'
-import { dayKey, dayWindow } from '../../lib/sessionFilters'
+import { dayKey } from '../../lib/sessionFilters'
 import {
   addMonths,
   CALENDAR_BACK_MONTHS,
@@ -33,13 +38,6 @@ export interface CalendarProps {
   align: 'start' | 'end'
 }
 
-const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']
-const LONG_DAY: Intl.DateTimeFormatOptions = {
-  weekday: 'long',
-  month: 'long',
-  day: 'numeric',
-  year: 'numeric'
-}
 const KEY_STEP: Readonly<Record<string, number>> = {
   ArrowLeft: -1,
   ArrowRight: 1,
@@ -120,7 +118,7 @@ export function Calendar({
             size="sm"
             icon
             testId={`${testId}-prev`}
-            aria-label="Previous month"
+            aria-label={MONTH_NAV_LABEL.prev}
             disabled={!canPrev}
             onClick={() => showMonth(addMonths(shown, -1))}
           >
@@ -134,7 +132,7 @@ export function Calendar({
             size="sm"
             icon
             testId={`${testId}-next`}
-            aria-label="Next month"
+            aria-label={MONTH_NAV_LABEL.next}
             disabled={!canNext}
             onClick={() => showMonth(addMonths(shown, 1))}
           >
@@ -149,7 +147,7 @@ export function Calendar({
           onKeyDown={onGridKeyDown}
         >
           <div role="row" className={styles.row}>
-            {WEEKDAYS.map((w) => (
+            {WEEKDAY_SHORT.map((w) => (
               <span role="columnheader" key={w} className={styles.weekday}>
                 {w}
               </span>
@@ -166,10 +164,7 @@ export function Calendar({
                       type="button"
                       className={styles.day}
                       data-day={d}
-                      aria-label={new Date(dayWindow(d).start).toLocaleDateString(
-                        undefined,
-                        LONG_DAY
-                      )}
+                      aria-label={longDayLabel(d)}
                       aria-pressed={d === value}
                       aria-current={d === today ? 'date' : undefined}
                       {...(inRange(d) ? { 'data-in-range': '' } : {})}

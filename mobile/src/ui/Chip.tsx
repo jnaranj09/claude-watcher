@@ -1,4 +1,7 @@
 // A filter chip: 32 dp body inside a 48 dp touch row (M3 chips are 32 dp; the target is not).
+// With `removeLabel` it is a removable pill (the Past list's active filters): the selected look, a
+// trailing ×, role `button` named by `removeLabel`, and `onPress` removes it.
+import type { ComponentRef, Ref } from 'react'
 import { Pressable, View } from 'react-native'
 import { Text } from './Text'
 import { useColors } from './theme'
@@ -10,32 +13,73 @@ export interface ChipProps {
   onPress: () => void
   /** A toggle (a type's presets): role `checkbox` with `checked`, so TalkBack says a press clears it. */
   toggle?: boolean
+  /** Makes it a removable pill: this is its TalkBack name (`Remove the ended filter`). */
+  removeLabel?: string
+  /** A handle to the chip, for a screen that moves TalkBack focus to it. */
+  focusRef?: Ref<ComponentRef<typeof Pressable>>
 }
 
-export function Chip({ label, selected, onPress, toggle = false }: ChipProps): React.JSX.Element {
+function a11y(
+  label: string,
+  selected: boolean,
+  toggle: boolean,
+  removeLabel: string | undefined
+): {
+  accessibilityRole: 'button' | 'checkbox' | 'radio'
+  accessibilityLabel: string
+  accessibilityState: { checked: boolean } | { selected: boolean } | Record<string, never>
+} {
+  if (removeLabel !== undefined) {
+    return { accessibilityRole: 'button', accessibilityLabel: removeLabel, accessibilityState: {} }
+  }
+  return toggle
+    ? {
+        accessibilityRole: 'checkbox',
+        accessibilityLabel: label,
+        accessibilityState: { checked: selected }
+      }
+    : { accessibilityRole: 'radio', accessibilityLabel: label, accessibilityState: { selected } }
+}
+
+export function Chip({
+  label,
+  selected,
+  onPress,
+  toggle = false,
+  removeLabel,
+  focusRef
+}: ChipProps): React.JSX.Element {
   const c = useColors()
+  const removable = removeLabel !== undefined
+  const on = selected || removable
   return (
     <Pressable
-      accessibilityRole={toggle ? 'checkbox' : 'radio'}
-      accessibilityLabel={label}
-      accessibilityState={toggle ? { checked: selected } : { selected }}
+      {...a11y(label, selected, toggle, removeLabel)}
       onPress={onPress}
+      ref={focusRef}
       style={{ minHeight: touch.min, minWidth: touch.min, justifyContent: 'center' }}
     >
       <View
         style={{
           minHeight: control.chipHeight,
-          justifyContent: 'center',
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.sm,
           paddingHorizontal: space.lg,
           borderRadius: shape.sm,
           borderWidth: size.hairline,
-          borderColor: selected ? c.primaryCtr : c.outline,
-          backgroundColor: selected ? c.primaryCtr : 'transparent'
+          borderColor: on ? c.primaryCtr : c.outline,
+          backgroundColor: on ? c.primaryCtr : 'transparent'
         }}
       >
-        <Text variant="labelLarge" tone={selected ? 'onPrimaryCtr' : 'onVar'}>
+        <Text variant="labelLarge" tone={on ? 'onPrimaryCtr' : 'onVar'}>
           {label}
         </Text>
+        {removable ? (
+          <Text variant="labelLarge" tone="onPrimaryCtr">
+            ×
+          </Text>
+        ) : null}
       </View>
     </Pressable>
   )
