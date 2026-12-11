@@ -1,6 +1,6 @@
 ---
 flow: phone-tags
-checked: 2026-12-11 — new: the phone's one-tag rpc (`sessions.tag`, `past.tag`) and the `tags` / `past.changed` pushes (protocol v5)
+checked: 2026-12-11 — `sessions.tag` lists 500 among its error statuses, as `past.tag` does (spec "Wire"); the flow is unchanged
 covers:
   - src/main/remote/commands/sessionsTag.ts
   - src/main/remote/commands/pastTag.ts

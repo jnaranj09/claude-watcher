@@ -18,7 +18,7 @@ export const sessionsTagCommand = defineCommand({
   body: TagToggleSchema,
   output: TagToggleOutputSchema,
   successStatus: 200,
-  errorStatuses: [400, 404, 409],
+  errorStatuses: [400, 404, 409, 500],
   async handler(ctx, { body }) {
     return tagWriteAnswer(ctx.tagToggle.live(body))
   }

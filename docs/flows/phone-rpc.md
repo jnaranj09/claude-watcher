@@ -1,6 +1,6 @@
 ---
 flow: phone-rpc
-checked: 2026-12-11 — protocol v5 adds the `tags` and `past.changed` frames, `sessions.tag` and `past.tag` join `remoteCommands` and `ApiContext` gains `tagToggle` (see phone-tags); the rpc path is unchanged
+checked: 2026-12-11 — remoteSession.ts header comment reworded (the pushes write nothing; rpc commands may); the rpc path is unchanged
 covers:
   - mobile/src/connection/rpc.ts
   - mobile/src/connection/client.ts

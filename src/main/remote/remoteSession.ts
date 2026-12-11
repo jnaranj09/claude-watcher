@@ -10,10 +10,10 @@
 // newest first) follows the snapshot and is sent again on every offer-store change. `tags` (the
 // whole tag list, at most `TAGS_FRAME_MAX`) follows `files.offers` and is sent again on every
 // tags-store change. `past.changed` (no payload) says the Past store's listed records changed; it is
-// coalesced per socket (`PAST_CHANGED_WINDOW_MS`). Nothing here writes a store. `view`
-// attaches the phone as a remote sink on one terminal (snapshot, then output; the phone owns the
-// pty size while it views it), `input` types into the viewed terminal with `source: 'phone'`,
-// `rpc` runs a remote command.
+// coalesced per socket (`PAST_CHANGED_WINDOW_MS`). The pushes write nothing; rpc commands run
+// through `runRpc` may. `view` attaches the phone as a remote sink on one terminal (snapshot, then
+// output; the phone owns the pty size while it views it), `input` types into the viewed terminal
+// with `source: 'phone'`, `rpc` runs a remote command.
 //
 // NEVER-LOG-THE-VALUE: only `code=` lines with a PATH — never a frame, terminal bytes, an input,
 // a session name or a command's content. No `electron` import (layers guard): the hub, the
