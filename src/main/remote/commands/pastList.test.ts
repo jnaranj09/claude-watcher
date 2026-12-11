@@ -69,7 +69,18 @@ describe('past.list', () => {
     expect(r).toEqual(
       expect.objectContaining({
         ok: true,
-        output: { sessions: [{ id: 'a', name: 'session a', cwd: '/work/a', endedAt: 10 }] }
+        output: {
+          sessions: [
+            {
+              id: 'a',
+              name: 'session a',
+              cwd: '/work/a',
+              endedAt: 10,
+              tagIds: ['t1'],
+              launchedAt: 1
+            }
+          ]
+        }
       })
     )
   })

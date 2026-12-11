@@ -1,6 +1,8 @@
 // `wireRemote`'s `files` seam (spec 2026-11-27 file transfer): the two stores reach the file routes,
 // the session id comes from the hub `sessionDeps()` gives, and the offer list reaches each socket
-// as `files.offers`. Without `files`, the file route is 404. Real store, real server.
+// as `files.offers`. Without `files`, the file route is 404. The `tags` and `pastSessions` stores
+// reach each socket the same way, as `tags` and `past.changed` (spec 2026-12-10). Real store, real
+// server.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -11,6 +13,7 @@ import { CH } from '../../shared/ipc/contract'
 import type { RemoteState } from '../../shared/schemas/remote'
 import { PROTOCOL_VERSION } from '../../shared/remote/protocol'
 import type { FileOffer } from '../../shared/remote/files'
+import type { Tag } from '../../shared/schemas/tag'
 import type { TrustedIpc } from '../ipc/trustedIpc'
 import { makeFakeContext } from '../api/testSupport'
 import { remoteCommands } from './commands'
@@ -176,6 +179,47 @@ describe('wireRemote files', () => {
     })
     ws.send(JSON.stringify({ type: 'hello', protocolVersion: PROTOCOL_VERSION, appVersion: 'x' }))
     expect((await offersFrame).offers).toEqual([OFFER])
+  })
+
+  it('a socket gets the tag list after welcome and past.changed when the Past store changes', async () => {
+    const TAG: Tag = { id: 't1', name: 'urgent', color: 'red', workspaceId: null }
+    const pastListeners: Array<() => void> = []
+    wire({
+      tags: { list: () => [TAG], onChange: () => () => {} },
+      pastSessions: {
+        onChange: (cb) => {
+          pastListeners.push(cb)
+          return () => {}
+        }
+      }
+    })
+    const { port, token } = await paired()
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/v1/remote`, {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+    sockets.push(ws)
+    const frames: Array<{ type: string; tags?: Tag[] }> = []
+    const waiters: Array<{ type: string; resolve: () => void }> = []
+    ws.on('message', (d) => {
+      const frame = JSON.parse(d.toString()) as { type: string; tags?: Tag[] }
+      frames.push(frame)
+      for (const w of waiters.filter((x) => x.type === frame.type)) w.resolve()
+    })
+    // Resolves on the next frame of that type; the test's own timeout is the deadline.
+    const seen = (type: string): Promise<void> =>
+      new Promise((resolve) => void waiters.push({ type, resolve }))
+    const tagsFrame = seen('tags')
+    await new Promise<void>((resolve, reject) => {
+      ws.on('open', () => resolve())
+      ws.on('error', reject)
+    })
+    ws.send(JSON.stringify({ type: 'hello', protocolVersion: PROTOCOL_VERSION, appVersion: 'x' }))
+    await tagsFrame
+    expect(frames.find((f) => f.type === 'tags')?.tags).toEqual([TAG])
+    const changed = seen('past.changed')
+    for (const cb of pastListeners) cb()
+    await changed
+    expect(frames.filter((f) => f.type === 'past.changed')).toHaveLength(1)
   })
 
   it('without files the file route is 404', async () => {

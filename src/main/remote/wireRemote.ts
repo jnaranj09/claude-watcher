@@ -1,8 +1,9 @@
 // The ONE seam `index.ts` calls for the phone remote (spec 2026-11-25 §5): it builds the store, the
 // pairing and the lifecycle, registers the four IPC channels, and pushes the state on every change.
 // With `files` it also hands the file transfer's stores to the server's file routes and to each
-// socket's session (spec 2026-11-27), and `enabled()` / `paired()` tell a launch and the files
-// tool whether the feature is on and a phone is paired.
+// socket's session (spec 2026-11-27). With `tags` and `pastSessions` each socket also gets the
+// tag list and the Past change signal (spec 2026-12-10, read only). `enabled()` / `paired()` tell
+// a launch and the files tool whether the feature is on and a phone is paired.
 // Wiring only: the decisions live in the units it joins (each unit-tested). No `electron` import —
 // the window push, the data dir and the storage reporter come in as values.
 //
@@ -55,7 +56,10 @@ export function wireRemote(deps: {
    *  its context), read when the FIRST phone connects: they exist only after app-ready. Null: not
    *  ready, the socket is closed (1013, try again later). Absent (tests of the wiring alone): a
    *  socket only keeps alive. */
-  sessionDeps?: () => Omit<RemoteSessionDeps, 'onHello' | 'log' | 'offers'> | null
+  sessionDeps?: () => Omit<
+    RemoteSessionDeps,
+    'onHello' | 'log' | 'offers' | 'tags' | 'pastSessions'
+  > | null
   /** The file transfer's stores (spec 2026-11-27): the upload store and the offer store reach the
    *  file routes, and the offer list reaches each socket as `files.offers`. Absent: the file
    *  routes are 404 and no offer list is sent. */
@@ -63,6 +67,10 @@ export function wireRemote(deps: {
     uploads: Pick<UploadStore, 'save'>
     offers: Pick<OfferStore, 'open' | 'list' | 'onChange'>
   }
+  /** The tag list and the Past store's change signal (spec 2026-12-10): each socket gets `tags`
+   *  and `past.changed`. Absent: neither frame is sent. */
+  tags?: RemoteSessionDeps['tags']
+  pastSessions?: RemoteSessionDeps['pastSessions']
   log?: (message: string) => void
   /** Tests only: default to the app's profile and its remote port. */
   profile?: ProfileName
@@ -99,6 +107,8 @@ export function wireRemote(deps: {
       sessions = createRemoteSessions({
         ...ready,
         ...(deps.files === undefined ? {} : { offers: deps.files.offers }),
+        ...(deps.tags === undefined ? {} : { tags: deps.tags }),
+        ...(deps.pastSessions === undefined ? {} : { pastSessions: deps.pastSessions }),
         // `lastSeenAt` is written on each `hello`, not on every pong (spec §5).
         onHello: () => {
           store.touchLastSeen(Date.now())

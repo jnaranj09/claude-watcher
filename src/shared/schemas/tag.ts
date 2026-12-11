@@ -46,6 +46,10 @@ export const TagToggleSchema = z
   .object({ id: z.string().min(1), tagId: TagIdSchema, on: z.boolean() })
   .strict()
 export type TagToggle = z.infer<typeof TagToggleSchema>
+/** The phone's answer to `sessions.tag` / `past.tag`: the session's or record's tags after the
+ *  write. */
+export const TagToggleOutputSchema = z.object({ tagIds: z.array(TagIdSchema) }).strict()
+export type TagToggleOutput = z.infer<typeof TagToggleOutputSchema>
 
 export const TAGS_FILE_VERSION = 1 as const
 export const TagsFileSchema = z.object({

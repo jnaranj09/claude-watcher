@@ -14,6 +14,8 @@ import { sessionsNewInPlaceCommand } from './sessionsNewInPlace'
 import { foldersRecentCommand } from './foldersRecent'
 import { pastListCommand } from './pastList'
 import { pastOpenCommand } from './pastOpen'
+import { sessionsTagCommand } from './sessionsTag'
+import { pastTagCommand } from './pastTag'
 
 export const remoteCommands: readonly AnyApiCommand[] = [
   sessionsListCommand,
@@ -27,5 +29,7 @@ export const remoteCommands: readonly AnyApiCommand[] = [
   workspacesListCommand,
   foldersRecentCommand,
   pastListCommand,
-  pastOpenCommand
+  pastOpenCommand,
+  sessionsTagCommand,
+  pastTagCommand
 ]

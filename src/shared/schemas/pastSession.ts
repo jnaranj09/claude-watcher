@@ -4,6 +4,7 @@
 // the filesystem layout — log issue path + code only.
 import { z } from 'zod'
 import { SessionNameSchema } from './launch'
+import { TagIdSchema } from './tag'
 import { WorkspaceIdSchema } from './workspace'
 
 /** Not `.uuid()` — existence is the store's call (`not_found`), same reasoning as TemplateIdSchema. */
@@ -78,15 +79,18 @@ export const PastSessionsChangedSchema = z.object({}).strict()
 export const PastSessionOpenSchema = z.object({ id: PastSessionIdSchema })
 export type PastSessionOpenRequest = z.infer<typeof PastSessionOpenSchema>
 
-/** A Past session as the phone sees it. State only: the phone never gets the workspace, tags,
- *  transcript path or memory. `.strict()`, so a field added to the record never reaches the phone
+/** A Past session as the phone sees it. State only: the phone never gets the workspace,
+ *  transcript path or memory. Its tag ids and launch time are sent on purpose (phone tags and
+ *  filters, owner 2026-12-10). `.strict()`, so a field added to the record never reaches the phone
  *  by accident. Never logged (name and folder are operator text). */
 export const RemotePastSessionSchema = z
   .object({
     id: PastSessionIdSchema,
     name: SessionNameSchema,
     cwd: z.string().min(1),
-    endedAt: z.number().int().nonnegative()
+    endedAt: z.number().int().nonnegative(),
+    tagIds: z.array(TagIdSchema),
+    launchedAt: z.number()
   })
   .strict()
 export type RemotePastSession = z.infer<typeof RemotePastSessionSchema>

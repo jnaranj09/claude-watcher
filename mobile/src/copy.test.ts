@@ -34,9 +34,7 @@ export const OWNERS: Record<keyof typeof DESKTOP_WORDS, string> = {
   pastLoadFailed: 'copy/terms.ts',
   noPastInWorkspace: 'components/PastSessionsDialog/pastSessionsView.ts',
   couldNotOpenSession: 'components/PastSessionsDialog/pastSessionsView.ts',
-  pastNotFound: 'components/PastSessionsDialog/pastSessionsView.ts',
   pastFolderMissing: 'components/PastSessionsDialog/pastSessionsView.ts',
-  pastAlreadyOpen: 'components/PastSessionsDialog/pastSessionsView.ts',
   pastRunningElsewhere: 'components/PastSessionsDialog/pastSessionsView.ts'
 }
 

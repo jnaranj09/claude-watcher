@@ -10,13 +10,18 @@
 import { z } from 'zod'
 import { EnrichedSessionUpdatedSchema } from '../schemas/watchDelta'
 import { FileOfferSchema, OFFERS_FRAME_MAX } from './files'
+import { TagSchema } from '../schemas/tag'
 
 /**
  * Checked in `hello`. A different version is `welcome {ok:false, code:'version_mismatch'}` carrying
  * the desktop's own `protocolVersion` and `appVersion`, so the phone can tell which side is older
  * and which app to update.
  */
-export const PROTOCOL_VERSION = 4
+export const PROTOCOL_VERSION = 5
+
+/** The most tags one `tags` frame carries (the store has no cap): main sends the first ones in the
+ *  phone's draw order (global first, then each workspace's, catalog order) and logs the cut. */
+export const TAGS_FRAME_MAX = 500
 
 /** The close code main sends right after `welcome {ok:false, code:'version_mismatch'}`. */
 export const CLOSE_VERSION = 1008
@@ -48,6 +53,10 @@ export const REMOTE_ERROR_CODES = [
   'session_not_found',
   'workspace_not_found',
   'no_window',
+  // Tag write refusals (`sessions.tag`, `past.tag`).
+  'tag_not_found',
+  'tag_out_of_scope',
+  'store_write_failed',
   'internal'
 ] as const
 export type RemoteErrorCode = (typeof REMOTE_ERROR_CODES)[number]
@@ -217,6 +226,11 @@ export const MainFrameSchema = z.union([
       type: z.literal('files.offers'),
       offers: z.array(FileOfferSchema).max(OFFERS_FRAME_MAX)
     })
-    .strict()
+    .strict(),
+  // The whole tag list, sent after `files.offers` and on every tags-store change.
+  z.object({ type: z.literal('tags'), tags: z.array(TagSchema).max(TAGS_FRAME_MAX) }).strict(),
+  // The Past store's listed records changed: the phone lists again. No payload (names and folders
+  // are operator text); coalesced per socket in main.
+  z.object({ type: z.literal('past.changed') }).strict()
 ])
 export type MainFrame = z.infer<typeof MainFrameSchema>

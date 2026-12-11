@@ -26,7 +26,9 @@ const past = (id: string, name: string, endedAgo: number): RemotePastSession => 
   id,
   name,
   cwd: `/home/me/${name}`,
-  endedAt: Date.now() - endedAgo
+  endedAt: Date.now() - endedAgo,
+  tagIds: [],
+  launchedAt: Date.now() - endedAgo - HOUR
 })
 
 const live = (id: string, terminalId: string): RemoteSession => ({

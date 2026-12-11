@@ -178,6 +178,7 @@ import { recentFolders } from './remote/recentFolders'
 import { remoteCommands } from './remote/commands'
 import { createSessionService, type SessionServiceDeps } from './sessions/sessionService'
 import type { ApiContext } from './api/registry'
+import { togglePastTag, toggleLiveTag } from './tags/tagToggle'
 import type { RemoteState } from '../shared/schemas/remote'
 import { createStorageHealth } from './storageHealth'
 import { StorageHealthSchema, type StorageHealth } from '../shared/schemas/storageHealth'
@@ -966,6 +967,16 @@ function buildCommandContext(): ApiContext {
         if (launchIpc === null) throw new Error('launch service not initialized')
         return launchIpc.openPast(id)
       }
+    },
+    // The phone's one tag write (`sessions.tag`, `past.tag`): the same core the desktop's
+    // `CH.sessionTag` / `CH.pastSessionTag` run. No hub (SMOKE) has no live session.
+    tagToggle: {
+      live: (req) =>
+        hub === null
+          ? { ok: false, code: 'session_not_found' }
+          : toggleLiveTag({ hub, tags: requireTagsStore() }, req),
+      past: (req) =>
+        togglePastTag({ pastSessions: requirePastSessionsStore(), tags: requireTagsStore() }, req)
     }
   }
 }
@@ -1660,6 +1671,9 @@ app
       ...(uploadStore === null || offerStore === null
         ? {}
         : { files: { uploads: uploadStore, offers: offerStore } }),
+      // The tag list and the Past change signal each socket pushes (spec 2026-12-10).
+      ...(tagsStore === null ? {} : { tags: tagsStore }),
+      ...(pastSessionsStore === null ? {} : { pastSessions: pastSessionsStore }),
       // Read when the first phone connects: the hub, the manager and the stores exist by then.
       sessionDeps: () =>
         hub === null || terminalManager === null

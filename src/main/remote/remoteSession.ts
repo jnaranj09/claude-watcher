@@ -7,7 +7,10 @@
 // Per socket: `hello` (version check) → `welcome` → `state.snapshot`, then `state.delta` for each
 // board delta the desktop board also gets and `alert` for each session that enters Needs you
 // (unless the phone is viewing it). `files.offers` (the offer list, at most `OFFERS_FRAME_MAX`,
-// newest first) follows the snapshot and is sent again on every offer-store change. `view`
+// newest first) follows the snapshot and is sent again on every offer-store change. `tags` (the
+// whole tag list, at most `TAGS_FRAME_MAX`) follows `files.offers` and is sent again on every
+// tags-store change. `past.changed` (no payload) says the Past store's listed records changed; it is
+// coalesced per socket (`PAST_CHANGED_WINDOW_MS`). Nothing here writes a store. `view`
 // attaches the phone as a remote sink on one terminal (snapshot, then output; the phone owns the
 // pty size while it views it), `input` types into the viewed terminal with `source: 'phone'`,
 // `rpc` runs a remote command.
@@ -23,14 +26,19 @@ import {
   PROTOCOL_VERSION,
   REMOTE_ERROR_CODES,
   RemoteDeltaSchema,
+  TAGS_FRAME_MAX,
   type MainFrame,
   type PhoneFrame,
   type RemoteErrorCode
 } from '../../shared/remote/protocol'
 import { REMOTE_TERMS } from '../../shared/copy/remoteTerms'
 import { OFFERS_FRAME_MAX } from '../../shared/remote/files'
+import type { Tag } from '../../shared/schemas/tag'
+import { tagsInDrawOrder } from '../../shared/tags/tagScope'
 import type { AnyApiCommand, ApiContext } from '../api/registry'
 import type { OfferStore } from '../files/types'
+import type { PastSessionsStore } from '../persistence/pastSessions'
+import type { TagsStore } from '../persistence/tags'
 import type { SessionHub } from '../hub/sessionHub'
 import type { TerminalManager } from '../pty/terminalManager'
 import { createRemoteSink, REMOTE_HIGH_MARK, REMOTE_LOW_MARK } from '../pty/terminalSinks'
@@ -39,6 +47,10 @@ const LOG = '[claude-watcher][remote]'
 
 /** How often a stalled sink on a quiet pty is asked whether its socket has drained. */
 export const REMOTE_POLL_MS = 250
+
+/** The `past.changed` window per socket: the first change of a quiet period sends at once and opens
+ *  it; changes inside it send ONE more frame when it ends (spec 2026-12-10 "Wire", I9). */
+export const PAST_CHANGED_WINDOW_MS = 250
 
 /** The part of a `ws` socket the session uses (so a test can pass a plain fake). */
 export interface RemoteSocketLike {
@@ -71,6 +83,10 @@ export interface RemoteSessionDeps {
   appVersion: string
   /** The offers claude made: sent as `files.offers` after the snapshot and on each change. */
   offers?: Pick<OfferStore, 'list' | 'onChange'>
+  /** The tag list: sent as `tags` after `files.offers` and on each change. Read only. */
+  tags?: Pick<TagsStore, 'list' | 'onChange'>
+  /** The Past store's change signal: sent as `past.changed`, coalesced. Read only. */
+  pastSessions?: Pick<PastSessionsStore, 'onChange'>
   /** A `hello` arrived: the device's `lastSeenAt` is written (the remote state is pushed). */
   onHello?: () => void
   log?: (message: string) => void
@@ -176,6 +192,22 @@ async function runRpc(
   }
 }
 
+/** The `tags` frame's order: every workspace's draw order joined, each tag once. So global tags
+ *  come first, then each workspace's own, workspaces in first-seen catalog order: over the cap, the
+ *  ones cut are the last workspace's last tags, never a global one. */
+function tagsFrameOrder(tags: readonly Tag[]): Tag[] {
+  const workspaceIds = [
+    ...new Set(tags.flatMap((t) => (t.workspaceId === null ? [] : [t.workspaceId])))
+  ]
+  const orders =
+    workspaceIds.length === 0
+      ? [tags.filter((t) => t.workspaceId === null)]
+      : workspaceIds.map((w) => tagsInDrawOrder(tags, w))
+  const byId = new Map<string, Tag>()
+  for (const t of orders.flat()) if (!byId.has(t.id)) byId.set(t.id, t)
+  return [...byId.values()]
+}
+
 /**
  * The `attach` callback `createRemoteServer` calls with each accepted socket. One device at a time,
  * so one viewer slot is shared by every socket: only the socket that set the viewer clears it on
@@ -200,6 +232,9 @@ export function createRemoteSessions(
     let off: Array<() => void> = []
     let viewing: string | null = null
     let poll: NodeJS.Timeout | null = null
+    /** The open `past.changed` window (null: quiet), and whether a change landed inside it. */
+    let pastWindow: NodeJS.Timeout | null = null
+    let pastMarked = false
     const sinkId = `remote-${device.id}-${++sinkSeq}`
     let retired = false
 
@@ -352,6 +387,39 @@ export function createRemoteSessions(
         })
       )
       if (deps.offers !== undefined) off.push(deps.offers.onChange(sendOffers))
+      if (deps.tags !== undefined) off.push(deps.tags.onChange(sendTags))
+      if (deps.pastSessions !== undefined) off.push(deps.pastSessions.onChange(onPastChange))
+    }
+
+    // At most the frame's cap: a list over it would fail the frame's schema and the phone would
+    // silently stop getting tags. The cut is logged by count only (a tag name is operator text).
+    const sendTags = (): void => {
+      if (deps.tags === undefined) return
+      const all = tagsFrameOrder(deps.tags.list())
+      if (all.length > TAGS_FRAME_MAX) log(`${LOG} code=tags_frame_capped count=${all.length}`)
+      send({ type: 'tags', tags: all.slice(0, TAGS_FRAME_MAX) })
+    }
+
+    // Quiet → send now and open the window; inside the window → mark it; at its end a marked
+    // window sends once and the socket is quiet again.
+    function onPastChange(): void {
+      if (pastWindow !== null) {
+        pastMarked = true
+        return
+      }
+      send({ type: 'past.changed' })
+      pastMarked = false
+      pastWindow = setTimeout(() => {
+        pastWindow = null
+        if (pastMarked) send({ type: 'past.changed' })
+        pastMarked = false
+      }, PAST_CHANGED_WINDOW_MS)
+    }
+
+    function closePastWindow(): void {
+      if (pastWindow !== null) clearTimeout(pastWindow)
+      pastWindow = null
+      pastMarked = false
     }
 
     // At most the frame's cap, newest first: a list over it would fail the frame's schema and
@@ -400,6 +468,7 @@ export function createRemoteSessions(
       greeted = true
       send({ type: 'state.snapshot', sessions: deps.hub.remoteSessions() })
       sendOffers()
+      sendTags()
     }
 
     async function onRpc(frame: Extract<PhoneFrame, { type: 'rpc' }>): Promise<void> {
@@ -445,6 +514,7 @@ export function createRemoteSessions(
     function teardown(): void {
       for (const unsubscribe of off) unsubscribe()
       off = []
+      closePastWindow()
       detachViewed()
       // The desktop owns the size again (spec §4: including a stale close).
       if (viewerOwner === self) {
