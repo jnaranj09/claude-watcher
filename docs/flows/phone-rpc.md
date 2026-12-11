@@ -1,6 +1,6 @@
 ---
 flow: phone-rpc
-checked: 2026-12-11 — remoteSession.ts header comment reworded (the pushes write nothing; rpc commands may); the rpc path is unchanged
+checked: 2026-12-11 — registry.ts comment on `tagToggle` now names its binding file (`tags/tagToggleContext.ts`); the rpc path is unchanged
 covers:
   - mobile/src/connection/rpc.ts
   - mobile/src/connection/client.ts

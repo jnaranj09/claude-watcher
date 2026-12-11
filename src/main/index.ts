@@ -178,7 +178,7 @@ import { recentFolders } from './remote/recentFolders'
 import { remoteCommands } from './remote/commands'
 import { createSessionService, type SessionServiceDeps } from './sessions/sessionService'
 import type { ApiContext } from './api/registry'
-import { togglePastTag, toggleLiveTag } from './tags/tagToggle'
+import { buildTagToggle } from './tags/tagToggleContext'
 import type { RemoteState } from '../shared/schemas/remote'
 import { createStorageHealth } from './storageHealth'
 import { StorageHealthSchema, type StorageHealth } from '../shared/schemas/storageHealth'
@@ -970,14 +970,11 @@ function buildCommandContext(): ApiContext {
     },
     // The phone's one tag write (`sessions.tag`, `past.tag`): the same core the desktop's
     // `CH.sessionTag` / `CH.pastSessionTag` run. No hub (SMOKE) has no live session.
-    tagToggle: {
-      live: (req) =>
-        hub === null
-          ? { ok: false, code: 'session_not_found' }
-          : toggleLiveTag({ hub, tags: requireTagsStore() }, req),
-      past: (req) =>
-        togglePastTag({ pastSessions: requirePastSessionsStore(), tags: requireTagsStore() }, req)
-    }
+    tagToggle: buildTagToggle({
+      hub: () => hub,
+      pastSessions: requirePastSessionsStore,
+      tags: requireTagsStore
+    })
   }
 }
 // External links — the ONE opener. `shell.openExternal` is the cross-platform call (xdg-open on

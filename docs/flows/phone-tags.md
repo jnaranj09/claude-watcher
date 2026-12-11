@@ -1,10 +1,11 @@
 ---
 flow: phone-tags
-checked: 2026-12-11 — covers gain the phone tag stores, checklist, sheet, CheckRow, TagChip, tag colours and changeEmitter (the phone side of this flow); the flow is unchanged
+checked: 2026-12-11 — covers gain the phone tag stores, checklist, sheet, CheckRow, TagChip, tag colours and changeEmitter (the phone side of this flow), and tagToggleContext (the tag write binding, moved out of index.ts; node bind)
 covers:
   - src/main/remote/commands/sessionsTag.ts
   - src/main/remote/commands/pastTag.ts
   - src/main/remote/commands/tagWriteAnswer.ts
+  - src/main/tags/tagToggleContext.ts
   - src/main/persistence/changeEmitter.ts
   - mobile/src/screens/tagsStore.ts
   - mobile/src/screens/pastStore.ts
@@ -19,8 +20,8 @@ covers:
 
 The phone turns one tag on or off per call: `sessions.tag` on a live card, `past.tag` on an ended
 record, each with the body `{ id, tagId, on }` (`TagToggleSchema`, parsed once by `runRpc`). Both
-run the one tag write in main through `ApiContext.tagToggle` (`tags/tagToggle.ts`, the same core
-the desktop's IPC runs); no command reaches the tags store. Each socket also gets the whole tag list
+run the one tag write in main through `ApiContext.tagToggle` (bound by `tags/tagToggleContext.ts`
+to `tags/tagToggle.ts`, the same core the desktop's IPC runs); no command reaches the tags store. Each socket also gets the whole tag list
 as `tags` after `files.offers` and on every tags-store change, and `past.changed` (coalesced, 250 ms)
 when the Past store's listed records change.
 
@@ -30,7 +31,8 @@ flowchart LR
   rpc --> past[past.tag]
   live --> ctx[ApiContext.tagToggle]
   past --> ctx
-  ctx --> toggle[tagToggle.ts]
+  ctx --> bind[tagToggleContext.ts]
+  bind --> toggle[tagToggle.ts]
   live --> answer[status and tagIds]
   past --> answer
   tags[tags store onChange] --> frame[tags frame]
@@ -42,7 +44,8 @@ flowchart LR
 | rpc       | finds the command, parses the body once, runs it                     | `src/main/remote/remoteSession.ts:runRpc`                    |
 | live      | one tag on a live card                                               | `src/main/remote/commands/sessionsTag.ts:sessionsTagCommand` |
 | past      | one tag on an ended record                                           | `src/main/remote/commands/pastTag.ts:pastTagCommand`         |
-| ctx       | the commands' one tag writer, bound in `index.ts`                    | `src/main/api/registry.ts:tagToggle`                         |
+| ctx       | the commands' one tag writer                                         | `src/main/api/registry.ts:tagToggle`                         |
+| bind      | live to the hub, past to the Past store; no hub: `session_not_found` | `src/main/tags/tagToggleContext.ts:buildTagToggle`           |
 | toggle    | the one read, toggle, check, write in main                           | `src/main/tags/tagToggle.ts:toggleLiveTag`                   |
 | answer    | maps a refusal to its status (404, 409, 500) or answers the tags     | `src/main/remote/commands/tagWriteAnswer.ts:tagWriteAnswer`  |
 | tags      | the whole list, global first, capped at `TAGS_FRAME_MAX`, on change  | `src/main/remote/remoteSession.ts:sendTags`                  |

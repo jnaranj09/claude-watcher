@@ -73,9 +73,9 @@ export interface ApiContext {
     open(id: string): PastSessionOpenOutcome
   }
   /** The phone's one tag write (`sessions.tag`, `past.tag`): one tag on or off per call, on a live
-   *  card or an ended record, through `tags/tagToggle.ts` (bound in `index.ts`). There is no tags
-   *  store here on purpose: no command can create, rename, recolour or delete a tag, or write a
-   *  whole set (I16). */
+   *  card or an ended record, through `tags/tagToggle.ts` (bound by `tags/tagToggleContext.ts`).
+   *  There is no tags store here on purpose: no command can create, rename, recolour or delete a
+   *  tag, or write a whole set (I16). */
   tagToggle: {
     live(req: TagToggle): TagToggleResult
     past(req: TagToggle): TagToggleResult
