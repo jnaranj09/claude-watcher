@@ -1,10 +1,18 @@
 ---
 flow: phone-tags
-checked: 2026-12-11 — `sessions.tag` lists 500 among its error statuses, as `past.tag` does (spec "Wire"); the flow is unchanged
+checked: 2026-12-11 — covers gain the phone tag stores, checklist, sheet, CheckRow, TagChip, tag colours and changeEmitter (the phone side of this flow); the flow is unchanged
 covers:
   - src/main/remote/commands/sessionsTag.ts
   - src/main/remote/commands/pastTag.ts
   - src/main/remote/commands/tagWriteAnswer.ts
+  - src/main/persistence/changeEmitter.ts
+  - mobile/src/screens/tagsStore.ts
+  - mobile/src/screens/pastStore.ts
+  - mobile/src/screens/TagChecklist.tsx
+  - mobile/src/screens/PastTagsSheet.tsx
+  - mobile/src/ui/CheckRow.tsx
+  - mobile/src/ui/TagChip.tsx
+  - mobile/src/ui/tagColors.ts
 ---
 
 # Phone tags: one tag per rpc, and the pushes that keep the phone current

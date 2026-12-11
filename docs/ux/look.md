@@ -3,6 +3,7 @@ Status: approved 2026-12-04 (Jose)
 Base: Material 3 (rule book only, no UI kit), drawn with the app's own primitives in `mobile/src/ui/` (spec 2026-11-25 §9)
 Changes:
 - Color: palette "Geist Mono" (`mobile/src/ui/palette.json`, owner pick 2026-11-26), monochrome; gold Needs you is the only loud colour; `ok` green is a status dot only.
+- Tags: coloured pills, one fill, border and text role per tag colour beside gold (owner 2026-12-10; `tagColorRoles`, `contrast.tags.test.ts`); checkbox rows are a filled box with no check glyph (owner 2026-12-10).
 - Type: the M3 type scale (`type` in `mobile/src/ui/tokens.ts`), system font size always followed.
 - Radius: the M3 shape scale (`shape` in `tokens.ts`); sheets round only their top corners.
 - Density: 4 dp grid, 48 dp touch targets with 8 dp between neighbours (`space`, `touch` in `tokens.ts`).

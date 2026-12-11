@@ -1,12 +1,17 @@
 ---
 flow: past-filters
-checked: 2026-12-11 — tagTerms.ts: the tag_not_found words become one constant (TAG_NOT_FOUND_COPY) and the Past map is as const; the view and its words are unchanged
+checked: 2026-12-11 — covers gain the phone filter store, sheet, day grid, DayCell and the shared calendarGrid (the phone side of this flow); the view and its words are unchanged
 covers:
   - src/shared/filters/pastFilters.ts
   - src/shared/filters/sessionFilters.ts
   - src/shared/copy/filterTerms.ts
   - src/shared/copy/storageTerms.ts
   - src/shared/copy/tagTerms.ts
+  - src/shared/filters/calendarGrid.ts
+  - mobile/src/screens/pastFiltersStore.ts
+  - mobile/src/screens/FilterSheet.tsx
+  - mobile/src/screens/DayGrid.tsx
+  - mobile/src/ui/DayCell.tsx
 ---
 
 # Past rows: one view for both apps
