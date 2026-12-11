@@ -4,6 +4,7 @@
 // the pick LIT, future days off, 12 months back at most. Roving focus over the day buttons: arrows
 // move a day / a week, PageUp / PageDown a month, Enter / Space pick (a button's own click).
 import { useEffect, useRef, useState, type JSX, type KeyboardEvent } from 'react'
+import { DAY_HINT } from '../../../../shared/copy/filterTerms'
 import { Button } from '../Button/Button'
 import { Popover } from '../Popover/Popover'
 import { leavingProps, useLeaving } from '../Presence/leaving'
@@ -184,9 +185,7 @@ export function Calendar({
             </div>
           ))}
         </div>
-        <p className={styles.hint}>
-          {mode === 'on' ? 'Pick one day.' : 'From the picked day up to today.'}
-        </p>
+        <p className={styles.hint}>{DAY_HINT[mode]}</p>
       </Popover.Surface>
     </div>
   )

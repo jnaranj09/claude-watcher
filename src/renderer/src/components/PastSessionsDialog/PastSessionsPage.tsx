@@ -24,7 +24,8 @@ import { SearchIcon } from '../Icon/MenuIcons'
 import { TextInput } from '../TextInput/TextInput'
 import { WorkspaceLabel } from '../WorkspaceLabel/WorkspaceLabel'
 import { folderName } from '../../lib/filterCopy'
-import { effectiveFilters, type FilterType, type SessionFilters } from '../../lib/sessionFilters'
+import { effectiveFilters, type SessionFilters } from '../../lib/sessionFilters'
+import { pastView, PAST_FILTER_TYPES } from '../../../../shared/filters/pastFilters'
 import { RailFilter } from '../SessionsDialog/RailFilter'
 import { railTags, type ScopedFilters } from '../SessionsDialog/railFilters'
 import { boardStore, selectPastSessionTarget, useBoard } from '../../stores/boardStore'
@@ -50,8 +51,6 @@ import {
   usePastSessions
 } from '../../stores/pastSessionsStore'
 import {
-  filterPastByFilters,
-  filterPastByName,
   filterPastByScope,
   openOrFocusPast,
   pastMemoryLine,
@@ -64,9 +63,6 @@ import {
 } from './pastSessionsView'
 
 import styles from './PastSessionsDialog.module.css'
-
-/** The types the Past page offers, in pill order: the board's, plus Ended. */
-const PAST_TYPES: readonly FilterType[] = ['tag', 'folder', 'launched', 'ended']
 
 export function PastSessionsPage({
   scope,
@@ -127,9 +123,10 @@ export function PastSessionsPage({
   const filters = memory.read('past', pastScope)
   const setFilters = (next: SessionFilters): void => memory.write('past', pastScope, next)
   const offeredTags = railTags(tags, pastScope)
-  const shown = effectiveFilters(filters, new Set(offeredTags.map((t) => t.id)))
+  const visibleTagIds = new Set(offeredTags.map((t) => t.id))
+  const shown = effectiveFilters(filters, visibleTagIds)
   const scoped = filterPastByScope(sessions, pastScope)
-  const listed = filterPastByFilters(filterPastByName(scoped, query), shown, now())
+  const listed = pastView({ rows: scoped, query, filters, visibleTagIds, now: now() })
   const folders = [...new Set(scoped.map((s) => s.cwd))]
   const selected = sessions.find((s) => s.id === dialog.state.selectedId) ?? null
 
@@ -218,7 +215,7 @@ export function PastSessionsPage({
             }
             filters={shown}
             onChange={setFilters}
-            types={PAST_TYPES}
+            types={PAST_FILTER_TYPES}
             tags={offeredTags}
             folders={folders}
             now={now}

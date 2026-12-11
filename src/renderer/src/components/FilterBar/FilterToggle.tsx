@@ -6,6 +6,7 @@
 // are on (`activeFilterCount`): `Filter, N on`. The search is never counted: its box already shows
 // what it holds.
 import type { JSX } from 'react'
+import { filterButtonLabel } from '../../../../shared/copy/filterTerms'
 import { Button } from '../Button/Button'
 import styles from './FilterToggle.module.css'
 
@@ -52,7 +53,7 @@ export function FilterToggle({
       aria-expanded={expanded}
       aria-controls={controls}
       title={expanded ? 'Hide filters' : 'Show filters'}
-      aria-label={filterOn ? `Filter, ${count} on` : 'Filter'}
+      aria-label={filterButtonLabel(count)}
       onClick={onToggle}
     >
       <FilterLinesIcon />
