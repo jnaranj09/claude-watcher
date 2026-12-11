@@ -3,7 +3,7 @@
 // bridge is stubbed): each case sets its filters through the real rail filter UI and types the
 // query into the real search box, then compares the page's rows, in the page's order, with a
 // direct `pastView(...)` call for the same inputs. A page that only searched by name would show
-// different rows in every case that sets a filter. The time filter is `last 30 days` against
+// different rows in the cases that discriminate: tag, folder, launched and name search AND tag. The time filter is `last 30 days` against
 // launch times of now and 2020, so no case sits near a day boundary. The clock is the page's own.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act } from 'react'
@@ -79,21 +79,24 @@ const shownNames = (r: RenderResult): string[] =>
     (e) => e.textContent ?? ''
   )
 
-const click = (r: RenderResult, testId: string): void =>
-  act(() => r.container.querySelector<HTMLElement>(`[data-testid="${testId}"]`)?.click())
+function click(r: RenderResult, testId: string): void {
+  const el = r.container.querySelector<HTMLElement>(`[data-testid="${testId}"]`)
+  expect(el).not.toBeNull()
+  act(() => el?.click())
+}
 
 /** Add one filter through the rail: the `Filter` button, `Add filter`, the type, then its row. */
-function addFilter(r: RenderResult, type: string, row: string): void {
+function addFilter(r: RenderResult, filterType: string, row: string): void {
   click(r, 'past-filter-toggle')
   click(r, 'past-filter-add')
-  click(r, `past-filter-type-${type}`)
+  click(r, `past-filter-type-${filterType}`)
   click(r, `past-filter-${row}`)
 }
 
 const CASES: Array<{
   label: string
   query: string
-  ui: Array<[type: string, row: string]>
+  ui: Array<[filterType: string, row: string]>
   filters: SessionFilters
   names: string[]
 }> = [
@@ -140,7 +143,7 @@ const CASES: Array<{
     names: ['billing api']
   },
   {
-    label: 'a filter that matches nothing',
+    label: 'name search matching nothing, with a tag',
     query: 'zzz',
     ui: [['tag', 'tag-row-t2']],
     filters: { ...NO_FILTERS, tagIds: ['t2'] },
@@ -157,7 +160,7 @@ describe('PastSessionsPage rows equal the shared pastView (I13)', () => {
     await flush()
     // The rows loaded: every case starts from the four rows.
     expect(shownNames(r)).toHaveLength(ROWS.length)
-    ui.forEach(([type, row]) => addFilter(r, type, row))
+    ui.forEach(([filterType, row]) => addFilter(r, filterType, row))
     type(searchBox(r), query)
     const expected = pastView({
       rows: ROWS,
