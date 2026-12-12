@@ -2,7 +2,8 @@
 // month grid drawn with the phone's own parts (the shared `calendarGrid` maths and words, one
 // `DayCell` per day). Monday first; `‹` off 12 months back and `›` off in the current month. Every
 // cell is at least 48 dp (`touch.min`), so 7 fill a 360 dp window's tight sheet body exactly; on a
-// narrower window the grid scrolls sideways rather than shrink a cell. `now` comes from the
+// narrower window the grid scrolls sideways rather than shrink a cell, and on a wider one it is
+// centred. `now` comes from the
 // caller's clock.
 import { useState } from 'react'
 import { ScrollView, View } from 'react-native'
@@ -66,7 +67,12 @@ export function DayGrid({ value, now, onPick }: DayGridProps): React.JSX.Element
           onPress={() => setShown(addMonths(shown, 1))}
         />
       </View>
-      <ScrollView horizontal nestedScrollEnabled>
+      {/* Centred when the body is wider than the 7 cells; scrolls sideways when it is narrower. */}
+      <ScrollView
+        horizontal
+        nestedScrollEnabled
+        contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}
+      >
         <View>
           <View style={{ flexDirection: 'row' }} importantForAccessibility="no-hide-descendants">
             {WEEKDAY_SHORT.map((w) => (

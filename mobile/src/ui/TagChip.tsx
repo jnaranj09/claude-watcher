@@ -4,7 +4,8 @@
 //
 // `TagChipRow` is decorative for TalkBack (`no-hide-descendants`): the row's own label carries the
 // tags (`tagsA11ySuffix`). It keeps one line: it measures its width and each pill's, and the pills
-// that do not fit become `+N`. Before the first measure it draws every pill.
+// that do not fit become `+N`. The first pill always stays: when even it does not fit, it shrinks
+// and its name ends in an ellipsis. Before the first measure it draws every pill.
 import { useState, type ComponentRef, type Ref } from 'react'
 import { Pressable, View, type LayoutChangeEvent } from 'react-native'
 import { removeTagFilterLabel } from '@shared/copy/filterTerms'
@@ -40,6 +41,8 @@ export function TagChip({ tag, onRemove, removeLabel, focusRef }: TagChipProps):
         flexDirection: 'row',
         alignItems: 'center',
         gap: space.xs,
+        // As wide as its name, also in a column that stretches its children (a check row).
+        alignSelf: 'flex-start',
         maxWidth: '100%',
         paddingHorizontal: space.sm,
         borderRadius: shape.full,
@@ -102,6 +105,9 @@ export function TagChipRow({
       while (shown > 0 && total(shown) + space.xs + MORE_RESERVE > width) shown -= 1
     }
   }
+  // A first pill wider than the row stays, cut to fit, rather than leave a bare `+N`.
+  const squeeze = shown === 0
+  if (squeeze) shown = 1
   const hidden = tags.length - shown
 
   return (
@@ -116,10 +122,12 @@ export function TagChipRow({
           key={t.id}
           testID={`tag-chip-slot-${i}`}
           onLayout={(e: LayoutChangeEvent) => {
+            // A cut pill reports the room it was given, not its name's width: keep the natural one.
+            if (squeeze) return
             const w = e.nativeEvent.layout.width
             setWidths((prev) => (prev[t.id] === w ? prev : { ...prev, [t.id]: w }))
           }}
-          style={{ flexShrink: 0 }}
+          style={squeeze ? { flexShrink: 1, minWidth: 0 } : { flexShrink: 0 }}
         >
           <TagChip tag={t} />
         </View>

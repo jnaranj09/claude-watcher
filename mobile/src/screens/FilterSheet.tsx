@@ -63,10 +63,6 @@ const MAIN: Mode = { kind: 'main' }
 const TIME_TYPES: readonly TimeType[] = ['launched', 'ended']
 const PRESETS: readonly TimeRange[] = ['today', '7d', '30d']
 const DAY_MODES: readonly DayMode[] = ['on', 'since']
-/** The fade's bands, top (light) to bottom (strong), sharing `size.fade` evenly: no gradient
- *  dependency, the box's own colour at rising alpha. */
-const FADE_ALPHAS = [0.25, 0.5, 0.75, 0.95] as const
-
 type ChipRef = ComponentRef<typeof Pressable>
 
 /** `Ended on a day`: the type word and the day row's words (`On a day` / `Since a day`). */
@@ -131,12 +127,15 @@ function FilterBox({
         <View
           testID="filter-box-fade"
           pointerEvents="none"
-          style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: size.fade }}
-        >
-          {FADE_ALPHAS.map((a) => (
-            <View key={a} style={{ flex: 1, backgroundColor: withAlpha(c.surfHi, a) }} />
-          ))}
-        </View>
+          style={{
+            position: 'absolute',
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: size.fade,
+            backgroundImage: `linear-gradient(to bottom, ${withAlpha(c.surfHi, 0)}, ${withAlpha(c.surfHi, 1)})`
+          }}
+        />
       ) : null}
     </View>
   )
@@ -184,6 +183,10 @@ export function FilterSheet({
   const fromDay = useRef<string | null>(null)
   const bodyRef = useRef<ComponentRef<typeof ScrollView>>(null)
   const bodyY = useRef(0)
+  // Back from day mode, the body was hidden: the first `scrollTo` lands on short content and the body
+  // reports a clamp. Until it is laid out again (its content height changes), a reported offset is
+  // not the operator's, and that next layout scrolls it back again.
+  const restoring = useRef(false)
   useEffect(() => {
     if (mode.kind === 'day') {
       fromDay.current = `${mode.type}-${mode.pick}`
@@ -192,6 +195,7 @@ export function FilterSheet({
     const key = fromDay.current
     fromDay.current = null
     if (key === null || !visible) return
+    restoring.current = true
     bodyRef.current?.scrollTo({ y: bodyY.current, animated: false })
     const handle = findNodeHandle(dayChips.current[key] ?? null)
     if (handle !== null && handle !== undefined) AccessibilityInfo.setAccessibilityFocus(handle)
@@ -253,7 +257,12 @@ export function FilterSheet({
       {...(day === null ? {} : { onBack: back })}
       bodyRef={bodyRef}
       onBodyScroll={(y) => {
-        if (day === null) bodyY.current = y
+        if (day === null && !restoring.current) bodyY.current = y
+      }}
+      onBodyContentSize={() => {
+        if (day !== null || !restoring.current) return
+        restoring.current = false
+        bodyRef.current?.scrollTo({ y: bodyY.current, animated: false })
       }}
       actions={
         day === null ? mainActions : <Button variant="text" label={WORDS.cancel} onPress={back} />

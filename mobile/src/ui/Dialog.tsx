@@ -65,6 +65,8 @@ export interface DialogProps {
   bodyRef?: Ref<ComponentRef<typeof ScrollView>>
   /** The body's scroll offset as it moves. */
   onBodyScroll?: (y: number) => void
+  /** The body's content height when it changes (a hidden part shown again has been laid out). */
+  onBodyContentSize?: (height: number) => void
 }
 
 type Variant = 'dialog' | 'sheet'
@@ -132,7 +134,8 @@ export function Dialog({
   inset = 'default',
   focusSubtitle = false,
   bodyRef,
-  onBodyScroll
+  onBodyScroll,
+  onBodyContentSize
 }: DialogProps): React.JSX.Element {
   const c = useColors()
   const reduced = useReducedMotion()
@@ -337,6 +340,7 @@ export function Dialog({
             keyboardShouldPersistTaps="handled"
             scrollEventThrottle={16}
             onScroll={(e) => onBodyScroll?.(e.nativeEvent.contentOffset.y)}
+            onContentSizeChange={(_w, h) => onBodyContentSize?.(h)}
             style={{
               flexGrow: 0,
               marginHorizontal: payload.inset === 'tight' ? -space.xxl : -size.outlineFocus
