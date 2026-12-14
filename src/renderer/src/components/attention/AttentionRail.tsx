@@ -203,7 +203,8 @@ function tagSuffix(tags: readonly Tag[]): string {
  *  Tags (T-27, T-28) — a tagged row also carries a compact `TagIndicator` in a peek toggle
  *  (a sibling of the row, like the rename pencil — a `<button>` cannot nest in the row `<button>`).
  *  Clicking it PEEKS the row: every chip, wrapping, as the row's own second line — INSIDE the card,
- *  so it reads as part of this session. Clicking any chip of the peek opens the picker. While open
+ *  so it reads as part of this session. Clicking any chip of the peek, or of the show-all line,
+ *  opens the picker. While open
  *  the toggle is LIT, so the row says it is expanded and can be closed. An untagged row gets the
  *  same toggle, hover-revealed, when tagging is wired and its workspace has tags: it opens the
  *  picker directly (an untagged peek would be an empty line) — and, while no tag exists yet, it
@@ -269,8 +270,11 @@ function RailRow(props: {
       </span>
     </span>
   ) : chipLine ? (
+    // The same chip button anchor as the peek's: a click on the show-all line opens the picker too.
     <span className={styles.rowTags}>
-      <TagChipRow tags={tags} testId="rail-row-tags" />
+      <span className={styles.peekChips}>
+        <TagChipRow tags={tags} testId="rail-row-tags" />
+      </span>
     </span>
   ) : null
 
@@ -389,7 +393,7 @@ function RailRow(props: {
           pickable={pickable}
           editing={editing}
           setEditing={setEditing}
-          onChips={peekShown}
+          onChips={twoLine}
           onSetTags={(next) => onSetTags?.(id, next)}
           toolsRef={toolsRef}
           toggleRef={toggleRef}
@@ -429,11 +433,12 @@ function peekToggleAction(a: {
   return { open: a.peekShown, onToggle: a.togglePeek }
 }
 
-/** The row's tag picker, and the button over the peek's chips that opens it. A click on any chip
+/** The row's tag picker, and the button over the chips (the peek's, or the show-all line's) that
+ *  opens it. A click on any chip
  *  opens the picker: the chips sit inside the row <button>, which cannot hold another <button>, so
  *  the real button is a SIBLING of the row, laid over the chip flow (`.peekChips`, the anchor) by
- *  CSS anchor positioning. The picker hangs under what opened it: the chips while the peek shows
- *  them (`onChips`), else the tag toggle. */
+ *  CSS anchor positioning. The picker hangs under what opened it: the chips while the row shows
+ *  them (`onChips`: the peek or "Show all tags"), else the tag toggle. */
 function RailTagPicker(props: {
   sessionId: string
   name: string

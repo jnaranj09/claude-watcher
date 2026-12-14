@@ -268,7 +268,8 @@ Tags dialog rail uses `TagPathLabel` instead.
   line (`AttentionRail.module.css`).
 - Rail peek draws INSIDE the row's card: the chips only, no `+ tag` pill, never `Edit`. A click
   on any chip opens the picker: one transparent button laid over the chips via CSS anchor
-  positioning (`anchor-scope` per `.rowWrap`), hover paints `--bg-hover` over them. An untagged
+  positioning (`anchor-scope` per `.rowWrap`), hover paints `--bg-hover` over them. The
+  `Show all tags` chip line takes the same button (owner, 2026-12-14). An untagged
   row has no peek: its hover tag toggle opens the picker itself (owner, 2026-12-09).
 - Open peek toggle is LIT (`--text-primary` fill, `--text-on-lit`, `TagIndicator mono`), `title`
   `Hide tags`. `Show all tags` toggle lit the same way. It is remembered PER WORKSPACE
