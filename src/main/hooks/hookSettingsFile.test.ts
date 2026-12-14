@@ -113,6 +113,35 @@ describe('buildHookSettings', () => {
   )
 })
 
+// The uploads folder rides the hook settings file, not `--add-dir`: claude asks its trust question
+// for every `--add-dir` folder at every launch, and none for one listed here (probed 2.1.346).
+describe('buildHookSettings: extra folders', () => {
+  it('lists the folders as permissions.additionalDirectories, next to the hooks', () => {
+    const settings = buildHookSettings(URL_A, ['/ud/uploads'])
+
+    expect(settings.permissions).toEqual({ additionalDirectories: ['/ud/uploads'] })
+    expect(settings.hooks).toEqual(buildHookSettings(URL_A).hooks)
+  })
+
+  it.each([[[]], [['']]])('adds no permissions key when no folder is given (%j)', (dirs) => {
+    expect(buildHookSettings(URL_A, dirs)).toEqual({ hooks: buildHookSettings(URL_A).hooks })
+  })
+
+  it('writes the folders into the session file claude reads', () => {
+    const dir = freshDir()
+
+    const path = createHookSettingsFiles({ dir: () => dir, log: () => {}, port: 19279 }).write(
+      's1',
+      TOKEN,
+      ['/ud/uploads']
+    )
+
+    expect(JSON.parse(readFileSync(path as string, 'utf8')).permissions).toEqual({
+      additionalDirectories: ['/ud/uploads']
+    })
+  })
+})
+
 describe('createHookSettingsFiles', () => {
   const files = (
     dir: string,

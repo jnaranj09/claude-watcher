@@ -272,7 +272,7 @@ describe('claudeSpawnCommand', () => {
 
   // The files feature (spec 2026-11-27 file transfer): asked for this spawn's minted id and the id
   // a Reopen replaces, after goals and before memory; its config goes third, its tool after the
-  // others', and the uploads folder becomes `--add-dir` on both forms.
+  // others', and the uploads folder goes in the hook settings file (or `--add-dir` without one).
   describe('the files part', () => {
     const PREV = 'aaaaaaaa-0000-4000-8000-000000000000'
     const MEMORY = {
@@ -288,31 +288,54 @@ describe('claudeSpawnCommand', () => {
       addDirs: ['/data/uploads']
     }
 
+    it.each([true, false])('its config goes third and its tool last (resume: %s)', (resume) => {
+      const calls: string[] = []
+      const d = deps({
+        goalSpawnExtras: () => {
+          calls.push('goals')
+          return NO_GOAL
+        },
+        memorySpawnExtras: () => {
+          calls.push('memory')
+          return MEMORY
+        },
+        filesSpawnExtras: (sessionId, previousSessionId) => {
+          calls.push(`files ${sessionId} ${previousSessionId ?? 'none'}`)
+          return FILES
+        }
+      })
+      const out = claudeSpawnCommand(d, request({ resume, previousSessionId: PREV }))
+      expect(calls).toEqual(['goals', `files ${SID} ${PREV}`, 'memory'])
+      expect(out.args[2]).toContain(
+        ` --mcp-config '/data/mcp/m.json' '/data/mcp/f.json' --allowedTools 'mcp__claude-watcher-memory__memory_search,mcp__claude-watcher-files__send_to_phone'`
+      )
+    })
+
+    // The trust prompt fix: with a settings file the uploads folder goes in it, never on argv
+    // (claude asks its trust question for every `--add-dir` folder at every launch).
     it.each([true, false])(
-      'its config goes third, its tool last and the uploads folder to --add-dir (resume: %s)',
+      'with a settings file, the uploads folder is handed to it and no --add-dir is composed (resume: %s)',
       (resume) => {
-        const calls: string[] = []
+        const asked: (readonly string[])[] = []
         const d = deps({
-          goalSpawnExtras: () => {
-            calls.push('goals')
-            return NO_GOAL
-          },
-          memorySpawnExtras: () => {
-            calls.push('memory')
-            return MEMORY
-          },
-          filesSpawnExtras: (sessionId, previousSessionId) => {
-            calls.push(`files ${sessionId} ${previousSessionId ?? 'none'}`)
-            return FILES
+          filesSpawnExtras: () => FILES,
+          hookSettingsPath: (_id, _token, addDirs) => {
+            asked.push(addDirs)
+            return '/data/hooks.json'
           }
         })
-        const out = claudeSpawnCommand(d, request({ resume, previousSessionId: PREV }))
-        expect(calls).toEqual(['goals', `files ${SID} ${PREV}`, 'memory'])
-        expect(out.args[2]).toContain(
-          ` --mcp-config '/data/mcp/m.json' '/data/mcp/f.json' --allowedTools 'mcp__claude-watcher-memory__memory_search,mcp__claude-watcher-files__send_to_phone' --add-dir '/data/uploads'`
-        )
+        const out = claudeSpawnCommand(d, request({ resume }))
+        expect(asked).toEqual([['/data/uploads']])
+        expect(out.args[2]).toContain(` --settings '/data/hooks.json'`)
+        expect(out.args[2]).not.toContain('--add-dir')
       }
     )
+
+    it('with no settings file (hook port not ours), the uploads folder stays as --add-dir', () => {
+      const d = deps({ filesSpawnExtras: () => FILES, hookSettingsPath: () => null })
+      const out = claudeSpawnCommand(d, request())
+      expect(out.args[2]).toContain(` --add-dir '/data/uploads'`)
+    })
 
     it('a files part that adds nothing composes the same command as no files part at all', () => {
       const without = claudeSpawnCommand(deps(), request())

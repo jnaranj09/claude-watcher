@@ -227,7 +227,9 @@ export interface ClaudeCommandSpec {
   /** The uploads folder (spec 2026-11-27 file transfer §1, `files/filesLaunch.ts`): `--add-dir
    *  <dir>…`, ONE flag followed by every folder (`--add-dir <directories...>` in `claude --help`),
    *  right after `--allowedTools`, on both forms, so claude reads an upload without a permission
-   *  prompt. OPTIONAL, unlike the others: absent or empty composes byte-identically to before. */
+   *  prompt. Only when the session has no hook settings file: `claudeSpawnCommand` otherwise puts
+   *  the folder in that file and passes none here (claude asks its trust question for every
+   *  `--add-dir` folder at every launch). OPTIONAL, unlike the others: absent or empty composes byte-identically to before. */
   addDirs?: readonly string[]
 }
 
@@ -294,7 +296,7 @@ function flagArgs(flag: string, values: readonly string[]): string {
  * empty list emits no flag; each path is shell-quoted (the data dir may hold a space).
  *
  * `addDirs` becomes `--add-dir <dir>…` right after `--allowedTools`: the uploads folder, while the
- * phone remote feature is on. Variadic like the two above, so the same holds: the next token is
+ * phone remote feature is on and the session has no hook settings file to carry it. Variadic like the two above, so the same holds: the next token is
  * another flag, the `--` before a prompt, or the end. Absent or empty emits no flag; each folder
  * is shell-quoted (macOS userData holds a space).
  *

@@ -5,7 +5,8 @@
 // block, then the memory index (which leaves out the tasks the block lists); the goals file first,
 // then memory's, then files'; one comma-joined `--allowedTools` in the same order; the mod
 // folders, the bridge mod's first, then the memory mod's (a session given it), one `--plugin-dir`
-// each; the files part's `--add-dir` folders (the uploads folder). The child env is the
+// each; the files part's extra folders (the uploads folder; `claudeSpawnCommand` puts them in the hook
+// settings file, else on `--add-dir`). The child env is the
 // base env plus memory's (`CLAUDE_WATCHER_MEMORY`, only while memory is on, and
 // `CLAUDE_WATCHER_MEMORY_CONFIG` for a session given the memory mod) plus what the `Claude's auto
 // memory` setting asks for (`AUTO_MEMORY_ENV`), which does not depend on memory being on.

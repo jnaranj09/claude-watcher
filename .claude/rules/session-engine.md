@@ -232,7 +232,10 @@ watcher-bridge` right after `--settings` (new and `--resume`), and the env gets
   tools (known limit); a dead-pane Reopen keeps it.
 - **Files (spec 2026-11-27 file transfer):** every actual spawn calls `filesSpawnExtras`
   (`files/filesLaunch.ts`). While the phone remote's stored switch is on (paired or not), the
-  session gets `--add-dir <userData>/uploads`; while the hook port is ours too (SEC-6), also its
+  session gets `<userData>/uploads` as an extra folder: `permissions.additionalDirectories` in its
+  hook settings file (claude asks its trust question for an `--add-dir` folder at every launch,
+  and none for this; probed on 2.1.346; a second `--settings` would replace the first, so it goes
+  in that file), or `--add-dir` when there is no settings file (SEC-6, a refused write); while the hook port is ours too (SEC-6), also its
   own bearer token, a `--mcp-config` file for `claude-watcher-files` and `send_to_phone` in
   `--allowedTools`. Fixed at launch: turning the remote on reaches the next spawn only. The tool
   checks the pairing when called (`no_phone`), resolves a relative path against the session's

@@ -58,8 +58,8 @@ export interface ClaudeSpawnDeps {
     },
     previousSessionId: string | null
   ) => MemorySpawnExtras
-  /** The files part (`files/filesLaunch.ts` `filesSpawnExtras`): the uploads folder for
-   *  `--add-dir`, and the files server's config and tool. Absent: no files part, and the command
+  /** The files part (`files/filesLaunch.ts` `filesSpawnExtras`): the uploads folder (in the hook
+   *  settings file, else `--add-dir`), and the files server's config and tool. Absent: no files part, and the command
    *  is what it was before files existed. `undefined` is allowed so a caller passes its own
    *  optional seam straight through. */
   filesSpawnExtras?:
@@ -70,9 +70,13 @@ export interface ClaudeSpawnDeps {
   memoryResumed: (sessionId: string, workspaceId: string) => void
   activeWorkspaceId: () => string
   claudeAutoMemory: () => ClaudeAutoMemory
-  /** The `--settings` file for `sessionId`'s channel `token`, or null (no token, SEC-6, a refused
-   *  write). */
-  hookSettingsPath: (sessionId: string, token: string | null) => string | null
+  /** The `--settings` file for `sessionId`'s channel `token`, listing `addDirs` (the uploads
+   *  folder) as `permissions.additionalDirectories`, or null (no token, SEC-6, a refused write). */
+  hookSettingsPath: (
+    sessionId: string,
+    token: string | null,
+    addDirs: readonly string[]
+  ) => string | null
   log: (line: string) => void
 }
 
@@ -101,6 +105,21 @@ function filesPart(
   previousSessionId: string | null
 ): FilesSpawnExtras | undefined {
   return deps.filesSpawnExtras?.(sessionId, previousSessionId)
+}
+
+/** The hook settings file, and the folders still left for `--add-dir`. The settings file lists
+ *  the folders (`hooks/hookSettingsFile.ts`: claude asks its trust question for every `--add-dir`
+ *  folder at every launch, and none for one in the file), so with a file the flag is dropped.
+ *  With no file (no token, SEC-6, a refused write) `--add-dir` stays: the session still gets the
+ *  folder, and claude asks. */
+function settingsAndDirs(
+  deps: Pick<ClaudeSpawnDeps, 'hookSettingsPath'>,
+  sessionId: string,
+  hookToken: string | null,
+  addDirs: readonly string[] = []
+): { hookSettingsPath: string | null; addDirs: readonly string[] } {
+  const hookSettingsPath = deps.hookSettingsPath(sessionId, hookToken, addDirs)
+  return { hookSettingsPath, addDirs: hookSettingsPath === null ? addDirs : [] }
 }
 
 export function claudeSpawnCommand(
@@ -183,8 +202,13 @@ export function claudeSpawnCommand(
   })
 
   // The token goes in the settings file and the mod's env, never on argv. Used by neither, it is
-  // revoked.
-  const hookSettingsPath = deps.hookSettingsPath(sessionId, hookToken)
+  // revoked. The uploads folder goes in the settings file too (`settingsAndDirs`).
+  const { hookSettingsPath, addDirs } = settingsAndDirs(
+    deps,
+    sessionId,
+    hookToken,
+    extras.fields.addDirs
+  )
   if (hookToken !== null && hookSettingsPath === null && bridgePluginDir === null) {
     deps.hookChannel.revoke(sessionId)
   }
@@ -195,8 +219,8 @@ export function claudeSpawnCommand(
   // deterministic-attention question-format nudge (DA-4; probe-verified GO), plus the task
   // block of a session started from goal tasks and, for a session without recall, the memory
   // index, with each server's `--mcp-config` file and tools, one `--plugin-dir` per mod
-  // (the bridge mod first, then `watcher-memory` when the session gets recall), and the uploads
-  // folder as `--add-dir` while the phone remote feature is on.
+  // (the bridge mod first, then `watcher-memory` when the session gets recall). The uploads
+  // folder (phone remote feature on) rides the settings file, or `--add-dir` when there is none.
   // Run by `loginShellRun`: a non-POSIX login shell (fish) never parses it.
   const run = loginShellRun(
     deps.shell,
@@ -206,6 +230,7 @@ export function claudeSpawnCommand(
       displayName: request.displayName,
       hookSettingsPath,
       ...extras.fields,
+      addDirs,
       model: request.flags.model,
       permissionMode: request.flags.permissionMode,
       effort: request.flags.effort,

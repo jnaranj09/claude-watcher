@@ -191,7 +191,7 @@ export interface LaunchIpcDeps {
     },
     previousSessionId: string | null
   ) => MemorySpawnExtras
-  /** Files: what one spawn of `sessionId` adds (the uploads folder for `--add-dir` while the phone
+  /** Files: what one spawn of `sessionId` adds (the uploads folder, as an extra folder, while the phone
    *  remote feature is on; the files server's config and `send_to_phone` while the hook listener
    *  is ours too), or nothing (files/filesLaunch.ts). Read at spawn time; `previousSessionId` as
    *  for goals. Absent: no files part. */
@@ -375,11 +375,15 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
   //
   // SEC-6: no `--settings` at all unless THIS process's hook server is bound — a port someone else
   // holds would otherwise receive every prompt of the session. The banner (UX-05) says why.
-  function hookSettingsPathForSpawn(sessionId: string, token: string | null): string | null {
+  function hookSettingsPathForSpawn(
+    sessionId: string,
+    token: string | null,
+    addDirs: readonly string[]
+  ): string | null {
     return hookSettingsPathIfListening({
       token,
       listening: () => serverHealth.hookListening(),
-      write: (t) => hookSettingsFiles.write(sessionId, t),
+      write: (t) => hookSettingsFiles.write(sessionId, t, addDirs),
       written: (ok) => serverHealth.hookSettingsWritten(ok),
       log: (msg) => console.warn(msg)
     })
