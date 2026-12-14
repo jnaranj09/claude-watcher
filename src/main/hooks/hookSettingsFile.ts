@@ -48,27 +48,38 @@ interface HookGroup {
 }
 export interface HookSettings {
   hooks: Record<string, HookGroup[]>
+  /** The session's extra folders (the uploads folder), only when it has any. */
+  permissions?: { additionalDirectories: string[] }
 }
 
 /**
  * The hook block itself — every REGISTERED_EVENTS key pointed at `hookUrl` (the session's channel
- * URL, `http://127.0.0.1:<port>/h/<token>/`).
+ * URL, `http://127.0.0.1:<port>/h/<token>/`) — plus `addDirs` (the uploads folder) as
+ * `permissions.additionalDirectories` when there are any.
+ *
+ * WHY HERE AND NOT `--add-dir`: claude asks "This session hasn't worked here before" for every
+ * `--add-dir` folder it does not trust, at every launch. A folder listed in
+ * `additionalDirectories` of a `--settings` file is added with no question (probed on claude
+ * 2.1.346: no prompt, and `/permissions` → Workspace lists it). It must go in THIS file: a second
+ * `--settings` flag does not merge with the first, the last one wins (same probe), so it would
+ * drop the hooks.
  *
  * PURE on purpose: the shape is what claude actually consumes, so it is worth asserting
  * directly in a test without touching a filesystem.
  */
-export function buildHookSettings(hookUrl: string): HookSettings {
+export function buildHookSettings(hookUrl: string, addDirs: readonly string[] = []): HookSettings {
   const hooks: Record<string, HookGroup[]> = {}
   for (const eventName of REGISTERED_EVENTS) {
     hooks[eventName] = [{ hooks: [{ type: 'http', url: hookUrl }] }]
   }
-  return { hooks }
+  const dirs = addDirs.filter((d) => d.length > 0)
+  return dirs.length === 0 ? { hooks } : { hooks, permissions: { additionalDirectories: dirs } }
 }
 
 export interface HookSettingsFiles {
-  /** Write the session's settings file for its channel `token`; its path, or null when the disk
-   *  refused (logged by code). */
-  write(sessionId: string, token: string): string | null
+  /** Write the session's settings file for its channel `token` and its extra folders (`addDirs`,
+   *  the uploads folder); its path, or null when the disk refused (logged by code). */
+  write(sessionId: string, token: string, addDirs?: readonly string[]): string | null
   /** `/clear` gave the session a new id; claude keeps the file it loaded. */
   rebind(oldSessionId: string, newSessionId: string): void
   /** The session is gone: delete its file. */
@@ -99,10 +110,10 @@ export function createHookSettingsFiles(options: {
     log: options.log
   })
   return {
-    write: (sessionId, token) =>
+    write: (sessionId, token, addDirs = []) =>
       files.write(
         sessionId,
-        JSON.stringify(buildHookSettings(`${hookChannelBase(port, token)}/`), null, 2)
+        JSON.stringify(buildHookSettings(`${hookChannelBase(port, token)}/`, addDirs), null, 2)
       ),
     rebind: files.rebind,
     remove: files.remove,

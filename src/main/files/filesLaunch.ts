@@ -3,15 +3,17 @@
 //
 // `filesSpawnExtras` runs inside every actual spawn (`claudeSpawnCommand`, called by
 // `rawClaudeSpawn` in ipc/registerLaunchIpc.ts). While the phone remote feature is on (the remote
-// store's switch, paired or not), the session gets the uploads folder as an `--add-dir` root, so
-// claude reads an upload without a permission prompt. While the hook listener is ours too (SEC-6:
+// store's switch, paired or not), the session gets the uploads folder as an extra folder, so
+// claude reads an upload without a permission prompt. `claudeSpawnCommand` puts it in the
+// session's hook settings file (`permissions.additionalDirectories`), or on `--add-dir` when there
+// is no such file: claude asks its trust question for an `--add-dir` folder at every launch. While the hook listener is ours too (SEC-6:
 // the files server lives on it), it also gets its own bearer token, a `--mcp-config` file for
 // `claude-watcher-files` and `send_to_phone` pre-allowed. The tool is given whether or not a phone
 // is paired: spawn extras are fixed at launch, so the tool checks the pairing when it is called.
 //
 // A files failure never fails a launch. A throw in the token and config part leaves no token or
 // file of the session behind, logs `code=files_launch_failed` and gives no config and no tool, but
-// keeps the `--add-dir` root: the flag follows the feature alone, not the MCP part. Logs carry
+// keeps the uploads folder: it follows the feature alone, not the MCP part. Logs carry
 // `code=` only, never a path or a token.
 import { grantMcpConfig, type McpConfigs } from '../goals/mcp/mcpConfigFile'
 import type { SessionTokens } from '../mcp/sessionTokens'
@@ -24,7 +26,7 @@ const LOG_PREFIX = `[claude-watcher][${AREA}]`
 export interface FilesSpawnExtras {
   mcpConfigPath: string | null
   allowedTools: string | null
-  /** The `--add-dir` roots: `[<userData>/uploads]` while the feature is on, else none. */
+  /** The extra folders: `[<userData>/uploads]` while the feature is on, else none. */
   addDirs: string[]
 }
 
@@ -47,7 +49,7 @@ export interface FilesSpawnDeps {
   configs: Pick<McpConfigs, 'write' | 'remove'>
   /** The files server's URL on the hook listener (`FILES_MCP_PATH`). */
   url: string
-  /** `<userData>/uploads`, the one `--add-dir` root every session shares. */
+  /** `<userData>/uploads`, the one extra folder every session shares. */
   uploadsRoot: () => string
   /** Code-only log sink. */
   log: (line: string) => void

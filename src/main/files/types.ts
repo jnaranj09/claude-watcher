@@ -16,7 +16,7 @@ export interface UploadStore {
   rebind(oldSessionId: string, newSessionId: string): void
   /** Deletes every folder the index lists for these ids. Never throws; logs a code. */
   removeSessions(sessionIds: readonly string[]): void
-  /** `<userData>/uploads`, for `--add-dir`. */
+  /** `<userData>/uploads`, the sessions' extra folder (hook settings file, else `--add-dir`). */
   root(): string
 }
 

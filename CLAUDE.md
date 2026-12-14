@@ -102,7 +102,7 @@ Memory: `claude-watcher-memory.db` (`node:sqlite`, only via `memory/memoryDb.ts`
 workspace; MCP `/mcp/memory` (own tokens); the agent never deletes or pins. Recall in a running
 session: `watcher-memory` → `/mod/memory/*`. Saves (`memory/extract/`): headless `claude -p` from
 main (never a hook or node-pty); a value needs its quote in the transcript; never closes a task.
-Memory, transcript and prompt text and model output are sensitive. Auto memory: `claudeAutoMemory`. Files (`src/main/files/`): a third MCP `/mcp/files` (own tokens, `send_to_phone`), plus `--add-dir <userData>/uploads`, while the phone remote is on.
+Memory, transcript and prompt text and model output are sensitive. Auto memory: `claudeAutoMemory`. Files (`src/main/files/`): a third MCP `/mcp/files` (own tokens, `send_to_phone`), plus `<userData>/uploads` as an extra folder (in the hook settings file, so no trust prompt; `--add-dir` only without one), while the phone remote is on.
 
 ## Workspaces
 
