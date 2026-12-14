@@ -23,6 +23,7 @@ import { useTags, type TagsState } from '../../stores/tagsStore'
 import { boardStore, selectSearchQuery, useBoard, useBoardFilter } from '../../stores/boardStore'
 import { selectActiveWorkspaceId, useWorkspaces } from '../../stores/workspacesStore'
 import { selectGoalsIn, useGoals } from '../../stores/goalsStore'
+import { countLine } from '../../../../shared/copy/filterTerms'
 import { visibleTags } from '../../../../shared/tags/tagScope'
 import { activeFilterCount, type FilterType } from '../../lib/sessionFilters'
 import { FilterChips } from '../FilterChips/FilterChips'
@@ -47,7 +48,7 @@ const BOARD_TYPES: readonly FilterType[] = ['tag', 'folder', 'goal', 'launched']
 
 function countText(total: number, workspaceTotal: number, filtered: boolean): string {
   if (!filtered) return workspaceTotal === 1 ? '1 session' : `${workspaceTotal} sessions`
-  return `${total} shown · ${workspaceTotal - total} hidden`
+  return countLine(total, workspaceTotal - total)
 }
 
 function setSearch(query: string): void {

@@ -1,7 +1,6 @@
 // Past sessions — the pure helpers behind PastSessionsPage.tsx. jsdom `unit`.
 import { describe, it, expect } from 'vitest'
 import {
-  filterPastByFilters,
   filterPastByName,
   filterPastByScope,
   openOrFocusPast,
@@ -13,6 +12,7 @@ import {
 } from './pastSessionsView'
 import { folderName } from '../../lib/filterCopy'
 import { NO_FILTERS } from '../../lib/sessionFilters'
+import { pastView } from '../../../../shared/filters/pastFilters'
 import type { PastSession } from '../../../../shared/ipc/contract'
 import type { PastSessionMemory } from '../../../../shared/schemas/pastSession'
 
@@ -46,17 +46,17 @@ describe('pastSessionsView', () => {
     expect(pastSessionsEmptyCopy(3, 2)).toBe('No past sessions match your search or filters.')
   })
 
-  it('filterPastByFilters reads cwd, tags, launchedAt and endedAt', () => {
+  it('pastView reads cwd, tags, launchedAt and endedAt', () => {
     const rows = [
       { ...row('a', 'A'), cwd: '/p/a', endedAt: new Date(2026, 9, 15, 12).getTime() },
       { ...row('b', 'B'), cwd: '/p/b', endedAt: new Date(2026, 9, 1, 12).getTime() }
     ]
     const now = new Date(2026, 9, 16, 15).getTime()
     const ended = { kind: 'since', day: '2026-10-12' } as const
-    expect(filterPastByFilters(rows, { ...NO_FILTERS, ended }, now).map((r) => r.id)).toEqual(['a'])
-    expect(
-      filterPastByFilters(rows, { ...NO_FILTERS, folders: ['/p/b'] }, now).map((r) => r.id)
-    ).toEqual(['b'])
+    const view = (filters: typeof NO_FILTERS): string[] =>
+      pastView({ rows, query: '', filters, visibleTagIds: new Set(), now }).map((r) => r.id)
+    expect(view({ ...NO_FILTERS, ended })).toEqual(['a'])
+    expect(view({ ...NO_FILTERS, folders: ['/p/b'] })).toEqual(['b'])
   })
 
   it('relative ended time', () => {

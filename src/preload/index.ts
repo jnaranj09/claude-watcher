@@ -52,7 +52,7 @@ import type {
   TagSaveRequest,
   TagDeleteRequest,
   TagsSaveResult,
-  SessionSetTagsRequest,
+  TagToggle,
   RuleSaveRequest,
   RuleDeleteRequest,
   RuleMoveRequest,
@@ -82,7 +82,6 @@ import type {
   PastSessionImportRequest,
   PastSessionOpenRequest,
   PastSessionResumeTerminalRequest,
-  PastSessionSetTagsRequest,
   PastSessionOpenResult,
   ThemeSummary,
   ThemeBundle,
@@ -450,12 +449,12 @@ const launchApi = {
     const req: SessionSetWorkspaceRequest = { sessionId, workspaceId }
     return ipcRenderer.invoke(CH.sessionSetWorkspace, req)
   },
-  /** Tags — replace a card's tags by its stable session id. Rejects on an unknown or out-of-scope
-   *  tag (main parse-and-throws); resolves void — the tagged card arrives as a `session.updated`
-   *  delta, never as the resolve value. */
-  setTags(sessionId: string, tagIds: string[]): Promise<void> {
-    const req: SessionSetTagsRequest = { sessionId, tagIds }
-    return ipcRenderer.invoke(CH.sessionSetTags, req)
+  /** Tags — turn ONE tag on or off on a live card by its stable session id. Rejects with
+   *  `session_not_found` / `tag_not_found` / `tag_out_of_scope`; resolves with the card's tags
+   *  after the write (the tagged card itself arrives as a `session.updated` delta first). */
+  setTag(id: string, tagId: string, on: boolean): Promise<{ tagIds: string[] }> {
+    const req: TagToggle = { id, tagId, on }
+    return ipcRenderer.invoke(CH.sessionTag, req)
   },
   /** Session templates — launch `claude` from a saved template by its stable id. Main
    *  resolves the template's flags (cwd/model/permissionMode) from its own validated store
@@ -539,11 +538,18 @@ const pastSessionsApi = {
     const req: PastSessionForgetRequest = { id }
     return ipcRenderer.invoke(CH.pastSessionsForget, req)
   },
-  /** Set the tags of an ended record. Rejects with `not_found` / `tag_not_found` /
-   *  `tag_out_of_scope` / `store_write_failed`; resolves with the new list. */
-  setTags(id: string, tagIds: string[]): Promise<PastSession[]> {
-    const req: PastSessionSetTagsRequest = { id, tagIds }
-    return ipcRenderer.invoke(CH.pastSessionSetTags, req)
+  /** Turn ONE tag on or off on an ended record. Rejects with `session_not_found` /
+   *  `already_open` / `tag_not_found` / `tag_out_of_scope` / `store_write_failed`; resolves with
+   *  the new list. */
+  setTag(id: string, tagId: string, on: boolean): Promise<PastSession[]> {
+    const req: TagToggle = { id, tagId, on }
+    return ipcRenderer.invoke(CH.pastSessionTag, req)
+  },
+  /** Subscribe to the push after any change to the listed records; returns the unsubscribe. */
+  onChanged(cb: () => void): () => void {
+    const listener = (): void => cb()
+    ipcRenderer.on(CH.pastSessionsChanged, listener)
+    return () => ipcRenderer.removeListener(CH.pastSessionsChanged, listener)
   },
   /** Resume a record as a live card. Rejects with `not_found` / `folder_missing` /
    *  `already_open` (mapped to copy in the dialog; `already_open` first takes the view to the live
@@ -1058,7 +1064,8 @@ if (process.contextIsolated) {
     contextBridge.exposeInMainWorld('launch', launchApi)
     // Session templates — the templates CRUD bridge (templates:list/save/delete/set-favorite).
     contextBridge.exposeInMainWorld('templates', templatesApi)
-    // Past sessions — the history bridge (list/forget/setTags/open via CH.pastSession*).
+    // Past sessions — the history bridge (list/forget/setTag/open via CH.pastSession*, and the
+    // past-sessions:changed push).
     contextBridge.exposeInMainWorld('pastSessions', pastSessionsApi)
     // Phrase shortcuts — the shortcuts CRUD bridge (shortcuts:list/save/delete/set-favorite). The phrase
     // itself never crosses here: a matched chord posts it on the terminal's existing port.

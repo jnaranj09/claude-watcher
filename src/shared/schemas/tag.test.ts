@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
   EMPTY_TAGS_FILE,
-  SessionSetTagsSchema,
   TAG_COLORS,
   TAGS_FILE_VERSION,
   TagSaveSchema,
@@ -59,19 +58,5 @@ describe('TagsFileSchema', () => {
   it('parses the empty v1 file and refuses any other version', () => {
     expect(TagsFileSchema.parse(EMPTY_TAGS_FILE)).toEqual({ version: TAGS_FILE_VERSION, tags: [] })
     expect(TagsFileSchema.safeParse({ version: 2, tags: [] }).success).toBe(false)
-  })
-})
-
-describe('SessionSetTagsSchema', () => {
-  it('collapses duplicate ids, keeping the first occurrence', () => {
-    expect(SessionSetTagsSchema.parse({ sessionId: 's1', tagIds: ['a', 'b', 'a'] })).toEqual({
-      sessionId: 's1',
-      tagIds: ['a', 'b']
-    })
-  })
-
-  it('fails closed on a blank session id or a blank tag id', () => {
-    expect(SessionSetTagsSchema.safeParse({ sessionId: '', tagIds: [] }).success).toBe(false)
-    expect(SessionSetTagsSchema.safeParse({ sessionId: 's1', tagIds: [''] }).success).toBe(false)
   })
 })

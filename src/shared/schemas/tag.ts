@@ -39,13 +39,25 @@ export type TagSaveRequest = z.infer<typeof TagSaveSchema>
 export const TagDeleteSchema = z.object({ id: TagIdSchema })
 export type TagDeleteRequest = z.infer<typeof TagDeleteSchema>
 
-/** `session:set-tags` arg (spec §2.4). Duplicates collapse, first occurrence wins, so a double
- *  click can never store one tag twice. Existence and scope are checked in main (tagsIpc.ts). */
-export const SessionSetTagsSchema = z.object({
-  sessionId: z.string().min(1),
-  tagIds: z.array(TagIdSchema).transform((ids) => [...new Set(ids)])
-})
-export type SessionSetTagsRequest = z.infer<typeof SessionSetTagsSchema>
+/** One tag turned on or off on one session, live or past: the `session:tag` and
+ *  `past-sessions:tag` arg and the phone's rpc body. Existence and scope are checked in main
+ *  (`checkTagAttachable`). */
+export const TagToggleSchema = z
+  .object({ id: z.string().min(1), tagId: TagIdSchema, on: z.boolean() })
+  .strict()
+export type TagToggle = z.infer<typeof TagToggleSchema>
+/** Every code a refused tag toggle answers (`tags/tagToggle.ts` in main). Copy maps key on this
+ *  type (`copy/tagTerms.ts`), so a misspelt or unknown code does not compile. */
+export type TagWriteRefusal =
+  | 'session_not_found'
+  | 'already_open'
+  | 'tag_not_found'
+  | 'tag_out_of_scope'
+  | 'store_write_failed'
+/** The phone's answer to `sessions.tag` / `past.tag`: the session's or record's tags after the
+ *  write. */
+export const TagToggleOutputSchema = z.object({ tagIds: z.array(TagIdSchema) }).strict()
+export type TagToggleOutput = z.infer<typeof TagToggleOutputSchema>
 
 export const TAGS_FILE_VERSION = 1 as const
 export const TagsFileSchema = z.object({

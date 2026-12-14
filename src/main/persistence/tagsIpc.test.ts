@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { createTagsStore, TAG_ERROR } from './tags'
-import { createTagsIpcHandlers, parseSessionSetTags, staleTagEdits } from './tagsIpc'
+import { checkTagAttachable, createTagsIpcHandlers, staleTagEdits } from './tagsIpc'
 import { launchedSession } from '../../__fixtures__/fakeSessions'
 
 function storeWithTags(): ReturnType<typeof createTagsStore> {
@@ -31,34 +31,19 @@ describe('tags IPC handler logic — parse-and-throw on the arg (untrusted cross
   })
 })
 
-describe('parseSessionSetTags (spec §2.4)', () => {
-  it('passes ids that exist and are visible to the card, de-duplicated', () => {
+describe('checkTagAttachable (spec 2026-12-10 "Main")', () => {
+  it('passes a tag that exists and is visible to the card', () => {
     const store = storeWithTags()
-    expect(
-      parseSessionSetTags(store, { sessionId: 's1', tagIds: ['t2', 't1', 't2'] }, () => 'wa')
-    ).toEqual({ sessionId: 's1', tagIds: ['t2', 't1'] })
+    expect(checkTagAttachable(store, 't2', 'wa')).toBeNull()
+    expect(checkTagAttachable(store, 't1', 'wa')).toBeNull()
   })
 
   it('refuses an unknown tag', () => {
-    expect(() =>
-      parseSessionSetTags(storeWithTags(), { sessionId: 's1', tagIds: ['ghost'] }, () => 'wa')
-    ).toThrow(TAG_ERROR.notFound)
+    expect(checkTagAttachable(storeWithTags(), 'ghost', 'wa')).toBe(TAG_ERROR.notFound)
   })
 
   it('refuses a tag the card workspace cannot see (T-11)', () => {
-    expect(() =>
-      parseSessionSetTags(storeWithTags(), { sessionId: 's1', tagIds: ['t2'] }, () => 'wb')
-    ).toThrow(TAG_ERROR.outOfScope)
-  })
-
-  it('leaves an UNKNOWN session to the reducer (no scope to check against)', () => {
-    expect(
-      parseSessionSetTags(storeWithTags(), { sessionId: 'gone', tagIds: ['t2'] }, () => undefined)
-    ).toEqual({ sessionId: 'gone', tagIds: ['t2'] })
-  })
-
-  it('a malformed arg throws before touching the store', () => {
-    expect(() => parseSessionSetTags(storeWithTags(), { sessionId: '' }, () => 'wa')).toThrow()
+    expect(checkTagAttachable(storeWithTags(), 't2', 'wb')).toBe(TAG_ERROR.outOfScope)
   })
 })
 

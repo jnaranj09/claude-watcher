@@ -54,6 +54,43 @@ export interface ColorRoles {
   scrim: string
   /** Connected: a status colour only (a dot), never an action. From the connection-state mockups. */
   ok: string
+  /** Tag chip colours (spec 2026-12-10 "Colours"): one fill, border and text per `TAG_COLORS` name. */
+  tagSlateFill: string
+  tagSlateBorder: string
+  tagSlateText: string
+  tagBlueFill: string
+  tagBlueBorder: string
+  tagBlueText: string
+  tagGreenFill: string
+  tagGreenBorder: string
+  tagGreenText: string
+  tagAmberFill: string
+  tagAmberBorder: string
+  tagAmberText: string
+  tagVioletFill: string
+  tagVioletBorder: string
+  tagVioletText: string
+  tagRoseFill: string
+  tagRoseBorder: string
+  tagRoseText: string
+  tagRedFill: string
+  tagRedBorder: string
+  tagRedText: string
+  tagLimeFill: string
+  tagLimeBorder: string
+  tagLimeText: string
+  tagTealFill: string
+  tagTealBorder: string
+  tagTealText: string
+  tagCyanFill: string
+  tagCyanBorder: string
+  tagCyanText: string
+  tagIndigoFill: string
+  tagIndigoBorder: string
+  tagIndigoText: string
+  tagPinkFill: string
+  tagPinkBorder: string
+  tagPinkText: string
 }
 
 /** The two role sets are `palette.json` (committed here: Geist Mono, the one source of every colour). */
@@ -100,7 +137,13 @@ export const size = {
   /** A recent photo in the attach sheet. */
   photoTile: 72,
   hairline: 1,
-  outlineFocus: 2
+  outlineFocus: 2,
+  /** A tag checkbox's box. */
+  checkbox: 20,
+  /** The filter sheet's Tag and Folder boxes grow to this, then scroll on their own. */
+  filterBox: 192,
+  /** The bottom fade of a box that scrolls on its own, while more rows are below. */
+  fade: 32
 } as const
 
 /** M3 window size classes: a window narrower than `mediumMin` dp is compact (a phone held upright). */

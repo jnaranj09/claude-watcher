@@ -5,6 +5,8 @@ import { createStore, type StoreApi } from 'zustand/vanilla'
 import { useStore } from 'zustand'
 import type { Tag, TagSaveRequest } from '../../../shared/ipc/contract'
 import { toast } from './toastStore'
+import { LIVE_TAG_REFUSAL_COPY, liveTagRefusalCopy } from '../../../shared/copy/tagTerms'
+import { tagRefusalCode } from '../lib/tagRefusalCopy'
 
 export interface TagsState {
   /** The catalog, in TAG-LIST order (main sorts it by name). Chips render in this order. */
@@ -111,29 +113,37 @@ export function applyPendingTags(
   return out
 }
 
-/** One write chain per session: a write starts only after the previous one settled. */
+/** One write chain per session: a click's calls start only after the previous click settled. */
 const writeChains = new Map<string, Promise<void>>()
 
 /** How a caller swaps the card's write and refusal surface (see `setSessionTags`). */
 export interface SetSessionTagsOptions {
-  write?: (sessionId: string, tagIds: string[]) => Promise<unknown>
+  write?: (sessionId: string, tagId: string, on: boolean) => Promise<unknown>
   onError?: (err: unknown) => void
 }
 
+/** The card's refusal surface: a `code=` log and a board toast in the Live refusal words. */
+function liveTagRefused(err: unknown): void {
+  console.warn(`${LOG_PREFIX} code=set_tags_failed`)
+  toast.error(liveTagRefusalCopy(tagRefusalCode(err, LIVE_TAG_REFUSAL_COPY) ?? ''))
+}
+
 /**
- * Replace a session's tags, a card's or a Past record's (spec 2026-09-29 §2.3). `next` is the
- * picker's list after the click, built from what it SHOWED (`readBase() ⊕ pending`); the
- * difference is recorded as pending at once (the ✓ answers the click) and sent through the session's write chain. Each write sends
- * `readBase() ⊕ pending` as read when it RUNS: main applies a write to its reducer and ships the
- * delta before it answers (index.ts `sessionSetTags`), so the next write builds on the last one.
- * Only catalog ids are diffed — an id the catalog does not know is never touched.
+ * Change a session's tags, a card's or a Past record's (spec 2026-09-29 §2.3; one tag per call,
+ * spec 2026-12-10 / ADR 0001 §4). `next` is the picker's list after the click, built from what it
+ * SHOWED (`readBase() ⊕ pending`); the difference (catalog ids only — an id the catalog does not
+ * know is never touched) is recorded as pending at once (the ✓ answers the click) and sent
+ * through the session's write chain as one `write(id, tagId, on)` per changed tag, in order, each
+ * awaited. The first refusal stops the rest of THAT click and calls the refusal surface once;
+ * every pending entry of the click then settles (the box shows the truth again), and a later click
+ * is still sent. A live card's tags come back as `session.updated` deltas main ships before it
+ * answers; a Past record's writer hydrates from its answer before it resolves.
  * `readBase` reads the session's tag ids (a card's from boardStore, which imports this store —
  * hence a getter; a Past record's from pastSessionsStore).
- * Defaults are the card's: the write is `window.launch.setTags` and a refusal logs
- * `code=set_tags_failed` and toasts `Could not update tags.`. `options.write` replaces the writer
- * and `options.onError` the refusal's surface (the Past sessions form: `window.pastSessions.setTags`
- * and the dialog's own result toast). A refusal reverts the ✓ (the pending entry goes) and says
- * so. Never rejects.
+ * Defaults are the card's: the write is `window.launch.setTag` and a refusal logs
+ * `code=set_tags_failed` and toasts the Live refusal copy (`liveTagRefusalCopy`). `options.write`
+ * replaces the writer and `options.onError` the refusal's surface (the Past sessions form:
+ * `setPastSessionTag` and the dialog's own result toast). Never rejects.
  */
 export function setSessionTags(
   sessionId: string,
@@ -152,23 +162,20 @@ export function setSessionTags(
   const previous = writeChains.get(sessionId) ?? Promise.resolve()
   if (changes.size === 0) return previous
   s.setPending(sessionId, changes)
-  const write = previous.then(async (): Promise<void> => {
-    const ids = applyPendingTags(readBase(), tagsStore.getState().pendingBySession.get(sessionId))
+  const onError = options.onError ?? liveTagRefused
+  const run = previous.then(async (): Promise<void> => {
     try {
-      await (options.write ?? window.launch.setTags)(sessionId, ids)
+      const write = options.write ?? window.launch.setTag
+      for (const [tagId, on] of changes) await write(sessionId, tagId, on)
     } catch (err) {
-      if (options.onError !== undefined) options.onError(err)
-      else {
-        console.warn(`${LOG_PREFIX} code=set_tags_failed`)
-        toast.error('Could not update tags.')
-      }
+      onError(err)
     } finally {
       tagsStore.getState().settlePending(sessionId, changes)
     }
   })
-  writeChains.set(sessionId, write)
-  void write.finally(() => {
-    if (writeChains.get(sessionId) === write) writeChains.delete(sessionId)
+  writeChains.set(sessionId, run)
+  void run.finally(() => {
+    if (writeChains.get(sessionId) === run) writeChains.delete(sessionId)
   })
-  return write
+  return run
 }

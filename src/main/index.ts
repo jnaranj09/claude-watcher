@@ -63,6 +63,8 @@ import type { GoalsView } from '../shared/schemas/goal'
 import { createElectronGoalsBlobStore } from './persistence/electronGoalsBlobStore'
 import { sendGoalsChanged } from './ipc/sendGoalsChanged'
 import { sendMemoryChanged } from './ipc/sendMemoryChanged'
+import { sendPastSessionsChanged } from './ipc/sendPastSessionsChanged'
+import { wirePastSessionsChanged } from './ipc/wirePastSessionsChanged'
 import { createExtractResultPush } from './ipc/extractResultPush'
 import { MEMORY_DB_FILE } from './memory/memoryDb'
 import { createMemoryActivity } from './memory/memoryActivity'
@@ -176,6 +178,7 @@ import { recentFolders } from './remote/recentFolders'
 import { remoteCommands } from './remote/commands'
 import { createSessionService, type SessionServiceDeps } from './sessions/sessionService'
 import type { ApiContext } from './api/registry'
+import { buildTagToggle } from './tags/tagToggleContext'
 import type { RemoteState } from '../shared/schemas/remote'
 import { createStorageHealth } from './storageHealth'
 import { StorageHealthSchema, type StorageHealth } from '../shared/schemas/storageHealth'
@@ -698,6 +701,11 @@ const pastSessionsDeleteHooks = {
 function pushMemoryChanged(): void {
   for (const win of BrowserWindow.getAllWindows()) sendMemoryChanged(win.webContents)
 }
+/** The Past sessions push: any change to the listed records (a phone edit too) tells every window
+ *  to list again; an open Past page does. */
+function pushPastSessionsChanged(): void {
+  for (const win of BrowserWindow.getAllWindows()) sendPastSessionsChanged(win.webContents)
+}
 
 /** The rules as the engines and the launch path read them: run order + the broken ids (T-23).
  *  Empty before the store exists (smoke mode, a race against app-ready) — then no rule can fire. */
@@ -959,7 +967,14 @@ function buildCommandContext(): ApiContext {
         if (launchIpc === null) throw new Error('launch service not initialized')
         return launchIpc.openPast(id)
       }
-    }
+    },
+    // The phone's one tag write (`sessions.tag`, `past.tag`): the same core the desktop's
+    // `CH.sessionTag` / `CH.pastSessionTag` run. No hub (SMOKE) has no live session.
+    tagToggle: buildTagToggle({
+      hub: () => hub,
+      pastSessions: requirePastSessionsStore,
+      tags: requireTagsStore
+    })
   }
 }
 // External links — the ONE opener. `shell.openExternal` is the cross-platform call (xdg-open on
@@ -1365,6 +1380,7 @@ app
       })
     }
     registerPastSessionsIpc()
+    wirePastSessionsChanged(pastSessionsStore, pushPastSessionsChanged)
 
     // The one-time memory cleanup (memory/sessionGoalStart.ts), before the catch-up can save.
     regroupMemoryTasks({
@@ -1652,6 +1668,9 @@ app
       ...(uploadStore === null || offerStore === null
         ? {}
         : { files: { uploads: uploadStore, offers: offerStore } }),
+      // The tag list and the Past change signal each socket pushes (spec 2026-12-10).
+      ...(tagsStore === null ? {} : { tags: tagsStore }),
+      ...(pastSessionsStore === null ? {} : { pastSessions: pastSessionsStore }),
       // Read when the first phone connects: the hub, the manager and the stores exist by then.
       sessionDeps: () =>
         hub === null || terminalManager === null

@@ -260,6 +260,10 @@ Tags dialog rail uses `TagPathLabel` instead.
   `--tag-<color>-{fill,border,text}` (opaque fills; text ≥ 4.5:1, indicator stroke ≥ 3:1 — pinned
   in tests against `tokens.ts`).
 - Chips in TAG-LIST (catalog name) order. One line, `+N` (`TagChipRow`), `+N` `title` lists hidden.
+- The desktop writes one tag at a time: a click's changed tags go as one `setTag(id, tagId, on)`
+  call each, in order, through the session's write chain (`setSessionTags`); the first refusal
+  stops the rest of that click and is said once (spec 2026-12-10, I18). Sensor:
+  `src/renderer/src/stores/tagsStore.setTag.test.ts`.
 - A tag never changes a rail row's height in the default view; only peek / "Show all tags" add a
   line (`AttentionRail.module.css`).
 - Rail peek draws INSIDE the row's card: the chips only, no `+ tag` pill, never `Edit`. A click
@@ -533,8 +537,9 @@ memory.` / `Kept in Memory, marked Session deleted.`) and a `Checkbox` `Also del
 undone.` The Sessions dialog's armed Delete does not offer the box.
 - A Past record's form edits ONE field: its tags, with the shared `TagRowField` (the Memory
   form's too: chips, tag button, `TagPicker` of the workspace's tags and the global ones), through `setSessionTags` with the
-  `window.pastSessions.setTags` writer; the rest is read-only. A refusal is the dialog's one
-  result toast, never a board toast.
+  `window.pastSessions.setTag` writer; the rest is read-only. A refusal is the dialog's one
+  result toast, never a board toast. While the Past page is open, a change to the listed records
+  (a phone edit too, `CH.pastSessionsChanged`) lists them again.
 - A Past record's form shows how saving memory from it went (`Memory: <counts>`,
   `Memory: nothing new`, `Memory: failed`, `Memory: saving…`, `Memory: off`) and, under it, the
   title and body of the episode the session left (read from memory by id; nothing when it is gone).

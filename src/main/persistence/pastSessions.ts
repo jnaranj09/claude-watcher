@@ -29,6 +29,7 @@ import {
   type StorageReporter
 } from './persistedBlob'
 import { STORE_WRITE_FAILED } from '../../shared/schemas/storageHealth'
+import { createChangeEmitter } from './changeEmitter'
 
 export type PastSessionsBlobStore = PersistedBlobStore<PastSessionsFile>
 export type PastSessionsMemoryBlobStore = PersistedBlobStore<PastSessionsMemoryFile>
@@ -93,7 +94,8 @@ export interface PastSessionsStore {
   setMemory(sessionId: string, memory: PastSessionMemory): void
   /** Sets the tags of a listed record (an ended one in a visible workspace). Throws `not_found`
    *  for a missing, live or hidden record; the caller checked the tags themselves
-   *  (`parseSessionSetTags`). A refused write is undone and throws `store_write_failed`.
+   *  (`togglePastTag` in tags/tagToggle.ts, through `checkTagAttachable`). A refused write is
+   *  undone and throws `store_write_failed`.
    *  Returns the new list. */
   setTags(id: string, tagIds: readonly string[]): PastSession[]
   /** Idempotent. Returns the new list. */
@@ -102,6 +104,12 @@ export interface PastSessionsStore {
    *  cascade, after a delete was allowed. Returns how many were removed; their ids go to
    *  `onDropped`. */
   removeByWorkspace(workspaceId: string): number
+  /** `listener` runs after a write changed the LISTED records: `archive`, `setTags` (a changed set
+   *  on a listed record), `remove`, `removeByWorkspace`, and `markLive` over a listed record
+   *  (opening a Past session hides it). Not for `markLive` on a missing or already live id,
+   *  `dropLive`, `setMemory` or a no-op. A throwing listener is contained. Returns the
+   *  unsubscribe. */
+  onChange(listener: () => void): () => void
 }
 
 const LOG_PREFIX = '[claude-watcher][past-sessions]'
@@ -127,6 +135,7 @@ export function createPastSessionsStore(options: PastSessionsStoreOptions = {}):
    *  interrupted state write never loses it, and the next load tries again. */
   const inlineUntilSaved = new Set<string>()
   let loading = true
+  const changes = createChangeEmitter('past_sessions', (line) => log(`${LOG_PREFIX} ${line}`))
 
   const loaded = loadPersistedOrReset<PastSessionsFile>({
     blobStore,
@@ -319,12 +328,16 @@ export function createPastSessionsStore(options: PastSessionsStoreOptions = {}):
     const evicted = trim()
     persistOrReport()
     dropped(evicted)
+    changes.emit()
     return list()
   }
 
   function markLive(record: PastSession): void {
+    const before = get(record.id)
+    const wasListed = before !== null && before.live !== true
     byId.set(record.id, { ...merged(record), live: true })
     persistOrReport()
+    if (wasListed) changes.emit()
   }
 
   function dropLive(id: string): void {
@@ -346,6 +359,7 @@ export function createPastSessionsStore(options: PastSessionsStoreOptions = {}):
     // After the commit: a refused write threw above, and the record and its items stay as they
     // were.
     options.onRemove?.(id)
+    if (previous !== undefined) changes.emit()
     return list()
   }
 
@@ -354,8 +368,11 @@ export function createPastSessionsStore(options: PastSessionsStoreOptions = {}):
     if (record === undefined || record.live === true || !workspaceExists(record.workspaceId)) {
       throw new Error('not_found')
     }
+    const unchanged =
+      record.tagIds.length === tagIds.length && tagIds.every((t) => record.tagIds.includes(t))
     byId.set(id, { ...record, tagIds: [...tagIds] })
     commit(() => byId.set(id, record))
+    if (!unchanged) changes.emit()
     return list()
   }
 
@@ -369,10 +386,22 @@ export function createPastSessionsStore(options: PastSessionsStoreOptions = {}):
     }
     if (removed.length > 0) persistOrReport()
     dropped(removed)
+    if (removed.length > 0) changes.emit()
     return removed.length
   }
 
-  return { list, get, archive, markLive, dropLive, setMemory, setTags, remove, removeByWorkspace }
+  return {
+    list,
+    get,
+    archive,
+    markLive,
+    dropLive,
+    setMemory,
+    setTags,
+    remove,
+    removeByWorkspace,
+    onChange: changes.onChange
+  }
 }
 
 /** The record without its `memory`: what the Past sessions file holds (R50). */

@@ -4,7 +4,7 @@
 // `IconButton`); a data row (a session, a recent folder) has its own mark or none. `danger` draws
 // the icon and the title in `error` (Delete). `busy` (a running action on this row, Button's pattern)
 // draws a spinner at the row's end; a busy or `disabled` row is not pressable and tells TalkBack so.
-import type { ReactNode } from 'react'
+import type { ComponentRef, ReactNode, Ref } from 'react'
 import { ActivityIndicator, Image, Pressable, View, type ImageSourcePropType } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { usePressScale } from './pressScale'
@@ -41,7 +41,13 @@ export interface ListItemProps {
   accessibilityLabel?: string
   /** What a tap does, read by TalkBack after the label (e.g. `Open`). */
   accessibilityHint?: string
+  /** Drawn under the supporting line (a session's tag pills). */
+  footer?: ReactNode
+  /** Appended to the TalkBack name (`, tags: a, b`). */
+  accessibilityTagsSuffix?: string
   testID?: string
+  /** A handle to the row, for a screen that moves TalkBack focus to it. */
+  focusRef?: Ref<ComponentRef<typeof Pressable>>
 }
 
 export function ListItem({
@@ -62,7 +68,10 @@ export function ListItem({
   disabled = false,
   accessibilityLabel,
   accessibilityHint,
-  testID
+  footer,
+  accessibilityTagsSuffix = '',
+  testID,
+  focusRef
 }: ListItemProps): React.JSX.Element {
   const c = useColors()
   const press = usePressScale({ onPressIn, onPressOut })
@@ -74,9 +83,9 @@ export function ListItem({
     <Animated.View style={press.style}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={
+        accessibilityLabel={`${
           accessibilityLabel ?? (supporting === undefined ? title : `${title}, ${supporting}`)
-        }
+        }${accessibilityTagsSuffix}`}
         accessibilityHint={accessibilityHint}
         accessibilityState={{ selected, disabled: off, busy }}
         disabled={off}
@@ -84,6 +93,7 @@ export function ListItem({
         onPressIn={press.onPressIn}
         onPressOut={press.onPressOut}
         testID={testID}
+        ref={focusRef}
         style={({ pressed }) => ({
           minHeight: supporting === undefined ? size.listItem : size.listItemTwo,
           flexDirection: 'row',
@@ -122,6 +132,7 @@ export function ListItem({
               {supporting}
             </Text>
           ) : null}
+          {footer}
         </View>
         {meta !== undefined ? (
           <Text variant="labelSmall" tone="onVar">

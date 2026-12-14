@@ -9,6 +9,7 @@ import {
   type ApiTemplate,
   type ApiWorkspace
 } from '@shared/schemas/api'
+import { TagToggleOutputSchema, type TagToggle } from '@shared/schemas/tag'
 import { PastListOutputSchema, type RemotePastSession } from '@shared/schemas/pastSession'
 import type { Client } from '../connection/client'
 
@@ -119,4 +120,24 @@ export async function openPastSession(client: Requester, id: string): Promise<st
     TerminalIdBodySchema.safeParse(await client.request('past.open', { body: { id } }))
   )
   return out.terminalId
+}
+
+/** Turns one tag on or off on a live session; resolves with the session's tags after the write.
+ *  A refusal rejects with `RpcError` carrying main's code (`tag_not_found`, `tag_out_of_scope`,
+ *  `session_not_found`, `store_write_failed`), as `renameSession` does. */
+export async function tagLiveSession(client: Requester, req: TagToggle): Promise<string[]> {
+  const out = check(
+    'sessions.tag',
+    TagToggleOutputSchema.safeParse(await client.request('sessions.tag', { body: req }))
+  )
+  return out.tagIds
+}
+
+/** The same for a past record (`past.tag`; `already_open` when the record is live again). */
+export async function tagPastSession(client: Requester, req: TagToggle): Promise<string[]> {
+  const out = check(
+    'past.tag',
+    TagToggleOutputSchema.safeParse(await client.request('past.tag', { body: req }))
+  )
+  return out.tagIds
 }

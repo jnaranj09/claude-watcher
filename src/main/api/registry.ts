@@ -12,6 +12,8 @@ import type { SessionHub } from '../hub/sessionHub'
 import type { PastSession } from '../../shared/schemas/pastSession'
 import type { PastSessionOpenOutcome } from '../pty/pastSessionOpen'
 import type { ApiSeam } from './apiSeam'
+import type { TagToggle } from '../../shared/schemas/tag'
+import type { TagToggleResult } from '../tags/tagToggle'
 
 export type ApiOk<O> = { ok: true; status: 200 | 201; body: O }
 export type ApiErr = {
@@ -69,6 +71,14 @@ export interface ApiContext {
   pastSessions: {
     list(): PastSession[]
     open(id: string): PastSessionOpenOutcome
+  }
+  /** The phone's one tag write (`sessions.tag`, `past.tag`): one tag on or off per call, on a live
+   *  card or an ended record, through `tags/tagToggle.ts` (bound by `tags/tagToggleContext.ts`).
+   *  There is no tags store here on purpose: no command can create, rename, recolour or delete a
+   *  tag, or write a whole set (I16). */
+  tagToggle: {
+    live(req: TagToggle): TagToggleResult
+    past(req: TagToggle): TagToggleResult
   }
   now(): number
   spawnTimeoutMs: number

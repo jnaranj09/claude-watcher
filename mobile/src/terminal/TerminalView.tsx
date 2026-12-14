@@ -159,6 +159,8 @@ export function TerminalView({
         case 'alert':
         case 'error':
         case 'files.offers':
+        case 'tags':
+        case 'past.changed':
           break
       }
     })

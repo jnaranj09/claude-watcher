@@ -57,7 +57,5 @@ export function storageProblemMessage(problem: StorageProblem): string {
   }
 }
 
-/** The error-line copy every Manage dialog shows for STORE_WRITE_FAILED (UX-06): the Save or
- *  Delete was undone, so the dialog still shows what is on disk. */
-export const STORE_WRITE_FAILED_COPY =
-  'Could not save to disk, so nothing changed. Check free space and folder permissions, then try again.'
+// One owner: `shared/copy/storageTerms.ts` (the phone shows it too); re-exported for the dialogs.
+export { STORE_WRITE_FAILED_COPY } from '../../../shared/copy/storageTerms'

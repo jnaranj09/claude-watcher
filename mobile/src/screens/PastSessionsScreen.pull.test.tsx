@@ -23,7 +23,9 @@ const past = (id: string): RemotePastSession => ({
   id,
   name: id,
   cwd: `/home/me/${id}`,
-  endedAt: Date.now() - 3_600_000
+  endedAt: Date.now() - 3_600_000,
+  tagIds: [],
+  launchedAt: Date.now() - 7_200_000
 })
 
 type Answer = { resolve(v: unknown): void; reject(e: Error): void; workspaceId: unknown }

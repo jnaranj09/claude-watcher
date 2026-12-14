@@ -2,7 +2,7 @@
 // it as a one-entry map, `hubBoard` in hub/sessionHub.ts — this signature predates the hub, when
 // there was one board per window). This is that lookup: the session's workspace while it is a
 // live card there, else undefined (ended, unknown, or no board in smoke mode). Used by
-// `session:set-tags` and `goals:link-task`.
+// `goals:link-task`.
 import type { LaunchBoardSeam } from '../hub/sessionEngine'
 
 export function boardWorkspaceOf<Sender>(

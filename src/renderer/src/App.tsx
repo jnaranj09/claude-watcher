@@ -450,8 +450,8 @@ function App(): React.JSX.Element {
   )
 
   // Tags — a card's Tags… menu or a rail peek changed a session's tags. The ✓ answers at once
-  // (tagsStore's pending queue, view-state); the tagged card itself comes back as a
-  // session.updated delta — main is session truth. The base is read when each write RUNS.
+  // (tagsStore's pending queue, view-state); each changed tag is one `window.launch.setTag` call,
+  // and the tagged card itself comes back as a session.updated delta — main is session truth.
   const handleSetSessionTags = useCallback((sessionId: string, tagIds: string[]): void => {
     void setSessionTags(
       sessionId,

@@ -1,13 +1,15 @@
-// Past sessions — PURE helpers behind PastSessionsPage.tsx: the scope and session filters
-// (spec 2026-10-16), the three empty sentences, the `Memory:` line (memory phase 2), the error
-// copy (open, resume by id, tag edits) and `openOrFocusPast`, the one open step every Open of a
-// record shares (its caller passes the store's open and focus). The name filter and the relative
-// time live in src/shared/pastSessionView.ts (the phone uses them too) and are re-exported here.
+// Past sessions — PURE helpers behind PastSessionsPage.tsx: the scope filter (the session filters
+// are `pastView` in src/shared/filters/pastFilters.ts, spec 2026-10-16), the three empty
+// sentences, the `Memory:` line (memory phase 2), the error copy (open, resume by id, tag edits)
+// and `openOrFocusPast`, the one open step every Open of a record shares (its caller passes the
+// store's open and focus). The name filter and the relative time live in
+// src/shared/pastSessionView.ts (the phone uses them too) and are re-exported here.
 // No React, no store.
 import { formatVersion, MIN_CLAUDE_VERSION } from '../../../../shared/launch/claudeVersion'
 import type { PastSession, PastSessionOpenResult } from '../../../../shared/ipc/contract'
-import { STORE_WRITE_FAILED_COPY } from '../../lib/storageHealthCopy'
-import { matchesFilters, type SessionFilters } from '../../lib/sessionFilters'
+import { PAST_TAG_REFUSAL_COPY, pastTagRefusalCopy } from '../../../../shared/copy/tagTerms'
+import { tagRefusalCode } from '../../lib/tagRefusalCopy'
+import { NO_PAST_MATCH } from '../../../../shared/copy/filterTerms'
 
 export { filterPastByName, relativeEnded } from '../../../../shared/pastSessionView'
 
@@ -21,28 +23,13 @@ export function filterPastByScope(rows: PastSession[], scope: PastScope): PastSe
   return rows.filter((r) => r.workspaceId === id)
 }
 
-/** The session filters (spec 2026-10-16) over the history: folder = `cwd`. */
-export function filterPastByFilters(
-  rows: PastSession[],
-  filters: SessionFilters,
-  now: number
-): PastSession[] {
-  return rows.filter((r) =>
-    matchesFilters(
-      { folder: r.cwd, tagIds: r.tagIds, launchedAt: r.launchedAt, endedAt: r.endedAt },
-      filters,
-      now
-    )
-  )
-}
-
 /** Three different nothings, three different sentences (design.md "Scoped lists"): no history at
  *  all, none in the picked workspace, or none matching the search box and the filters. The third
  *  names no query: a filter alone can empty the list. */
 export function pastSessionsEmptyCopy(total: number, scoped: number): string {
   if (total === 0) return 'No past sessions yet.'
   if (scoped === 0) return 'No past sessions in this workspace.'
-  return 'No past sessions match your search or filters.'
+  return NO_PAST_MATCH
 }
 
 /** `4 specifics`, `1 fact`: a count and its word, in the singular for 1. */
@@ -78,9 +65,10 @@ export function pastMemoryLine(memory: PastSession['memory']): string | null {
 }
 
 const ERROR_COPY = {
-  not_found: 'That session is no longer in the history',
+  // The same words a refused Past tag write shows for the same refusal (one owner: tagTerms.ts).
+  not_found: PAST_TAG_REFUSAL_COPY.session_not_found,
   folder_missing: 'That folder no longer exists',
-  already_open: 'That session is already open',
+  already_open: PAST_TAG_REFUSAL_COPY.already_open,
   // UX-08 — claude deleted the conversation (its own history cleanup), or never wrote one.
   transcript_missing:
     'Claude no longer has this conversation. Forget it to remove it from the list',
@@ -128,17 +116,11 @@ export function resumeByIdErrorMessage(err: unknown): string {
   return copyForCode(err, RESUME_BY_ID_COPY, 'Could not resume the session')
 }
 
-// Tag edits: in match order — `tag_not_found` contains `not_found`, so it comes first.
-const TAGS_COPY: Readonly<Record<string, string>> = {
-  store_write_failed: STORE_WRITE_FAILED_COPY,
-  tag_not_found: 'That tag no longer exists.',
-  not_found: ERROR_COPY.not_found
-}
-
-/** The Past form's tag edit refusal (`not_found`, `tag_not_found`, `tag_out_of_scope`,
- *  `store_write_failed`), matched like `pastSessionErrorMessage`. */
+/** The Past form's tag edit refusal (`session_not_found`, `already_open`, `tag_not_found`,
+ *  `tag_out_of_scope`, `store_write_failed`): the shared Past refusal words (`tagTerms.ts`), the
+ *  code read out of Electron's wrapped message by `tagRefusalCode`. */
 export function pastSessionTagsErrorMessage(err: unknown): string {
-  return copyForCode(err, TAGS_COPY, 'Could not update tags.')
+  return pastTagRefusalCopy(tagRefusalCode(err, PAST_TAG_REFUSAL_COPY) ?? '')
 }
 
 /** Open's `already_open` refusal — the session is live on the board (spec Open step 3: the

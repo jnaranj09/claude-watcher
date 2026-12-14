@@ -63,9 +63,10 @@ export type ApiErrorCode = (typeof API_ERROR_CODES)[number]
 
 /**
  * The codes only the remote commands answer (spec 2026-11-25 §8): the phone's launch folder,
- * terminal handles and the three Past-session Open refusals. Kept OUT of `API_ERROR_CODES` on
- * purpose: that enum is the HTTP wire's, and the OpenAPI error table is generated from it, so a
- * code no HTTP route can answer must not appear there. A command's `ApiErr` may carry either
+ * terminal handles, the three Past-session Open refusals and the tag write refusals (spec
+ * 2026-12-10). Kept OUT of `API_ERROR_CODES` on purpose: that enum is the HTTP wire's, and the
+ * OpenAPI error table is generated from it, so a code no HTTP route can answer must not appear
+ * there. A command's `ApiErr` may carry either
  * list; the HTTP router only ever sees the first.
  */
 export const REMOTE_ONLY_ERROR_CODES = [
@@ -74,7 +75,10 @@ export const REMOTE_ONLY_ERROR_CODES = [
   'not_dead',
   'already_open',
   'transcript_missing',
-  'session_running_elsewhere'
+  'session_running_elsewhere',
+  'tag_not_found',
+  'tag_out_of_scope',
+  'store_write_failed'
 ] as const
 export type RemoteOnlyErrorCode = (typeof REMOTE_ONLY_ERROR_CODES)[number]
 

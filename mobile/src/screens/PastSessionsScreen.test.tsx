@@ -26,7 +26,9 @@ const past = (id: string, name: string, endedAgo: number): RemotePastSession => 
   id,
   name,
   cwd: `/home/me/${name}`,
-  endedAt: Date.now() - endedAgo
+  endedAt: Date.now() - endedAgo,
+  tagIds: [],
+  launchedAt: Date.now() - endedAgo - HOUR
 })
 
 const live = (id: string, terminalId: string): RemoteSession => ({
@@ -149,7 +151,7 @@ describe('PastSessionsScreen', () => {
       search.props.onChangeText('zzz')
     })
     expect(rows(tree)).toEqual([])
-    expect(texts(tree)).toContain('No past sessions match your search.')
+    expect(texts(tree)).toContain('No past sessions match your search or filters.')
   })
 
   it('an empty workspace says No past sessions in this workspace.', async () => {

@@ -1,7 +1,8 @@
 // Remote command `past.list` (spec 2026-12-01 phone past sessions): the Past sessions of the
 // workspace the phone shows, newest end first. The store's `list()` already hides live records and
 // records whose workspace is gone. Each record is cut down to the wire record (`id`, `name`, `cwd`,
-// `endedAt`): never the tags, transcript path or memory. NEVER-LOG-THE-VALUE: name and folder are
+// `endedAt`, `tagIds`, `launchedAt`; the last two for the phone's tags and filters): never the
+// workspace, transcript path or memory. NEVER-LOG-THE-VALUE: name and folder are
 // operator content.
 import { EmptySchema } from '../../../shared/schemas/api'
 import {
@@ -31,7 +32,14 @@ export const pastListCommand = defineCommand({
       .list()
       .filter((r) => r.workspaceId === body.workspaceId)
       .sort((a, b) => b.endedAt - a.endedAt)
-      .map((r) => ({ id: r.id, name: r.name, cwd: r.cwd, endedAt: r.endedAt }))
+      .map((r) => ({
+        id: r.id,
+        name: r.name,
+        cwd: r.cwd,
+        endedAt: r.endedAt,
+        tagIds: r.tagIds,
+        launchedAt: r.launchedAt
+      }))
     return { ok: true, status: 200, body: { sessions } }
   }
 })

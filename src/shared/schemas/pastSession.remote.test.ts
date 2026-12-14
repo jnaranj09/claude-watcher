@@ -6,7 +6,14 @@ import {
   RemotePastSessionSchema
 } from './pastSession'
 
-const wire = { id: 'abc', name: 'Fix login', cwd: '/home/x/app', endedAt: 1000 }
+const wire = {
+  id: 'abc',
+  name: 'Fix login',
+  cwd: '/home/x/app',
+  endedAt: 1000,
+  tagIds: [],
+  launchedAt: 1
+}
 
 describe('phone Past-session wire schemas', () => {
   it('a full PastSession record is refused (extra keys)', () => {
@@ -14,15 +21,15 @@ describe('phone Past-session wire schemas', () => {
     expect(RemotePastSessionSchema.safeParse(full).success).toBe(false)
   })
 
-  it('{id,name,cwd,endedAt} passes', () => {
+  it('{id,name,cwd,endedAt,tagIds,launchedAt} passes', () => {
     expect(RemotePastSessionSchema.safeParse(wire).success).toBe(true)
   })
 
   it('the list output holds only wire records', () => {
     expect(PastListOutputSchema.safeParse({ sessions: [wire] }).success).toBe(true)
-    expect(PastListOutputSchema.safeParse({ sessions: [{ ...wire, tagIds: [] }] }).success).toBe(
-      false
-    )
+    expect(
+      PastListOutputSchema.safeParse({ sessions: [{ ...wire, workspaceId: 'w1' }] }).success
+    ).toBe(false)
   })
 
   it('the list body refuses a missing workspaceId', () => {

@@ -66,7 +66,45 @@ const SAMPLES: Record<string, ReactElement[]> = {
       trailing={[{ glyph: '+', label: 'New session', onPress: noop }]}
     />
   ],
-  Chip: [<ui.Chip key="c" label="Scratch" selected={false} onPress={noop} />],
+  Chip: [
+    <ui.Chip key="c" label="Scratch" selected={false} onPress={noop} />,
+    <ui.Chip key="t" label="Today" selected={false} toggle onPress={noop} />
+  ],
+  DayCell: [
+    <ui.DayCell
+      key="d"
+      day={7}
+      label="Monday, December 7, 2026"
+      today={false}
+      picked={false}
+      disabled={false}
+      onPress={noop}
+    />,
+    <ui.DayCell
+      key="p"
+      day={8}
+      label="Tuesday, December 8, 2026"
+      today
+      picked
+      disabled={false}
+      onPress={noop}
+    />,
+    <ui.DayCell
+      key="f"
+      day={11}
+      label="Friday, December 11, 2026"
+      today={false}
+      picked={false}
+      disabled
+      onPress={noop}
+    />
+  ],
+  CheckRow: [
+    <ui.CheckRow key="a" label="api" checked onPress={noop} />,
+    <ui.CheckRow key="b" label="web" checked={false} endText="Global" onPress={noop} />,
+    <ui.CheckRow key="c" label="db" checked={false} busy onPress={noop} />
+  ],
+  TagChip: [<ui.TagChip key="a" tag={{ name: 'api', color: 'red' }} onRemove={noop} />],
   ConnectionCard: [
     <ui.ConnectionCard
       key="c"
@@ -110,7 +148,8 @@ const NOT_INTERACTIVE = new Set([
   'EmptyState',
   'SectionHeader',
   'PullIndicator',
-  'PullScroll'
+  'PullScroll',
+  'TagChipRow'
 ])
 const HOOKS = new Set(['useColors', 'withAlpha', 'useSafeAreaInsets'])
 

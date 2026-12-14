@@ -8,6 +8,7 @@
 //    the desktop types these. Same word, same value; `copy.test.ts` checks each still appears in
 //    its desktop owner file, so a desktop rename turns it red.
 import { REMOTE_TERMS } from '@shared/copy/remoteTerms'
+import { GLOBAL_LABEL, TAGS_LABEL } from '@shared/copy/tagTerms'
 
 export const DESKTOP_WORDS = {
   needsYou: 'Needs you',
@@ -32,10 +33,18 @@ export const DESKTOP_WORDS = {
   pastLoadFailed: 'Could not load past sessions',
   noPastInWorkspace: 'No past sessions in this workspace.',
   couldNotOpenSession: 'Could not open the session',
-  pastNotFound: 'That session is no longer in the history',
   pastFolderMissing: 'That folder no longer exists',
-  pastAlreadyOpen: 'That session is already open',
   pastRunningElsewhere: 'This session is running in another terminal. Close it there first'
 } as const
 
-export const WORDS = { ...REMOTE_TERMS, ...DESKTOP_WORDS } as const
+/** The Tags sheet's words. `Tags` and `Global` come from `src/shared/copy/tagTerms.ts`, which
+ *  the desktop reads too; the hint and the empty line are new, same shape as `pairCodeInvalid`. */
+export const TAG_WORDS = {
+  tagsRow: TAGS_LABEL,
+  global: GLOBAL_LABEL,
+  done: 'Done',
+  tagsHint: 'Create and edit tags on the desktop.',
+  tagsEmpty: 'No tags yet. Create and edit tags on the desktop.'
+} as const
+
+export const WORDS = { ...REMOTE_TERMS, ...DESKTOP_WORDS, ...TAG_WORDS } as const

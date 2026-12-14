@@ -92,7 +92,14 @@ describe('the write commands', () => {
 })
 
 describe('the past sessions commands', () => {
-  const row = { id: 'p1', name: 'Fix', cwd: '/p', endedAt: 1700000000000 }
+  const row = {
+    id: 'p1',
+    name: 'Fix',
+    cwd: '/p',
+    endedAt: 1700000000000,
+    tagIds: [],
+    launchedAt: 1699990000000
+  }
 
   it('loadPastSessions sends past.list with the workspace and returns the rows', async () => {
     const client = requester({ sessions: [row] })

@@ -14,7 +14,18 @@ control; a screen composes them and lays them out with `View`.
 - **Touch targets are at least 48 dp, with 8 dp between neighbours.** A small visual gets a 48 dp
   row (`Chip`) or `hitSlop` (`Switch`). Sensor: `mobile/src/ui/touchTarget.test.tsx` renders every
   primitive exported from `mobile/src/ui/index.ts` and fails on a pressable under 48 dp or a primitive with
-  no sample. The 8 dp gap: Prose only.
+  no sample. The 8 dp gap: Prose only. One exception: the filter sheet's day grid puts 7 `DayCell`s of
+  at least 48 dp edge to edge (336 dp, the tight body of a 360 dp window), centred on a wider window and
+  scrolling sideways on a narrower one. The cell's 48 dp size: `touchTarget.test.tsx` (its `DayCell`
+  samples); the centring: `mobile/src/screens/DayGrid.center.test.tsx`; the gap itself is Prose only.
+- **Tag and filter parts:** `CheckRow` is a checkbox row (a filled box when checked, no check glyph; owner
+  pick 2026-12-10; optional `content` drawn in place of the label, which stays the TalkBack name); `TagChip` /
+  `TagChipRow` draw a tag as a coloured pill as wide as its name (one line; pills that do not fit become
+  `+N`, and the first pill always stays, cut with an ellipsis when even it does not fit); `Chip` has a removable variant (the selected look, a
+  trailing `×`, role `button`, `removeLabel`); `DayCell` (`mobile/src/ui/DayCell.tsx`) is the filter
+  sheet's 48 dp day button. Sensor: `mobile/src/ui/CheckRow.test.tsx`, `TagChip.test.tsx`,
+  `TagChip.fit.test.tsx`,
+  `Chip.toggle.test.tsx`, `DayCell.test.tsx` (its states and its picked-cell contrast).
 - **A 4 dp grid; every spacing and size number comes from `tokens.ts`** (`space`, `size`, `touch`,
   `control`; a literal 0 is allowed). Sensor: `mobile/eslint.config.mjs` (`no-restricted-syntax`).
 - **Every colour is a role in `mobile/src/ui/palette.json`**, the owner's palette 2, Geist Mono (dark
@@ -25,6 +36,10 @@ control; a screen composes them and lays them out with `View`.
 - **Text contrast is at least 4.5:1, and 3:1 for large text, icons and outlines**, in both sets.
   Gold on the light ground is only 1.6:1, so the Needs you ring, card border and tab indicator use `needsInk`.
   Sensor: `mobile/src/ui/contrast.test.ts` (every text/background pair a primitive draws).
+- **Tag colours sit beside gold, one set per `TAG_COLORS` name** (`tag<Name>Fill`, `tag<Name>Border`,
+  `tag<Name>Text` in `palette.json`, found by `tagColorRoles`, `mobile/src/ui/tagColors.ts`): text on its
+  fill is at least 4.5:1 and the border at least 3:1 on every ground a chip sits on, in both sets. Sensor:
+  `mobile/src/ui/contrast.tags.test.ts`.
 - **Text follows the system font size: `allowFontScaling` is never turned off.** Type roles are the
   M3 scale in `tokens.ts` (`type`). Sensor: `mobile/eslint.config.mjs`.
 - **Status is told by shape and ring colour as well as the word** (`StatusMark`): Needs you and

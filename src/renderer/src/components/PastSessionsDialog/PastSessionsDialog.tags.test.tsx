@@ -1,5 +1,6 @@
 // Past sessions — the form's Tags row (spec 2026-11-17): the Memory form's tag button and picker,
-// writing through `window.pastSessions.setTags`. A refusal is the dialog's one result toast.
+// writing through `window.pastSessions.setTag`, one call per changed tag. A refusal is the
+// dialog's one result toast.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act } from 'react'
 import { screen, within } from '@testing-library/react'
@@ -31,13 +32,19 @@ const REC: PastSession = {
 }
 
 let r: RenderResult | undefined
-let setTags: ReturnType<typeof vi.fn>
+let setTag: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
-  setTags = vi.fn((id: string, tagIds: string[]) => Promise.resolve([{ ...REC, id, tagIds }]))
+  // Answers the list after the write, as main does, from the record the store holds now.
+  setTag = vi.fn((id: string, tagId: string, on: boolean) => {
+    const held = pastSessionsStore.getState().sessions.find((s) => s.id === id) ?? REC
+    const kept = held.tagIds.filter((t) => t !== tagId)
+    return Promise.resolve([{ ...held, tagIds: on ? [...kept, tagId] : kept }])
+  })
   ;(window as unknown as { pastSessions: unknown }).pastSessions = {
     list: vi.fn(() => Promise.resolve([REC])),
-    setTags
+    setTag,
+    onChanged: () => () => undefined
   }
   act(() => {
     workspacesStore.setState({ workspaces: WS, activeId: 'w1', loaded: true })
@@ -85,37 +92,37 @@ describe('PastSessionsDialog — editing a record’s tags', () => {
     expect(screen.queryByTestId('past-session-tag-picker-row-o')).not.toBeInTheDocument()
   })
 
-  it('picking a tag sends setTags and the chip shows', async () => {
+  it('picking a tag sends setTag and the chip shows', async () => {
     await openPicker()
     act(() => row('a').click())
     await settle()
-    expect(setTags).toHaveBeenCalledWith('sa', ['a'])
+    expect(setTag).toHaveBeenCalledWith('sa', 'a', true)
     expect(find('past-session-form-no-tags')).toBeNull()
     expect(
       within(screen.getByTestId('past-session-form-tags')).getAllByTestId('tag-chip')
     ).toHaveLength(1)
   })
 
-  it('two quick toggles send [a] then [a, b]', async () => {
+  it('two quick toggles send a then b', async () => {
     const first = deferred<PastSession[]>()
-    setTags.mockReturnValueOnce(first.promise)
+    setTag.mockReturnValueOnce(first.promise)
     await openPicker()
     act(() => row('a').click())
     await settle()
-    expect(setTags).toHaveBeenCalledTimes(1)
-    expect(setTags).toHaveBeenLastCalledWith('sa', ['a'])
+    expect(setTag).toHaveBeenCalledTimes(1)
+    expect(setTag).toHaveBeenLastCalledWith('sa', 'a', true)
     // The first bridge call is still open: the second toggle waits its turn in the write chain.
     act(() => row('b').click())
     await settle()
-    expect(setTags).toHaveBeenCalledTimes(1)
+    expect(setTag).toHaveBeenCalledTimes(1)
     first.resolve([{ ...REC, tagIds: ['a'] }])
     await settle()
-    expect(setTags).toHaveBeenCalledTimes(2)
-    expect(setTags).toHaveBeenLastCalledWith('sa', ['a', 'b'])
+    expect(setTag).toHaveBeenCalledTimes(2)
+    expect(setTag).toHaveBeenLastCalledWith('sa', 'b', true)
   })
 
   it('a refused write shows STORE_WRITE_FAILED_COPY as the dialog’s error and the tick reverts', async () => {
-    setTags.mockRejectedValueOnce(new Error('store_write_failed'))
+    setTag.mockRejectedValueOnce(new Error('store_write_failed'))
     await openPicker()
     act(() => row('a').click())
     await settle()
@@ -125,7 +132,7 @@ describe('PastSessionsDialog — editing a record’s tags', () => {
   })
 
   it('a refused write keeps the tags the record already had', async () => {
-    setTags.mockRejectedValueOnce(new Error('store_write_failed'))
+    setTag.mockRejectedValueOnce(new Error('store_write_failed'))
     mockList([{ ...REC, tagIds: ['a'] }])
     await openPicker()
     act(() => row('b').click())
@@ -143,7 +150,7 @@ describe('PastSessionsDialog — editing a record’s tags', () => {
     expect(find('past-session-form-no-tags')).toBeNull()
     act(() => row('a').click())
     await settle()
-    expect(setTags).toHaveBeenCalledWith('sa', [])
+    expect(setTag).toHaveBeenCalledWith('sa', 'a', false)
     expect(find('past-session-form-no-tags')?.textContent).toBe('No tags')
   })
 
@@ -152,12 +159,12 @@ describe('PastSessionsDialog — editing a record’s tags', () => {
     await openPicker()
     act(() => row('b').click())
     await settle()
-    expect(setTags).toHaveBeenCalledWith('sa', ['a', 'b'])
+    expect(setTag.mock.calls).toEqual([['sa', 'b', true]])
   })
 
   it('tag_not_found shows That tag no longer exists.', async () => {
-    setTags.mockRejectedValueOnce(
-      new Error("Error invoking remote method 'pastSessions:setTags': Error: tag_not_found")
+    setTag.mockRejectedValueOnce(
+      new Error("Error invoking remote method 'past-sessions:tag': Error: tag_not_found")
     )
     await openPicker()
     act(() => row('a').click())
@@ -168,13 +175,26 @@ describe('PastSessionsDialog — editing a record’s tags', () => {
     })
   })
 
-  it('the chip shows at click time, before the bridge answers', async () => {
-    const held = deferred<PastSession[]>()
-    setTags.mockReturnValueOnce(held.promise)
+  it.each([
+    ['session_not_found', 'That session is no longer in the history'],
+    ['already_open', 'That session is already open']
+  ])('%s shows its Past refusal copy', async (code, copy) => {
+    setTag.mockRejectedValueOnce(
+      new Error(`Error invoking remote method 'past-sessions:tag': Error: ${code}`)
+    )
     await openPicker()
     act(() => row('a').click())
     await settle()
-    expect(setTags).toHaveBeenCalledTimes(1)
+    expect(dialogToast('sessions')).toMatchObject({ kind: 'error', title: copy })
+  })
+
+  it('the chip shows at click time, before the bridge answers', async () => {
+    const held = deferred<PastSession[]>()
+    setTag.mockReturnValueOnce(held.promise)
+    await openPicker()
+    act(() => row('a').click())
+    await settle()
+    expect(setTag).toHaveBeenCalledTimes(1)
     expect(find('past-session-form-no-tags')).toBeNull()
     expect(
       within(screen.getByTestId('past-session-form-tags')).getAllByTestId('tag-chip')
@@ -191,11 +211,11 @@ describe('PastSessionsDialog — editing a record’s tags', () => {
     ).toHaveLength(1)
     act(() => row('b').click())
     await settle()
-    expect(setTags).toHaveBeenCalledWith('sa', ['a', 'b'])
+    expect(setTag.mock.calls).toEqual([['sa', 'b', true]])
   })
 
   it('a successful toggle after a refused one clears the old error', async () => {
-    setTags.mockRejectedValueOnce(new Error('store_write_failed'))
+    setTag.mockRejectedValueOnce(new Error('store_write_failed'))
     await openPicker()
     act(() => row('a').click())
     await settle()

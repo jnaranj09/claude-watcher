@@ -73,26 +73,24 @@ export type PastSession = z.infer<typeof PastSessionSchema>
 /** `past-sessions:forget` and `past-sessions:open` args. */
 export const PastSessionForgetSchema = z.object({ id: PastSessionIdSchema })
 export type PastSessionForgetRequest = z.infer<typeof PastSessionForgetSchema>
-/** `past-sessions:set-tags` args. Duplicate ids collapse here, so main stores each tag once. */
-export const PastSessionSetTagsSchema = z
-  .object({
-    id: PastSessionIdSchema,
-    tagIds: z.array(TagIdSchema).transform((ids) => [...new Set(ids)])
-  })
-  .strict()
-export type PastSessionSetTagsRequest = z.infer<typeof PastSessionSetTagsSchema>
+/** `past-sessions:changed` payload (main → renderer): empty. It carries no record (names and
+ *  folders are operator text); an open Past page lists again through `past-sessions:list`. */
+export const PastSessionsChangedSchema = z.object({}).strict()
 export const PastSessionOpenSchema = z.object({ id: PastSessionIdSchema })
 export type PastSessionOpenRequest = z.infer<typeof PastSessionOpenSchema>
 
-/** A Past session as the phone sees it. State only: the phone never gets the workspace, tags,
- *  transcript path or memory. `.strict()`, so a field added to the record never reaches the phone
+/** A Past session as the phone sees it. State only: the phone never gets the workspace,
+ *  transcript path or memory. Its tag ids and launch time are sent on purpose (phone tags and
+ *  filters, owner 2026-12-10). `.strict()`, so a field added to the record never reaches the phone
  *  by accident. Never logged (name and folder are operator text). */
 export const RemotePastSessionSchema = z
   .object({
     id: PastSessionIdSchema,
     name: SessionNameSchema,
     cwd: z.string().min(1),
-    endedAt: z.number().int().nonnegative()
+    endedAt: z.number().int().nonnegative(),
+    tagIds: z.array(TagIdSchema),
+    launchedAt: z.number()
   })
   .strict()
 export type RemotePastSession = z.infer<typeof RemotePastSessionSchema>

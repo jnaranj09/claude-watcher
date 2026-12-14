@@ -11,13 +11,24 @@
 // `<Dialog visible={false} title="" />`), takes no touches, is hidden from TalkBack, and back or the
 // scrim do nothing more.
 // Under reduced motion a close unmounts at once.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+  type Ref
+} from 'react'
+import {
+  AccessibilityInfo,
+  findNodeHandle,
   KeyboardAvoidingView,
   Modal,
   Pressable,
   ScrollView,
   View,
+  type Text as NativeText,
   useWindowDimensions
 } from 'react-native'
 import Animated, {
@@ -40,6 +51,22 @@ export interface DialogProps {
   variant?: 'dialog' | 'sheet'
   children?: ReactNode
   actions?: ReactNode
+  /** A fixed line under the title, outside the scroll, a polite live region (the filter count). */
+  subtitle?: string
+  /** A 1 dp `outlineVar` line above the actions. */
+  dividedActions?: boolean
+  /** Android back calls this instead of `onDismiss` (a mode returns to its menu); the scrim still dismisses. */
+  onBack?: () => void
+  /** The body's side padding: `space.xxl` (default) or `space.md` (a 7 x 48 dp day grid fits 360 dp). */
+  inset?: 'default' | 'tight'
+  /** TalkBack focus goes to the subtitle once the panel shows with this on (a mode opened). */
+  focusSubtitle?: boolean
+  /** A handle to the body's scroll, for a caller that puts it back where it was (a mode's return). */
+  bodyRef?: Ref<ComponentRef<typeof ScrollView>>
+  /** The body's scroll offset as it moves. */
+  onBodyScroll?: (y: number) => void
+  /** The body's content height when it changes (a hidden part shown again has been laid out). */
+  onBodyContentSize?: (height: number) => void
 }
 
 type Variant = 'dialog' | 'sheet'
@@ -49,6 +76,9 @@ interface DialogPayload {
   children: ReactNode
   actions: ReactNode
   variant: Variant
+  subtitle: string | undefined
+  dividedActions: boolean
+  inset: 'default' | 'tight'
 }
 
 /** The spec's Dialog table: `hidden` has no Modal; every other phase holds what the panel shows. */
@@ -65,7 +95,10 @@ function samePayload(a: DialogPayload, b: DialogPayload): boolean {
     a.title === b.title &&
     a.children === b.children &&
     a.actions === b.actions &&
-    a.variant === b.variant
+    a.variant === b.variant &&
+    a.subtitle === b.subtitle &&
+    a.dividedActions === b.dividedActions &&
+    a.inset === b.inset
   )
 }
 
@@ -94,15 +127,40 @@ export function Dialog({
   onDismiss,
   variant = 'dialog',
   children,
-  actions
+  actions,
+  subtitle,
+  dividedActions = false,
+  onBack,
+  inset = 'default',
+  focusSubtitle = false,
+  bodyRef,
+  onBodyScroll,
+  onBodyContentSize
 }: DialogProps): React.JSX.Element {
   const c = useColors()
   const reduced = useReducedMotion()
   const { height } = useWindowDimensions()
-  const props: DialogPayload = { title, children, actions, variant }
+  const props: DialogPayload = {
+    title,
+    children,
+    actions,
+    variant,
+    subtitle,
+    dividedActions,
+    inset
+  }
   const [state, setState] = useState<DialogPhase>(() => nextPhase(HIDDEN, visible, props, reduced))
   const next = nextPhase(state, visible, props, reduced)
   if (next !== state) setState(next)
+
+  // A mode that opens (`focusSubtitle`) moves TalkBack to the subtitle once the panel is up.
+  const subtitleRef = useRef<ComponentRef<typeof NativeText>>(null)
+  const panelUp = next.phase === 'entering' || next.phase === 'shown'
+  useEffect(() => {
+    if (!focusSubtitle || !panelUp) return
+    const handle = findNodeHandle(subtitleRef.current)
+    if (handle !== null && handle !== undefined) AccessibilityInfo.setAccessibilityFocus(handle)
+  }, [focusSubtitle, panelUp])
 
   // Each enter or exit gets a number; an animation end only acts if it is still the latest, so the
   // end of an exit that a reopen replaced never hides the new one.
@@ -181,6 +239,13 @@ export function Dialog({
   const dismiss = (): void => {
     if (!leaving) onDismiss()
   }
+  // `onBack` is read live (like `onDismiss`), never part of the payload: a new function each render
+  // would look like a payload change.
+  const back = (): void => {
+    if (leaving) return
+    if (onBack !== undefined) onBack()
+    else onDismiss()
+  }
   const payload = next.phase === 'hidden' ? props : next.payload
   return (
     <Modal
@@ -189,7 +254,7 @@ export function Dialog({
       animationType="none"
       statusBarTranslucent
       navigationBarTranslucent
-      onRequestClose={dismiss}
+      onRequestClose={back}
     >
       <KeyboardAvoidingView
         behavior="padding"
@@ -199,7 +264,14 @@ export function Dialog({
         <Animated.View
           pointerEvents={touches}
           style={[
-            { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: c.scrim },
+            {
+              position: 'absolute',
+              top: 0,
+              bottom: 0,
+              left: 0,
+              right: 0,
+              backgroundColor: c.scrim
+            },
             scrimMotion
           ]}
         >
@@ -247,17 +319,45 @@ export function Dialog({
           <Text variant="titleLarge" accessibilityRole="header">
             {payload.title}
           </Text>
+          {payload.subtitle !== undefined ? (
+            <Text
+              ref={subtitleRef}
+              testID="dialog-subtitle"
+              variant="bodyMedium"
+              tone="onVar"
+              accessibilityLiveRegion="polite"
+            >
+              {payload.subtitle}
+            </Text>
+          ) : null}
           {/* The ScrollView clips its children. A field's width is a fractional px count, and
               Android rounding cut the last column of its right border. The inset (cancelled by
               the negative margin, so content still lines up with the title) keeps the border
               and its 2 dp error/focus outline inside the clip. */}
           <ScrollView
+            ref={bodyRef}
+            testID="dialog-body"
             keyboardShouldPersistTaps="handled"
-            style={{ flexGrow: 0, marginHorizontal: -size.outlineFocus }}
-            contentContainerStyle={{ gap: space.md, paddingHorizontal: size.outlineFocus }}
+            scrollEventThrottle={16}
+            onScroll={(e) => onBodyScroll?.(e.nativeEvent.contentOffset.y)}
+            onContentSizeChange={(_w, h) => onBodyContentSize?.(h)}
+            style={{
+              flexGrow: 0,
+              marginHorizontal: payload.inset === 'tight' ? -space.xxl : -size.outlineFocus
+            }}
+            contentContainerStyle={{
+              gap: space.md,
+              paddingHorizontal: payload.inset === 'tight' ? space.md : size.outlineFocus
+            }}
           >
             {payload.children}
           </ScrollView>
+          {payload.actions !== undefined && payload.dividedActions ? (
+            <View
+              testID="dialog-divider"
+              style={{ height: size.hairline, backgroundColor: c.outlineVar }}
+            />
+          ) : null}
           {payload.actions !== undefined ? (
             <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: space.sm }}>
               {payload.actions}

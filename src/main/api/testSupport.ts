@@ -17,6 +17,7 @@ import type { RemoteSession } from '../../shared/remote/protocol'
 import { LAUNCH_FOLDER_MISSING, type LaunchRequest } from '../pty/launchSession'
 import type { PastSession } from '../../shared/schemas/pastSession'
 import type { PastSessionOpenOutcome } from '../pty/pastSessionOpen'
+import type { TagToggleResult } from '../tags/tagToggle'
 import type { AnyApiCommand, ApiContext } from './registry'
 import { createApiEventHub, type ApiSeam, type ApiSessionEvent } from './apiSeam'
 import { createApiServer, type ApiServer, type ApiServerOptions } from './apiServer'
@@ -99,6 +100,9 @@ export interface FakeContextSeed {
    *  own `folder_missing`, and an `Error` is thrown as given (any other launch failure).
    *  Default `not_found`. */
   openOutcome: PastSessionOpenOutcome | 'throw_folder_missing' | Error
+  /** What `ctx.tagToggle.live` / `.past` answer. Default `session_not_found`. */
+  liveTagOutcome: TagToggleResult
+  pastTagOutcome: TagToggleResult
 }
 
 export function makeFakeContext(over: Partial<FakeContextSeed> = {}): {
@@ -113,6 +117,8 @@ export function makeFakeContext(over: Partial<FakeContextSeed> = {}): {
   serviceCalls: string[]
   /** The record ids `ctx.pastSessions.open` received. */
   openCalls: string[]
+  /** `ctx.tagToggle` calls, as `live:id,tagId,on` / `past:id,tagId,on`. */
+  tagCalls: string[]
 } {
   // `?? makeFakeSeam()` would be wrong here: an EXPLICIT `seam: null` is the no-window case a
   // test is asking for, not an omission to be defaulted away.
@@ -124,6 +130,8 @@ export function makeFakeContext(over: Partial<FakeContextSeed> = {}): {
   const hubLaunches: LaunchRequest[] = []
   const serviceCalls: string[] = []
   const openCalls: string[] = []
+  const tagCalls: string[] = []
+  const notFound: TagToggleResult = { ok: false, code: 'session_not_found' }
   const ctx: ApiContext = {
     seam: () => seam,
     launcher: () => (over.launcher === null ? null : launcher),
@@ -169,11 +177,21 @@ export function makeFakeContext(over: Partial<FakeContextSeed> = {}): {
         return outcome
       }
     },
+    tagToggle: {
+      live: (req) => {
+        tagCalls.push(`live:${req.id},${req.tagId},${String(req.on)}`)
+        return over.liveTagOutcome ?? notFound
+      },
+      past: (req) => {
+        tagCalls.push(`past:${req.id},${req.tagId},${String(req.on)}`)
+        return over.pastTagOutcome ?? notFound
+      }
+    },
     now: () => 1000,
     spawnTimeoutMs: 50,
     log: (m) => log.push(m)
   }
-  return { ctx, seam, launcher, log, hubLaunches, serviceCalls, openCalls }
+  return { ctx, seam, launcher, log, hubLaunches, serviceCalls, openCalls, tagCalls }
 }
 
 /** The bearer every test sends. 64 hex-ish chars, the shape `apiToken.ts` mints. */

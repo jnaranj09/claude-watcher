@@ -154,12 +154,13 @@ export interface LaunchBoardSeam {
   /** Deterministic-attention — the operator viewed this session (markSeen → handleDelta).
    *  Only a YourTurn session demotes; everything else is a quiet reducer no-op. */
   seenLaunched(sessionId: string): void
-  /** Tags — the workspace a card lives in, or undefined for an unknown id. Read-only; feeds the
-   *  `session:set-tags` scope check (T-11). */
+  /** The workspace a card lives in, or undefined for an unknown id. Read-only; feeds the
+   *  `goals:link-task` workspace check (boardWorkspaceOf.ts). */
   workspaceOf(sessionId: string): string | undefined
-  /** Tags — replace a card's tags (setTags → handleDelta). The caller already proved every id
-   *  exists and is visible to the card (parseSessionSetTags). Unknown session id is a quiet
-   *  reducer no-op. Never triggers rules (spec §2.4). */
+  /** Tags — replace a card's tags (setTags → handleDelta). The one caller outside this engine is
+   *  `toggleLiveTag` (tags/tagToggle.ts), which already proved the tag it turns on exists and is
+   *  visible to the card (`checkTagAttachable`). Unknown session id is a quiet reducer no-op.
+   *  Never triggers rules (spec §2.4). */
   setTagsLaunched(sessionId: string, tagIds: readonly string[]): void
   /** Tags — the catalog changed (a tag deleted or re-scoped): strip every tag a card can no longer
    *  see (staleTagEdits → setTags → handleDelta), spec §1.4. */

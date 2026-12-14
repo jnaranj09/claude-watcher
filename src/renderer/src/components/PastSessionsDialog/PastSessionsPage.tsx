@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState, type FormEvent, type JSX } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { PastSession, Tag, Workspace } from '../../../../shared/ipc/contract'
+import { TAGS_LABEL } from '../../../../shared/copy/tagTerms'
 import { PAST_SESSIONS_MAX } from '../../../../shared/schemas/pastSession'
 import { PAST_SESSIONS_TERMS } from '../../copy/terms'
 import { ManageDialog, useManageDialogContext } from '../ManageDialog/ManageDialog'
@@ -24,7 +25,8 @@ import { SearchIcon } from '../Icon/MenuIcons'
 import { TextInput } from '../TextInput/TextInput'
 import { WorkspaceLabel } from '../WorkspaceLabel/WorkspaceLabel'
 import { folderName } from '../../lib/filterCopy'
-import { effectiveFilters, type FilterType, type SessionFilters } from '../../lib/sessionFilters'
+import { effectiveFilters, type SessionFilters } from '../../lib/sessionFilters'
+import { folderOptions, pastView, PAST_FILTER_TYPES } from '../../../../shared/filters/pastFilters'
 import { RailFilter } from '../SessionsDialog/RailFilter'
 import { railTags, type ScopedFilters } from '../SessionsDialog/railFilters'
 import { boardStore, selectPastSessionTarget, useBoard } from '../../stores/boardStore'
@@ -45,13 +47,12 @@ import {
   openPastSession,
   selectPastSessions,
   selectPastSessionsLoaded,
-  setPastSessionTags,
+  setPastSessionTag,
+  setPastSessionsPageOpen,
   pastSessionsStore,
   usePastSessions
 } from '../../stores/pastSessionsStore'
 import {
-  filterPastByFilters,
-  filterPastByName,
   filterPastByScope,
   openOrFocusPast,
   pastMemoryLine,
@@ -64,9 +65,6 @@ import {
 } from './pastSessionsView'
 
 import styles from './PastSessionsDialog.module.css'
-
-/** The types the Past page offers, in pill order: the board's, plus Ended. */
-const PAST_TYPES: readonly FilterType[] = ['tag', 'folder', 'launched', 'ended']
 
 export function PastSessionsPage({
   scope,
@@ -108,6 +106,13 @@ export function PastSessionsPage({
     }
   }, [loadGeneration])
 
+  // While this page is open, a change to the listed records (a phone edit, an exit, a Forget
+  // elsewhere) lists again (spec 2026-12-10, I14; the push is subscribed once in main.tsx).
+  useEffect(() => {
+    setPastSessionsPageOpen(true)
+    return () => setPastSessionsPageOpen(false)
+  }, [])
+
   // Focus once, on mount — a Retry must not pull focus back to the search box.
   useEffect(() => {
     searchRef.current?.focus()
@@ -127,10 +132,12 @@ export function PastSessionsPage({
   const filters = memory.read('past', pastScope)
   const setFilters = (next: SessionFilters): void => memory.write('past', pastScope, next)
   const offeredTags = railTags(tags, pastScope)
-  const shown = effectiveFilters(filters, new Set(offeredTags.map((t) => t.id)))
+  const visibleTagIds = new Set(offeredTags.map((t) => t.id))
+  const shown = effectiveFilters(filters, visibleTagIds)
   const scoped = filterPastByScope(sessions, pastScope)
-  const listed = filterPastByFilters(filterPastByName(scoped, query), shown, now())
-  const folders = [...new Set(scoped.map((s) => s.cwd))]
+  const listed = pastView({ rows: scoped, query, filters, visibleTagIds, now: now() })
+  // The shared folder list the phone's filter sheet offers too (one owner).
+  const folders = folderOptions(scoped).map((f) => f.path)
   const selected = sessions.find((s) => s.id === dialog.state.selectedId) ?? null
 
   // The record this open started on: selected when the history lists it, with the scope on its
@@ -218,7 +225,7 @@ export function PastSessionsPage({
             }
             filters={shown}
             onChange={setFilters}
-            types={PAST_TYPES}
+            types={PAST_FILTER_TYPES}
             tags={offeredTags}
             folders={folders}
             now={now}
@@ -352,8 +359,9 @@ function useEpisode(episodeId: string | null): Episode | null {
  *  times, then what memory kept from the session (PICK.md look 2: the `Memory:` line as a label,
  *  the episode's title as a value and its body as a wrapping paragraph; no colour for any state).
  *  Tags are the one editable field: the shared `TagRowField` (the Memory form's too), writing
- *  through `setSessionTags` to `window.pastSessions.setTags` (a refusal is the dialog's result
- *  toast; any edit clears the last one). The name changes on the live card after Open. */
+ *  through `setSessionTags` to `window.pastSessions.setTag`, one call per changed tag (a refusal
+ *  is the dialog's result toast; any edit clears the last one). The name changes on the live card
+ *  after Open. */
 function PastSessionDetails({
   session,
   workspaces,
@@ -403,7 +411,7 @@ function PastSessionDetails({
           tone={workspace?.color ?? 'orphan'}
         />
       </p>
-      <ManageDialog.Label>Tags</ManageDialog.Label>
+      <ManageDialog.Label>{TAGS_LABEL}</ManageDialog.Label>
       <TagRowField
         shownTags={shownTags}
         offeredTags={offeredTags}
@@ -412,7 +420,7 @@ function PastSessionDetails({
         onChange={(next) => {
           setError(null) // editing a field clears the last error (design.md)
           void setSessionTags(session.id, next, readRecordTags, {
-            write: setPastSessionTags,
+            write: setPastSessionTag,
             onError: (err) => setError(pastSessionTagsErrorMessage(err))
           })
         }}

@@ -4,6 +4,9 @@ import { metricsJunit } from '../tools/gate/metricsJunit.mjs'
 
 const here = (p: string): string => fileURLToPath(new URL(p, import.meta.url))
 
+/** Built with a fixed zone: the `zone-berlin` project runs them, the default project skips them. */
+const ZONE_TESTS = 'src/**/*.zone.test.{ts,tsx}'
+
 // Node environment: the connection layer is plain TypeScript (the native module is injected), so
 // no React Native runtime is needed. `zod` is aliased to this app's copy so the shared schemas and
 // `frames.ts` see one zod, as Metro does (metro.config.js). The UI tests render the primitives with
@@ -40,13 +43,39 @@ export default defineConfig({
     ]
   },
   test: {
-    name: 'mobile',
     // RPMS metrics (bootstrap T20): a JUnit report in METRICS_DIR when the local gate sets it.
     ...metricsJunit('tests-mobile.xml'),
-    environment: 'node',
-    pool: 'threads',
-    allowOnly: false,
-    restoreMocks: true,
-    include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.ts', 'modules/**/*.test.ts']
+    // `pool`, `allowOnly` and `restoreMocks` are set in EACH project: a root-level one does not
+    // reach inline projects (the root `vitest.config.ts` pattern).
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'mobile',
+          environment: 'node',
+          pool: 'threads',
+          allowOnly: false,
+          restoreMocks: true,
+          include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.ts', 'modules/**/*.test.ts'],
+          exclude: [ZONE_TESTS, '**/node_modules/**']
+        }
+      },
+      {
+        // Tests that need a clock-change zone (`*.zone.test.tsx`: the day grid near midnight). It
+        // runs in `forks` with `env.TZ`: every worker thread shares the runner process's zone, so
+        // a TZ set in a thread (or `env` on a threads project) never takes effect.
+        extends: true,
+        test: {
+          name: 'zone-berlin',
+          environment: 'node',
+          pool: 'forks',
+          allowOnly: false,
+          restoreMocks: true,
+          env: { TZ: 'Europe/Berlin' },
+          include: [ZONE_TESTS],
+          exclude: ['**/node_modules/**']
+        }
+      }
+    ]
   }
 })
