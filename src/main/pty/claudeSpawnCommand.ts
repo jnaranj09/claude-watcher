@@ -234,9 +234,9 @@ export function claudeSpawnCommand(
       model: request.flags.model,
       permissionMode: request.flags.permissionMode,
       effort: request.flags.effort,
-      // The programmatic API threads the template's filled-in prompt through here (it rode
-      // the durable launch recipe from `launchService.launch`); the in-app launch flows carry
-      // none, so for them the composed command stays byte-identical to before.
+      // A template launch's filled-in prompt arrives here (it rode the durable launch recipe from
+      // `launchService.launch`), only on the first spawn: `mintSpawn` passes null on a Reopen.
+      // A launch with no prompt composes the same command as before.
       initialPrompt: request.initialPrompt,
       // Past sessions (D-1) — a resume composes `claude --resume <id>` instead (claudeBin.ts
       // keeps `-n` (R3) and drops the template flags and the positional prompt for that form).

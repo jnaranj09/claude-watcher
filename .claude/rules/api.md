@@ -78,7 +78,8 @@ export const sessionsGetCommand = defineCommand({
 - **Prompt is never the caller's:** template `initialPrompt` with `$1..$n` from `args`
   (`shared/prompt/expand.ts`); each value checked against `maxLength` and anchored regex
   (`compileParamPattern`); miss → 400 `arg_invalid` path `args.<i>`. Passed as positional
-  `[prompt]`, last in `composeClaudeCommand`. In-app launches don't use it in v1.
+  `[prompt]`, last in `composeClaudeCommand`. Only the first spawn passes it: a Reopen starts claude without it
+  (`mintSpawn`).
 - **Create refusal order:** 400s → 409 `folder_missing` (UX-11) → 503 `claude_version` (no desktop
   box; refusal reused 30 s, `createClaudeVersionGate`, R25) → 503 `hooks_unavailable`
   (`ctx.hooksListening()`, SEC-6). A create needs no window (main owns the pty); `no_window` only without a hub (SMOKE).
