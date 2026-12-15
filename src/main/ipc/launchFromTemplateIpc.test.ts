@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { handleLaunchFromTemplate } from './launchFromTemplateIpc'
+import { handleLaunchFromTemplate, launchFromTemplateRequest } from './launchFromTemplateIpc'
 import { TEMPLATE_ERROR } from '../persistence/templates'
 import type { Template } from '../../shared/schemas/template'
 
@@ -77,5 +77,52 @@ describe('handleLaunchFromTemplate — the desktop door', () => {
     }
     expect(caught).toBeInstanceOf(Error)
     expect((caught as Error).message).toBe(code)
+  })
+})
+
+describe('launchFromTemplateRequest — the door order', () => {
+  const door = (
+    template: Template,
+    allowsLaunch: boolean
+  ): {
+    launchAndSpawn: ReturnType<typeof vi.fn>
+    deps: Parameters<typeof launchFromTemplateRequest>[1]
+  } => {
+    const launchAndSpawn = vi.fn(() => ({ terminalId: 'term-1', workspaceId: 'default' }))
+    return {
+      launchAndSpawn,
+      deps: {
+        ...deps(template),
+        inApp: { allowsLaunch: () => allowsLaunch, log: vi.fn() },
+        launchAndSpawn
+      }
+    }
+  }
+
+  it('an old claude with a broken prompt throws the plan code, not claude_version, and never spawns', () => {
+    const { deps: d, launchAndSpawn } = door(BROKEN, false)
+    expect(() => launchFromTemplateRequest(arg({ kind: 'run', args: [] }), d)).toThrow(
+      /^template_prompt_broken$/
+    )
+    expect(launchAndSpawn).not.toHaveBeenCalled()
+  })
+
+  it('an old claude with a good plan throws claude_version and never spawns', () => {
+    const { deps: d, launchAndSpawn } = door(WITH_PROMPT, false)
+    expect(() => launchFromTemplateRequest(arg({ kind: 'run', args: ['bug'] }), d)).toThrow(
+      /^claude_version$/
+    )
+    expect(launchAndSpawn).not.toHaveBeenCalled()
+  })
+
+  it('a good plan on an allowed claude spawns the planned request and answers its ids', () => {
+    const { deps: d, launchAndSpawn } = door(WITH_PROMPT, true)
+    expect(launchFromTemplateRequest(arg({ kind: 'run', args: ['bug'] }), d)).toEqual({
+      terminalId: 'term-1',
+      workspaceId: 'default'
+    })
+    expect(launchAndSpawn).toHaveBeenCalledWith(
+      expect.objectContaining({ templateId: 'tpl', initialPrompt: 'fix bug' })
+    )
   })
 })

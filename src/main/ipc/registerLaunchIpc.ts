@@ -28,7 +28,7 @@ import type { TemplatesStore } from '../persistence/templates'
 import type { ShortcutsStore } from '../persistence/shortcuts'
 import type { PastSessionsStore } from '../persistence/pastSessions'
 import type { TagsStore } from '../persistence/tags'
-import { handleLaunchFromTemplate } from './launchFromTemplateIpc'
+import { launchFromTemplateRequest } from './launchFromTemplateIpc'
 import type { ClaudeLaunchFlags, LaunchRequest } from '../pty/launchSession'
 // Story 3.2 (FR-11) — the in-app LAUNCH flow built ON TOP of the Story-3.1 terminal: the raw
 // `claude` launch service (reuses the terminal manager + ptyFactory) + the per-run launched-set it
@@ -507,18 +507,17 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
   })
 
   // session:launch-from-template — resolve the template and plan its prompt FIRST (untrusted arg →
-  // main-owned cwd/model/permissionMode and the prompt, via handleLaunchFromTemplate; throws
-  // template_not_found or a plan code), then run the SAME version gate as session:launch before
-  // anything spawns.
+  // main-owned cwd/model/permissionMode and the prompt; throws template_not_found or a plan code),
+  // then run the SAME version gate as session:launch before anything spawns
+  // (launchFromTemplateRequest, which its main-unit test holds to that order).
   ipc.handle(CH.sessionLaunchFromTemplate, (_event, raw: unknown) => {
     if (launchService === null) throw new Error('launch service not initialized')
-    const req = handleLaunchFromTemplate(raw, {
+    const { terminalId, workspaceId } = launchFromTemplateRequest(raw, {
       templates: requireTemplatesStore(),
-      shortcuts: requireShortcutsStore()
+      shortcuts: requireShortcutsStore(),
+      inApp: IN_APP_LAUNCH_DEPS,
+      launchAndSpawn
     })
-    const { terminalId, workspaceId } = runInAppLaunch(IN_APP_LAUNCH_DEPS, () =>
-      launchAndSpawn(req)
-    )
     // Workspaces — same reasoning as session:launch above.
     return { terminalId, workspaceId }
   })
