@@ -1,6 +1,8 @@
-// Attention reminders — the ONE place the reminder timing math lives. Pure; imported by main
-// (the scheduler, src/main/kde/attentionReminders.ts) and by the renderer (the Settings helper
-// line), so the popups and the line that describes them cannot disagree.
+// Attention reminders — the ONE place the reminder timing math and the reminder's wait words
+// live. Pure; imported by main (the scheduler, src/main/kde/attentionReminders.ts; the desktop
+// popup, src/main/kde/notifications.ts), by the renderer (the Settings helper line) and, through
+// src/shared/copy/remoteTerms.ts, by the phone app, so the popups, the phone reminder and the
+// line that describes them cannot disagree. Keep it free of electron and Node imports.
 //
 // Reminder k (1-based) waits first × 2^(k−1) minutes after reminder k−1 (reminder 0 = the moment
 // the session became blocked). So reminder k lands first × (2^k − 1) minutes into the wait: with

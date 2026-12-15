@@ -242,7 +242,6 @@ export interface SessionEngineDeps {
   }
 }
 
-/** The parts the engine built, for the hub (hub/sessionHub.ts) to hand out. */
 /** One desktop reminder, as the phone feed gets it (spec 2026-12-15-phone-reminders-design.md):
  *  the session's name, its pending tool and how long it has waited. Never its path or the tool's
  *  detail: the phone shows only what its first alert shows. Main-internal, not an IPC type. */
@@ -253,6 +252,7 @@ export interface PhoneReminder {
   waitedMs: number
 }
 
+/** The parts the engine built, for the hub (hub/sessionHub.ts) to hand out. */
 export interface SessionEngine {
   board: LaunchBoardSeam
   api: ApiSeam
