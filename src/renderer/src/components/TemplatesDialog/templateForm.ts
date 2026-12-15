@@ -2,6 +2,7 @@
 // into a TemplateSaveRequest, dirtiness, and the copy for IPC error codes. No React, no store.
 import { STORE_WRITE_FAILED } from '../../../../shared/schemas/storageHealth'
 import { STORE_WRITE_FAILED_COPY } from '../../lib/storageHealthCopy'
+import type { ArgRule } from '../../../../shared/schemas/argRule'
 import { scanPlaceholders, type Shortcut } from '../../../../shared/schemas/shortcut'
 import {
   qualifiesForTemplate,
@@ -200,87 +201,106 @@ export type DraftValidation =
   | { ok: true; request: TemplateSaveRequest }
   | { ok: false; error: string }
 
+type Failure = { ok: false; error: string }
+const fail = (error: string): Failure => ({ ok: false, error })
+
+function modelOf(draft: TemplateDraft): string | null {
+  if (draft.modelChoice === 'default') return null
+  return draft.modelChoice === 'custom' ? draft.customModel.trim() : draft.modelChoice
+}
+
+/** The shortcut source sends only the link: the typed prompt and rows stay in the form, unsent.
+ *  `undefined` is also "nothing picked" for an inline draft. */
+function pickedShortcut(
+  draft: TemplateDraft,
+  shortcuts: readonly Shortcut[]
+): Shortcut | undefined {
+  return draft.promptSource === 'shortcut'
+    ? shortcuts.find((s) => s.id === draft.promptShortcutId)
+    : undefined
+}
+
+// Programmatic API — a blank box is NO prompt (null), never an empty string the schema would
+// refuse. Every prompt-shape rule the form can explain itself is checked here, before the
+// rows: a leading `-` would reach claude as a flag, `$*` is an unconstrained rest with no rule
+// to validate it against, and a GAP (`$1 $3`) is a dead end — the rows are drawn by COUNT, so
+// the form would offer `$1`/`$2` for a prompt that says `$1`/`$3`, and the only refusal left
+// would be the schema's continuity refine, whose issue path is `initialPrompt` (i.e. the
+// length/control-character sentence, naming nothing). Say which number is missing instead.
+function promptOf(draft: TemplateDraft): string | null {
+  return draft.promptSource === 'shortcut' || draft.initialPrompt.trim().length === 0
+    ? null
+    : draft.initialPrompt
+}
+
+function promptShapeError(prompt: string): string | null {
+  const scan = scanPlaceholders(prompt)
+  if (prompt.startsWith('-') || scan.rest) return PROMPT_SHAPE_ERROR
+  for (let n = 1; n <= scan.numbers.size; n++) {
+    if (scan.numbers.has(n)) continue
+    const highest = Math.max(...scan.numbers)
+    return `The prompt uses $${highest} but not $${n}. Number the placeholders from $1 with no gaps.`
+  }
+  return null
+}
+
+/** One row's rule, or the reason it is not one. `n` is the placeholder number the operator sees. */
+function rowRule(row: ParamDraft, n: number): { rule: ArgRule } | Failure {
+  if (row.label.trim().length === 0) return fail(`Give parameter $${n} a label.`)
+  if (!isRowComplete(row) || (!row.anyText && compileParamPattern(row.pattern) === null)) {
+    return fail(`Parameter $${n}: the pattern does not compile.`)
+  }
+  const rule = rowToRule(row)
+  if (
+    !Number.isInteger(rule.maxLength) ||
+    rule.maxLength < 1 ||
+    rule.maxLength > TEMPLATE_PARAM_VALUE_MAX_LENGTH
+  ) {
+    return fail(`Parameter $${n}: max length must be 1–${TEMPLATE_PARAM_VALUE_MAX_LENGTH}.`)
+  }
+  return { rule }
+}
+
+/** One row per `$n`, read in prompt order so the error names the placeholder the operator sees.
+ *  A missing row (the prompt grew before the form re-rendered) reads as an empty one. */
+function rulesOf(prompt: string, rows: readonly ParamDraft[]): ArgRule[] | Failure {
+  const params: ArgRule[] = []
+  const count = placeholderCount(prompt)
+  for (let i = 0; i < count; i++) {
+    const row = rows[i] ?? { label: '', pattern: '', maxLength: '', anyText: false }
+    const result = rowRule(row, i + 1)
+    if ('ok' in result) return result
+    params.push(result.rule)
+  }
+  return params
+}
+
 export function validateDraft(
   draft: TemplateDraft,
   shortcuts: readonly Shortcut[] = []
 ): DraftValidation {
-  if (draft.name.trim().length === 0) return { ok: false, error: 'Name is required.' }
-  if (draft.cwd.length === 0) return { ok: false, error: 'Pick a folder.' }
+  if (draft.name.trim().length === 0) return fail('Name is required.')
+  if (draft.cwd.length === 0) return fail('Pick a folder.')
   if (draft.modelChoice === 'custom' && draft.customModel.trim().length === 0) {
-    return { ok: false, error: 'Type a model name, or pick one from the list.' }
+    return fail('Type a model name, or pick one from the list.')
   }
-  const model =
-    draft.modelChoice === 'default'
-      ? null
-      : draft.modelChoice === 'custom'
-        ? draft.customModel.trim()
-        : draft.modelChoice
-  // The shortcut source sends only the link: the typed prompt and rows stay in the form, unsent.
-  const picked =
-    draft.promptSource === 'shortcut'
-      ? shortcuts.find((s) => s.id === draft.promptShortcutId)
-      : undefined
+  const picked = pickedShortcut(draft, shortcuts)
   if (
     draft.promptSource === 'shortcut' &&
     (picked === undefined || !qualifiesForTemplate(picked, draft.workspaceId).ok)
   ) {
-    return { ok: false, error: PICK_SHORTCUT_HINT }
+    return fail(PICK_SHORTCUT_HINT)
   }
-  // Programmatic API — a blank box is NO prompt (null), never an empty string the schema would
-  // refuse. Every prompt-shape rule the form can explain itself is checked here, before the
-  // rows: a leading `-` would reach claude as a flag, `$*` is an unconstrained rest with no rule
-  // to validate it against, and a GAP (`$1 $3`) is a dead end — the rows are drawn by COUNT, so
-  // the form would offer `$1`/`$2` for a prompt that says `$1`/`$3`, and the only refusal left
-  // would be the schema's continuity refine, whose issue path is `initialPrompt` (i.e. the
-  // length/control-character sentence, naming nothing). Say which number is missing instead.
-  const prompt =
-    draft.promptSource === 'shortcut' || draft.initialPrompt.trim().length === 0
-      ? null
-      : draft.initialPrompt
-  const scan = prompt === null ? null : scanPlaceholders(prompt)
-  if (prompt !== null && scan !== null) {
-    if (prompt.startsWith('-') || scan.rest) return { ok: false, error: PROMPT_SHAPE_ERROR }
-    for (let n = 1; n <= scan.numbers.size; n++) {
-      if (scan.numbers.has(n)) continue
-      const highest = Math.max(...scan.numbers)
-      return {
-        ok: false,
-        error: `The prompt uses $${highest} but not $${n}. Number the placeholders from $1 with no gaps.`
-      }
-    }
-  }
-  const params: TemplateSaveRequest['params'] = []
-  if (prompt !== null) {
-    // One row per `$n`, read in prompt order so the error names the placeholder the operator
-    // sees. A missing row (the prompt grew before the form re-rendered) reads as an empty one.
-    const count = placeholderCount(prompt)
-    for (let i = 0; i < count; i++) {
-      const row = draft.params[i] ?? { label: '', pattern: '', maxLength: '', anyText: false }
-      if (row.label.trim().length === 0) {
-        return { ok: false, error: `Give parameter $${i + 1} a label.` }
-      }
-      if (!isRowComplete(row) || (!row.anyText && compileParamPattern(row.pattern) === null)) {
-        return { ok: false, error: `Parameter $${i + 1}: the pattern does not compile.` }
-      }
-      const rule = rowToRule(row)
-      if (
-        !Number.isInteger(rule.maxLength) ||
-        rule.maxLength < 1 ||
-        rule.maxLength > TEMPLATE_PARAM_VALUE_MAX_LENGTH
-      ) {
-        return {
-          ok: false,
-          error: `Parameter $${i + 1}: max length must be 1–${TEMPLATE_PARAM_VALUE_MAX_LENGTH}.`
-        }
-      }
-      params.push(rule)
-    }
-  }
+  const prompt = promptOf(draft)
+  const shapeError = prompt === null ? null : promptShapeError(prompt)
+  if (shapeError !== null) return fail(shapeError)
+  const params = prompt === null ? [] : rulesOf(prompt, draft.params)
+  if ('ok' in params) return params
   const candidate: TemplateSaveRequest = {
     ...(draft.id !== null ? { id: draft.id } : {}),
     name: draft.name,
     cwd: draft.cwd,
-    model,
+    model: modelOf(draft),
     permissionMode: draft.permissionChoice === 'default' ? null : draft.permissionChoice,
     effort: draft.effortChoice === 'default' ? null : draft.effortChoice,
     // Workspaces — round-tripped from the draft (toDraft copied it from the base template; a
@@ -296,7 +316,7 @@ export function validateDraft(
   const parsed = TemplateSaveSchema.safeParse(candidate)
   if (parsed.success) return { ok: true, request: parsed.data }
   const field = String(parsed.error.issues[0]?.path[0] ?? '')
-  return { ok: false, error: FIELD_ERRORS[field] ?? FALLBACK_ERROR }
+  return fail(FIELD_ERRORS[field] ?? FALLBACK_ERROR)
 }
 
 /** Compares the NORMALIZED drafts, so whitespace-only edits do not count. */
