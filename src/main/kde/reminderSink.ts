@@ -2,12 +2,12 @@
 // calls when a series fires, extracted out of `src/main/index.ts` into a small pure factory so it
 // is tested directly instead of only via a copy of its body living in a test fixture.
 //
-// Behavior is byte-for-byte what the inline callback did: (a) the SAME launched-only gate as the
-// first alert (Story 3.3 — one membership rule for every attention consumer), (b) push the OS
-// popup via `notifier.remind`, (c) re-check the window per send, (d) validate-at-source before the
-// renderer-facing push (`.claude/rules/zod-boundaries.md`: main → renderer delta = validate at
-// source), dropping + logging PATH + CODE ONLY on a miss (never a session value — Guardrail #6),
-// (e) `send` the validated payload.
+// Behavior: (a) the SAME launched-only gate as the first alert (Story 3.3 — one membership rule
+// for every attention consumer), then the phone feed `toPhone` (spec 2026-12-15, before the
+// desktop viewing gate), (b) push the OS popup via `notifier.remind`, (c) re-check the window per
+// send, (d) validate-at-source before the renderer-facing push (`.claude/rules/zod-boundaries.md`:
+// main → renderer delta = validate at source), dropping + logging PATH + CODE ONLY on a miss (never
+// a session value — Guardrail #6), (e) `send` the validated payload.
 import { AttentionReminderSchema } from '../../shared/schemas/watchDelta'
 import type { AttentionReminderPayload } from '../../shared/ipc/contract'
 import type { Session } from '../../shared/schemas/session'

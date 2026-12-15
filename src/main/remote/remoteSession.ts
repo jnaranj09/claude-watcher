@@ -5,9 +5,10 @@
 // reaches this file (`closeAll` removes the 'message' listeners before `close()`, T-P1).
 //
 // Per socket: `hello` (version check) → `welcome` → `state.snapshot`, then `state.delta` for each
-// board delta the desktop board also gets and `alert` for each session that enters Needs you
-// (unless the phone is viewing it). `files.offers` (the offer list, at most `OFFERS_FRAME_MAX`,
-// newest first) follows the snapshot and is sent again on every offer-store change. `tags` (the
+// board delta the desktop board also gets and `alert` for each session that enters Needs you and
+// for each desktop reminder of it (unless the phone is viewing it). `files.offers` (the offer
+// list, at most `OFFERS_FRAME_MAX`, newest first) follows the snapshot and is sent again on every
+// offer-store change. `tags` (the
 // whole tag list, at most `TAGS_FRAME_MAX`) follows `files.offers` and is sent again on every
 // tags-store change. `past.changed` (no payload) says the Past store's listed records changed; it is
 // coalesced per socket (`PAST_CHANGED_WINDOW_MS`). The pushes write nothing; rpc commands run
@@ -69,6 +70,7 @@ export interface RemoteSessionDeps {
     | 'remoteSessions'
     | 'onBoardEvent'
     | 'onRaised'
+    | 'onReminded'
     | 'setRemoteViewer'
     | 'terminalIdFor'
     | 'sessionIdForTerminal'
@@ -349,6 +351,14 @@ export function createRemoteSessions(
         sendError('unknown_terminal')
     }
 
+    /** The ONE owner of the phone's alert frame and its skip rule (CUJ 7): never for the terminal
+     *  the phone is viewing NOW (read at send time), nor for a session with no terminal. */
+    function sendAlert(sessionId: string, title: string, body: string): void {
+      const terminalId = deps.hub.terminalIdFor(sessionId)
+      if (terminalId === null || terminalId === viewing) return
+      send({ type: 'alert', terminalId, sessionId, kind: 'needs-you', title, body })
+    }
+
     function subscribe(): void {
       off.push(
         deps.hub.onBoardEvent(({ event }) => {
@@ -372,19 +382,18 @@ export function createRemoteSessions(
           }
           send({ type: 'state.delta', delta: r.data })
         }),
-        deps.hub.onRaised((raised) => {
-          const terminalId = deps.hub.terminalIdFor(raised.id)
-          // The phone's own skip rule (CUJ 7): not for the terminal it is viewing.
-          if (terminalId === null || terminalId === viewing) return
-          send({
-            type: 'alert',
-            terminalId,
-            sessionId: raised.id,
-            kind: 'needs-you',
-            title: raised.sessionName,
-            body: REMOTE_TERMS.alertBody(raised.pendingToolName)
-          })
-        })
+        deps.hub.onRaised((raised) =>
+          sendAlert(raised.id, raised.sessionName, REMOTE_TERMS.alertBody(raised.pendingToolName))
+        ),
+        // A desktop reminder of a session still blocked: the same frame, the wait added to the body
+        // (spec 2026-12-15-phone-reminders-design.md).
+        deps.hub.onReminded((reminded) =>
+          sendAlert(
+            reminded.id,
+            reminded.sessionName,
+            REMOTE_TERMS.reminderBody(reminded.pendingToolName, reminded.waitedMs)
+          )
+        )
       )
       if (deps.offers !== undefined) off.push(deps.offers.onChange(sendOffers))
       if (deps.tags !== undefined) off.push(deps.tags.onChange(sendTags))
