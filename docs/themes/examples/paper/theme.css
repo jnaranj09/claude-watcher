@@ -53,7 +53,7 @@ button[data-variant='primary'] {
   color: var(--text-on-lit);
   font-weight: 600;
 }
-button[data-variant='primary']:hover:not(:disabled) {
+button[data-variant='primary']:hover:not(:disabled):not([aria-disabled='true']) {
   background: color-mix(in srgb, var(--text-primary) 86%, var(--bg-surface));
   border-color: color-mix(in srgb, var(--text-primary) 86%, var(--bg-surface));
 }

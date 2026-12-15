@@ -54,7 +54,11 @@ Moved from CLAUDE.md on 2026-10-01 (context budget, technical-taste §5b-19); un
   `data-column-mark` (hidden by the app), `data-count-sep`, `data-focused-bar` (the focused view's
   top bar), `data-favorite="on|off"` (the favorite pin toggle), `data-favorite-row` (a popover row holding a pin; its row hover also covers `:has([data-favorite]:hover)`). Custom properties `--rail-surface` / `--rail-surface-top` (the rail's surface and its
   top bar row; the only way to change it — `AttentionRail.surface.styles.test`). `control` = enabled primary/secondary
-  `Button` (not lit, busy or disabled), the workspace switcher and its elsewhere tab.
+  `Button` (not lit, busy or disabled), the workspace switcher and its elsewhere tab. A Button is
+  disabled in two forms: native `:disabled`, and GREYED `[aria-disabled='true']` (still the form's
+  submit, so Enter reaches the handler that says why: the name prompt's Create). A theme that
+  styles a Button by state treats both as disabled (`:not(:disabled):not([aria-disabled='true'])`, or
+  a later rule that undoes its look for `[aria-disabled='true']`, as Liquid Glass does).
   Paper-v2 hooks: `data-app-title`, `data-workspace-switcher`, `data-workspace-tab`,
   `data-count="total|working|needs-you"`, `data-session-count`, `data-column-grid`,
   `data-column-body`, `data-column-label`, `data-card-title|path|meta`, `data-pending-tool`, `data-pending-tool-detail`,

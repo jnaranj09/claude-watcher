@@ -1134,6 +1134,29 @@ button[data-variant='secondary'][style*='--glass-light']:not(:disabled):not([dat
     linear-gradient(#000 0 0);
 }
 
+/* A GREYED button (`aria-disabled='true'`: greyed but still the form's submit, so Enter reaches
+   the handler that says why; the name prompt's Create while its values are refused) keeps the
+   app's faint look, the same as a native-disabled one: no blur, no edge, no sheen, no text light,
+   no hover. The glass rules above key on `:not(:disabled)`, so this undoes them at the same weight
+   as each (rest, hover, the edge's two rings) and wins by coming later. */
+button[data-variant='primary'][aria-disabled='true'],
+button[data-variant='primary'][aria-disabled='true']:hover,
+button[data-variant='secondary'][aria-disabled='true']:not([data-lit]),
+button[data-variant='secondary'][aria-disabled='true']:hover:not([data-lit]) {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-color: var(--border);
+  box-shadow: none;
+  background: transparent;
+  filter: none;
+}
+button[data-variant='primary'][aria-disabled='true']::before,
+button[data-variant='primary'][aria-disabled='true']::after,
+button[data-variant='secondary'][aria-disabled='true']:not([data-lit])::before,
+button[data-variant='secondary'][aria-disabled='true']:not([data-lit])::after {
+  content: none;
+}
+
 /* The workspace switcher keeps its WORKSPACE TINT while the WebGL glass is on (owner, 2026-10-08):
    the glass-on clear above makes every hooked control transparent, which wiped the `--ws-fill` the
    switcher wears in the CSS glass. The tint sits over the WebGL glass; hover adds the usual film.

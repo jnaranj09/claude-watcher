@@ -799,4 +799,40 @@ describe('docs/themes/examples', () => {
     expect(group).toMatch(/border-radius:\s*var\(--rounded-md\);/)
     expect(group).toMatch(/padding:\s*4px 16px 12px;/)
   })
+
+  // A greyed Button (`aria-disabled='true'`, the name prompt's refused Create) must look greyed in
+  // the bundled themes too: Paper's ink hover skips it, and Liquid Glass undoes its glass on it.
+  it('paper: the primary hover skips a greyed button', () => {
+    expect(
+      bodyOf(
+        'paper',
+        "button[data-variant='primary']:hover:not(:disabled):not([aria-disabled='true'])"
+      )
+    ).toMatch(/background:/)
+    expect(themeRules('paper').flatMap((r) => r.selectors)).not.toContain(
+      "button[data-variant='primary']:hover:not(:disabled)"
+    )
+  })
+  it('liquid-glass draws a greyed button with no glass, edge, sheen or rings, rest and hover', () => {
+    for (const sel of [
+      "button[data-variant='primary'][aria-disabled='true']",
+      "button[data-variant='primary'][aria-disabled='true']:hover",
+      "button[data-variant='secondary'][aria-disabled='true']:not([data-lit])",
+      "button[data-variant='secondary'][aria-disabled='true']:hover:not([data-lit])"
+    ]) {
+      const body = bodyOf('liquid-glass', sel)
+      expect(body, sel).toMatch(/(^|[\s;])backdrop-filter:\s*none;/)
+      expect(body, sel).toMatch(/box-shadow:\s*none;/)
+      expect(body, sel).toMatch(/background:\s*transparent;/)
+      expect(body, sel).toMatch(/filter:\s*none;/)
+    }
+    for (const sel of [
+      "button[data-variant='primary'][aria-disabled='true']::before",
+      "button[data-variant='primary'][aria-disabled='true']::after",
+      "button[data-variant='secondary'][aria-disabled='true']:not([data-lit])::before",
+      "button[data-variant='secondary'][aria-disabled='true']:not([data-lit])::after"
+    ]) {
+      expect(bodyOf('liquid-glass', sel), sel).toMatch(/content:\s*none;/)
+    }
+  })
 })
