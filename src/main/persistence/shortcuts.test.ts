@@ -2,6 +2,7 @@ import { STORE_WRITE_FAILED } from '../../shared/schemas/storageHealth'
 import { describe, it, expect, vi } from 'vitest'
 import { createShortcutsStore, SHORTCUT_ERROR, type ShortcutsBlobStore } from './shortcuts'
 import type { ShortcutsFile } from '../../shared/schemas/shortcut'
+import type { Template } from '../../shared/schemas/template'
 
 function fakeBlobStore(initial?: unknown): ShortcutsBlobStore & {
   written: ShortcutsFile[]
@@ -223,5 +224,74 @@ describe('createShortcutsStore — favorites', () => {
     const store = createShortcutsStore({ blobStore: blob, log: vi.fn(), newId: idSeq() })
     expect(() => store.setFavorite('sc-1', true)).toThrow(STORE_WRITE_FAILED)
     expect(store.get('sc-1')?.favorite).toBe(false)
+  })
+})
+
+describe('createShortcutsStore — templates that link a shortcut (F8)', () => {
+  const RULE = { label: 'a', pattern: null, maxLength: 200 }
+  const FIT = { name: 'p', alias: 'p', text: 'do $1', workspaceId: null, params: [RULE] }
+  const used = (workspaceId: string | null = null): Template =>
+    ({ id: 't1', workspaceId, promptShortcutId: 'sc-1' }) as Template
+  function make(users: Template[] = [used()]): {
+    store: ReturnType<typeof createShortcutsStore>
+    blob: ReturnType<typeof fakeBlobStore>
+  } {
+    const blob = fakeBlobStore()
+    const store = createShortcutsStore({
+      blobStore: blob,
+      log: vi.fn(),
+      newId: idSeq(),
+      templatesUsing: (id) => (id === 'sc-1' ? users : [])
+    })
+    store.save(FIT)
+    return { store, blob }
+  }
+
+  it('delete while a template uses it is shortcut_in_use', () => {
+    const { store } = make()
+    expect(() => store.remove('sc-1')).toThrowError(new Error(SHORTCUT_ERROR.inUse))
+    expect(store.get('sc-1')).not.toBeNull()
+  })
+
+  it('delete with no template using it works', () => {
+    const { store } = make([])
+    store.remove('sc-1')
+    expect(store.get('sc-1')).toBeNull()
+  })
+
+  it.each([
+    ['adds $*', { text: 'do $*', params: [] }],
+    ['changes the rule count', { params: [RULE, RULE] }],
+    ['starts with a dash', { text: '-do $1' }],
+    ['moves to another workspace', { workspaceId: 'w2' }]
+  ])('a save that %s is shortcut_in_use and the row is unchanged', (_l, over) => {
+    const { store } = make()
+    expect(() => store.save({ ...FIT, id: 'sc-1', ...over })).toThrowError(
+      new Error(SHORTCUT_ERROR.inUse)
+    )
+    expect(store.get('sc-1')?.text).toBe('do $1')
+    expect(store.get('sc-1')?.workspaceId).toBeNull()
+    expect(store.get('sc-1')?.params).toEqual([RULE])
+  })
+
+  it('a text edit that keeps it fitting saves, and params round-trip', () => {
+    const { store } = make()
+    const rules = [{ label: 'b', pattern: '^x$', maxLength: 5 }]
+    const { saved } = store.save({ ...FIT, id: 'sc-1', text: 'redo $1', params: rules })
+    expect(saved.text).toBe('redo $1')
+    expect(store.get('sc-1')?.params).toEqual(rules)
+  })
+
+  it('a create never asks templatesUsing', () => {
+    const using = vi.fn(() => [used()])
+    const store = createShortcutsStore({ log: vi.fn(), templatesUsing: using })
+    store.save({ ...FIT, text: '-x $1' })
+    expect(using).not.toHaveBeenCalled()
+  })
+
+  it('removeByWorkspace removes a used shortcut with no check', () => {
+    const store = createShortcutsStore({ log: vi.fn(), templatesUsing: () => [used('w1')] })
+    store.save({ ...FIT, workspaceId: 'w1' })
+    expect(store.removeByWorkspace('w1')).toBe(1)
   })
 })

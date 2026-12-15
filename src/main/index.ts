@@ -31,6 +31,8 @@ import {
 } from './persistence/templates'
 import { createElectronTemplatesBlobStore } from './persistence/electronTemplatesBlobStore'
 import { createShortcutsStore, type ShortcutsStore } from './persistence/shortcuts'
+import type { Shortcut } from '../shared/schemas/shortcut'
+import type { Template } from '../shared/schemas/template'
 import { createElectronShortcutsBlobStore } from './persistence/electronShortcutsBlobStore'
 // Past sessions — the main-owned archive of ended app-launched sessions (its own file; a
 // corrupt history can never reset settings/templates/workspaces).
@@ -1191,13 +1193,17 @@ app
     const ruleRefCount = (id: string): number => rulesStore?.countTemplateRefs(id) ?? 0
     // §1.4 — narrowing a used template's scope is refused (the same check tags run for T-16).
     const templateRuleRefs = (id: string): TemplateRuleRef[] => rulesStore?.refsToTemplate(id) ?? []
+    // F8 — a template's prompt link must name a fitting shortcut. shortcutsStore is built later;
+    // read LIVE (same late-binding as ruleRefCount).
+    const shortcutLookup = (id: string): Shortcut | null => shortcutsStore?.get(id) ?? null
     try {
       templatesStore = SMOKE
-        ? createTemplatesStore({ ruleRefCount, ruleRefs: templateRuleRefs })
+        ? createTemplatesStore({ ruleRefCount, ruleRefs: templateRuleRefs, shortcutLookup })
         : createTemplatesStore({
             blobStore: createElectronTemplatesBlobStore(),
             ruleRefCount,
             ruleRefs: templateRuleRefs,
+            shortcutLookup,
             report: storageHealth.reporterFor('templates')
           })
     } catch {
@@ -1205,7 +1211,11 @@ app
       // quotes file content, and a template blob carries operator cwds and names).
       console.error('[claude-watcher][templates] code=templates_store_init_failed (in-memory)')
       storageHealth.report('templates', 'read_failed')
-      templatesStore = createTemplatesStore({ ruleRefCount, ruleRefs: templateRuleRefs })
+      templatesStore = createTemplatesStore({
+        ruleRefCount,
+        ruleRefs: templateRuleRefs,
+        shortcutLookup
+      })
     }
     registerTemplatesIpc()
 
@@ -1324,11 +1334,15 @@ app
     })
     registerMemoryIpc()
 
+    // F8 — a shortcut a template's prompt link names cannot be deleted or edited out of fit.
+    const templatesUsing = (id: string): Template[] =>
+      templatesStore?.list().filter((t) => t.promptShortcutId === id) ?? []
     try {
       shortcutsStore = SMOKE
-        ? createShortcutsStore()
+        ? createShortcutsStore({ templatesUsing })
         : createShortcutsStore({
             blobStore: createElectronShortcutsBlobStore(),
+            templatesUsing,
             report: storageHealth.reporterFor('shortcuts')
           })
     } catch {
@@ -1336,7 +1350,7 @@ app
       // blob carries operator phrases.
       console.error('[claude-watcher][shortcuts] code=shortcuts_store_init_failed (in-memory)')
       storageHealth.report('shortcuts', 'read_failed')
-      shortcutsStore = createShortcutsStore()
+      shortcutsStore = createShortcutsStore({ templatesUsing })
     }
     registerShortcutsIpc()
 

@@ -12,6 +12,8 @@ import {
 } from '../../shared/schemas/template'
 import type { TemplatesSaveResult } from '../../shared/ipc/contract'
 import { inRuleScope } from '../../shared/rules/ruleRefs'
+import { qualifiesForTemplate } from '../../shared/prompt/templatePrompt'
+import type { Shortcut } from '../../shared/schemas/shortcut'
 import {
   createInMemoryBlobStore,
   loadPersistedOrReset,
@@ -28,7 +30,8 @@ export type TemplatesBlobStore = PersistedBlobStore<TemplatesFile>
 export const TEMPLATE_ERROR = {
   nameTaken: 'template_name_taken',
   notFound: 'template_not_found',
-  inUse: 'template_in_use'
+  inUse: 'template_in_use',
+  promptShortcutInvalid: 'prompt_shortcut_invalid'
 } as const
 
 /** One rule that references a template. Only its scope matters to the integrity check. */
@@ -48,13 +51,16 @@ export interface TemplatesStoreOptions {
   /** The rules that reference a template (spec §1.4) — `save` refuses a scope change that would
    *  hide it from one of them. index.ts wires it to the rules store; the default says none. */
   ruleRefs?: (templateId: string) => TemplateRuleRef[]
+  /** The shortcut a template's prompt link names (F8). index.ts wires it to the shortcuts store;
+   *  the default finds none, so a link is refused. */
+  shortcutLookup?: (id: string) => Shortcut | null
 }
 
 export interface TemplatesStore {
   /** Sorted by name, case-insensitive. */
   list(): Template[]
   get(id: string): Template | null
-  /** No id ⇒ create; id ⇒ update. Throws TEMPLATE_ERROR.notFound / nameTaken / inUse. Trusts its
+  /** No id ⇒ create; id ⇒ update. Throws TEMPLATE_ERROR.notFound / nameTaken / promptShortcutInvalid / inUse. Trusts its
    *  typed input — the IPC handler (templatesIpc.ts) is the parse boundary. */
   save(input: TemplateSaveRequest): TemplatesSaveResult
   /** Unknown id is a no-op (idempotent). Throws TEMPLATE_ERROR.inUse while a rule uses it. */
@@ -77,6 +83,7 @@ export function createTemplatesStore(options: TemplatesStoreOptions = {}): Templ
   const newId = options.newId ?? randomUUID
   const ruleRefCount = options.ruleRefCount ?? ((): number => 0)
   const ruleRefs = options.ruleRefs ?? ((): TemplateRuleRef[] => [])
+  const shortcutLookup = options.shortcutLookup ?? ((): Shortcut | null => null)
   const byId = new Map<string, Template>()
 
   const loaded = loadPersistedOrReset<TemplatesFile>({
@@ -126,6 +133,10 @@ export function createTemplatesStore(options: TemplatesStoreOptions = {}): Templ
     if (input.id !== undefined && !byId.has(input.id)) throw new Error(TEMPLATE_ERROR.notFound)
     const id = input.id ?? newId()
     if (isNameTaken(input.name, id)) throw new Error(TEMPLATE_ERROR.nameTaken)
+    // F8 — a prompt link must name a shortcut that fits this template's scope.
+    if (!linkFits(input.promptShortcutId, input.workspaceId)) {
+      throw new Error(TEMPLATE_ERROR.promptShortcutInvalid)
+    }
     // §1.4 — a scope change must never hide the template from a rule that uses it (T-11, T-17).
     if (ruleRefs(id).some((ref) => !inRuleScope(ref.ruleWorkspaceId, input.workspaceId))) {
       throw new Error(TEMPLATE_ERROR.inUse)
@@ -148,6 +159,13 @@ export function createTemplatesStore(options: TemplatesStoreOptions = {}): Templ
     byId.set(id, saved)
     commit(() => (previous === undefined ? byId.delete(id) : byId.set(id, previous)))
     return { saved, templates: list() }
+  }
+
+  /** No link fits trivially; a link needs a shortcut that qualifies for the template's scope. */
+  function linkFits(shortcutId: string | null, workspaceId: string | null): boolean {
+    if (shortcutId === null) return true
+    const linked = shortcutLookup(shortcutId)
+    return linked !== null && qualifiesForTemplate(linked, workspaceId).ok
   }
 
   function remove(id: string): Template[] {
