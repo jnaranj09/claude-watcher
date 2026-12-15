@@ -27,6 +27,11 @@ export interface ReminderSinkOptions {
   isDestroyed: () => boolean
   /** Log sink — PATH + CODE only, NEVER a session value. Defaults to console.warn. */
   log?: (message: string) => void
+  /** The phone feed (spec 2026-12-15-phone-reminders-design.md): every reminder of a LAUNCHED
+   *  session, called before the desktop viewing gate, since the phone keeps its own skip rule
+   *  (the terminal it views). Optional so callers with no phone (tests) leave it out; the engine
+   *  always passes it. */
+  toPhone?: (session: Session, info: { waitedMs: number }) => void
 }
 
 /**
@@ -42,6 +47,9 @@ export function createReminderSink(
     // The SAME launched-only gate as the first alert (Story 3.3): one membership rule for
     // every attention consumer.
     if (!options.isLaunched(session.id)) return
+    // The phone first: looking at the session on the DESKTOP stops only the desktop popup and
+    // sound, never the phone reminder (owner, 2026-12-15).
+    options.toPhone?.(session, { waitedMs })
     if (options.isViewing(session.id)) return
     options.notifier.remind({
       id: session.id,

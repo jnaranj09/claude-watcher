@@ -79,6 +79,7 @@ export interface SessionHub extends LaunchBoardSeam {
   /** The board feeds the remote server subscribes to (spec §7): see `SessionEngine`. */
   onBoardEvent: SessionEngine['onBoardEvent']
   onRaised: SessionEngine['onRaised']
+  onReminded: SessionEngine['onReminded']
   /** The launched cards as the phone sees them: the enriched board card plus its `terminalId`
    *  (`terminalIdFor`). A card with no terminal (a binding already gone) is left out: the phone
    *  could not act on it. */
@@ -349,6 +350,7 @@ export function createSessionHub(deps: SessionHubDeps): SessionHub {
     isViewedAnywhere: viewedAnywhere,
     onBoardEvent: engine.onBoardEvent,
     onRaised: engine.onRaised,
+    onReminded: engine.onReminded,
     remoteSessions: () => {
       const sessions: RemoteSession[] = []
       for (const card of self.watchSnapshot()?.sessions ?? []) {

@@ -34,7 +34,8 @@ export interface AttentionRemindersOptions {
   getSettings: () => ReminderSettings
   /** The reducer's CURRENT session for an id, read when a reminder is due. */
   getSession: (id: string) => Session | undefined
-  /** Fire one reminder. The wiring owns the launched gate, the OS popup and the sound push. */
+  /** Fire one reminder. The wiring owns the launched gate, the OS popup, the sound push and the
+   *  phone feed (`kde/reminderSink.ts`). */
   remind: (session: Session, info: { waitedMs: number }) => void
   /** Log sink — id + code ONLY. Defaults to console.warn. */
   log?: (message: string) => void
