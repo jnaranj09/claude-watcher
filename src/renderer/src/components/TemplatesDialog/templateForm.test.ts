@@ -9,10 +9,13 @@ import {
   isDraftDirty,
   templateErrorMessage,
   describeTemplateFlags,
+  rescopeDraft,
+  qualifyingShortcuts,
   PERMISSION_MODE_LABELS,
   EFFORT_CHOICES,
   EFFORT_LABELS
 } from './templateForm'
+import type { Shortcut } from '../../../../shared/schemas/shortcut'
 import { PERMISSION_MODES, EFFORT_LEVELS, type Template } from '../../../../shared/schemas/template'
 
 const T: Template = {
@@ -41,7 +44,9 @@ describe('draft ⇄ template', () => {
       effortChoice: 'default',
       workspaceId: null,
       initialPrompt: '',
-      params: []
+      params: [],
+      promptSource: 'inline',
+      promptShortcutId: null
     })
   })
   it('modelChoiceOf: null → default, alias → alias, anything else → custom with the text', () => {
@@ -60,7 +65,9 @@ describe('draft ⇄ template', () => {
       effortChoice: 'default',
       workspaceId: null,
       initialPrompt: '',
-      params: []
+      params: [],
+      promptSource: 'inline',
+      promptShortcutId: null
     })
   })
   // Fix round 1, Finding 1 — the clobber this guards against: main's save() has no
@@ -415,5 +422,69 @@ describe('templateForm — Any text and an empty max length', () => {
       params: [{ label: 'T', pattern: null, maxLength: 20 }]
     })
     expect(d.params).toEqual([{ label: 'T', pattern: '', maxLength: '20', anyText: true }])
+  })
+})
+
+describe('prompt source (F8)', () => {
+  const S = (over: Partial<Shortcut>): Shortcut => ({
+    id: 's1',
+    name: 'N',
+    alias: 'n',
+    text: 'hi',
+    workspaceId: null,
+    favorite: false,
+    params: [],
+    ...over
+  })
+  const ready = S({})
+  const scoped = S({ id: 's2', workspaceId: 'w1' })
+  const linked = { ...T, promptShortcutId: 's1' }
+
+  it('toDraft: a linked template opens on Shortcut; a broken link has nothing selected', () => {
+    expect(toDraft(linked, [ready])).toMatchObject({
+      promptSource: 'shortcut',
+      promptShortcutId: 's1'
+    })
+    expect(toDraft(linked, [])).toMatchObject({ promptSource: 'shortcut', promptShortcutId: null })
+    expect(toDraft({ ...linked, workspaceId: 'w2' }, [scoped, ready])).toMatchObject({
+      promptShortcutId: 's1'
+    })
+  })
+  it('validateDraft: shortcut source sends the link with no prompt and no rows', () => {
+    const d = { ...toDraft(linked, [ready]), initialPrompt: 'typed $1' }
+    const v = validateDraft(d, [ready])
+    expect(v.ok && v.request).toMatchObject({
+      initialPrompt: null,
+      params: [],
+      promptShortcutId: 's1'
+    })
+  })
+  it('validateDraft: shortcut source with nothing picked, or a non-fitting pick, asks to pick', () => {
+    const none = { ...toDraft(T), promptSource: 'shortcut' as const }
+    expect(validateDraft(none, [ready])).toEqual({
+      ok: false,
+      error: 'Pick a shortcut, or switch to New prompt.'
+    })
+    const stale = { ...none, promptShortcutId: 's2', workspaceId: 'w9' }
+    expect(validateDraft(stale, [scoped])).toMatchObject({ ok: false })
+  })
+  it('validateDraft: inline sends promptShortcutId null even when a pick is kept', () => {
+    const d = { ...toDraft(T), promptShortcutId: 's1' }
+    const v = validateDraft(d, [ready])
+    expect(v.ok && v.request.promptShortcutId).toBeNull()
+  })
+  it('rescopeDraft clears a pick that does not fit the new workspace, keeps one that does', () => {
+    const d = { ...toDraft(T), promptSource: 'shortcut' as const, promptShortcutId: 's2' }
+    expect(rescopeDraft(d, 'w1', [scoped]).promptShortcutId).toBe('s2')
+    expect(rescopeDraft(d, 'w2', [scoped])).toMatchObject({
+      workspaceId: 'w2',
+      promptShortcutId: null
+    })
+  })
+  it('qualifyingShortcuts filters by the workspace; dirtiness sees the source and the pick', () => {
+    expect(qualifyingShortcuts([ready, scoped], null).map((s) => s.id)).toEqual(['s1'])
+    expect(isDraftDirty(toDraft(T), T)).toBe(false)
+    expect(isDraftDirty({ ...toDraft(T), promptSource: 'shortcut' }, T)).toBe(true)
+    expect(isDraftDirty(toDraft(linked, [ready]), linked, [ready])).toBe(false)
   })
 })

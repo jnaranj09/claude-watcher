@@ -2,7 +2,11 @@
 // into a TemplateSaveRequest, dirtiness, and the copy for IPC error codes. No React, no store.
 import { STORE_WRITE_FAILED } from '../../../../shared/schemas/storageHealth'
 import { STORE_WRITE_FAILED_COPY } from '../../lib/storageHealthCopy'
-import { scanPlaceholders } from '../../../../shared/schemas/shortcut'
+import { scanPlaceholders, type Shortcut } from '../../../../shared/schemas/shortcut'
+import {
+  qualifiesForTemplate,
+  resolveTemplatePrompt
+} from '../../../../shared/prompt/templatePrompt'
 import {
   MODEL_ALIASES,
   PERMISSION_MODES,
@@ -54,7 +58,15 @@ export interface TemplateDraft {
   initialPrompt: string
   /** One row per `$n` in the prompt, kept in step with it by `syncParamRows`. */
   params: ParamDraft[]
+  /** Where the prompt comes from. Both drafts (`initialPrompt` + `params`, and
+   *  `promptShortcutId`) stay in the form until Save; Save sends only the picked one, so flipping
+   *  the choice never loses typed text. */
+  promptSource: PromptSource
+  /** The picked shortcut; null while nothing is picked (or the saved link is broken). */
+  promptShortcutId: string | null
 }
+
+export type PromptSource = 'inline' | 'shortcut'
 
 export const PERMISSION_MODE_LABELS: Record<PermissionMode, string> = {
   acceptEdits: 'Accept edits',
@@ -81,7 +93,10 @@ const PROMPT_ERROR =
   'The prompt is 1–2000 characters, newlines allowed, no other control characters.'
 const PARAMS_ERROR = 'Each $n in the prompt needs one parameter row.'
 
+export const PICK_SHORTCUT_HINT = 'Pick a shortcut, or switch to New prompt.'
+
 const ERROR_COPY: Record<string, string> = {
+  prompt_shortcut_invalid: 'That shortcut no longer fits this template. Pick another one.',
   template_name_taken: 'A template with this name already exists.',
   template_not_found: 'This template no longer exists.',
   template_in_use: 'A rule uses this template. Change or delete that rule first.',
@@ -114,8 +129,35 @@ export function emptyDraft(): TemplateDraft {
     effortChoice: 'default',
     workspaceId: null,
     initialPrompt: '',
-    params: []
+    params: [],
+    promptSource: 'inline',
+    promptShortcutId: null
   }
+}
+
+/** The shortcuts the picker lists for a template in `workspaceId`. */
+export function qualifyingShortcuts(
+  shortcuts: readonly Shortcut[],
+  workspaceId: string | null
+): Shortcut[] {
+  return shortcuts.filter((s) => qualifiesForTemplate(s, workspaceId).ok)
+}
+
+/** The picker's option label. */
+export function shortcutOptionLabel(s: Pick<Shortcut, 'name' | 'alias'>): string {
+  return `${s.name} · ${s.alias}`
+}
+
+/** The `rescopeDraft` rule (design.md): a workspace change drops the picked shortcut when it does
+ *  not qualify for the new workspace. The inline prompt is not scoped, so it is kept. */
+export function rescopeDraft(
+  draft: TemplateDraft,
+  workspaceId: string | null,
+  shortcuts: readonly Shortcut[]
+): TemplateDraft {
+  const picked = shortcuts.find((s) => s.id === draft.promptShortcutId)
+  const keep = picked !== undefined && qualifiesForTemplate(picked, workspaceId).ok
+  return { ...draft, workspaceId, promptShortcutId: keep ? draft.promptShortcutId : null }
 }
 
 export function modelChoiceOf(model: string | null): { choice: ModelChoice; custom: string } {
@@ -124,7 +166,7 @@ export function modelChoiceOf(model: string | null): { choice: ModelChoice; cust
   return { choice: 'custom', custom: model }
 }
 
-export function toDraft(template: Template): TemplateDraft {
+export function toDraft(template: Template, shortcuts: readonly Shortcut[] = []): TemplateDraft {
   const { choice, custom } = modelChoiceOf(template.model)
   return {
     id: template.id,
@@ -138,7 +180,15 @@ export function toDraft(template: Template): TemplateDraft {
     initialPrompt: template.initialPrompt ?? '',
     // COPIED row by row, never aliased: the editor mutates these objects in place, and the
     // template they came from is the one the store (and the board) still renders.
-    params: template.params.map(toParamDraft)
+    params: template.params.map(toParamDraft),
+    // A linked template opens on Shortcut; a link that no longer resolves opens with nothing
+    // picked (the form says so in a Callout).
+    promptSource: template.promptShortcutId === null ? 'inline' : 'shortcut',
+    promptShortcutId:
+      template.promptShortcutId !== null &&
+      resolveTemplatePrompt(template, shortcuts).kind === 'ready'
+        ? template.promptShortcutId
+        : null
   }
 }
 
@@ -150,7 +200,10 @@ export type DraftValidation =
   | { ok: true; request: TemplateSaveRequest }
   | { ok: false; error: string }
 
-export function validateDraft(draft: TemplateDraft): DraftValidation {
+export function validateDraft(
+  draft: TemplateDraft,
+  shortcuts: readonly Shortcut[] = []
+): DraftValidation {
   if (draft.name.trim().length === 0) return { ok: false, error: 'Name is required.' }
   if (draft.cwd.length === 0) return { ok: false, error: 'Pick a folder.' }
   if (draft.modelChoice === 'custom' && draft.customModel.trim().length === 0) {
@@ -162,6 +215,17 @@ export function validateDraft(draft: TemplateDraft): DraftValidation {
       : draft.modelChoice === 'custom'
         ? draft.customModel.trim()
         : draft.modelChoice
+  // The shortcut source sends only the link: the typed prompt and rows stay in the form, unsent.
+  const picked =
+    draft.promptSource === 'shortcut'
+      ? shortcuts.find((s) => s.id === draft.promptShortcutId)
+      : undefined
+  if (
+    draft.promptSource === 'shortcut' &&
+    (picked === undefined || !qualifiesForTemplate(picked, draft.workspaceId).ok)
+  ) {
+    return { ok: false, error: PICK_SHORTCUT_HINT }
+  }
   // Programmatic API — a blank box is NO prompt (null), never an empty string the schema would
   // refuse. Every prompt-shape rule the form can explain itself is checked here, before the
   // rows: a leading `-` would reach claude as a flag, `$*` is an unconstrained rest with no rule
@@ -169,7 +233,10 @@ export function validateDraft(draft: TemplateDraft): DraftValidation {
   // the form would offer `$1`/`$2` for a prompt that says `$1`/`$3`, and the only refusal left
   // would be the schema's continuity refine, whose issue path is `initialPrompt` (i.e. the
   // length/control-character sentence, naming nothing). Say which number is missing instead.
-  const prompt = draft.initialPrompt.trim().length === 0 ? null : draft.initialPrompt
+  const prompt =
+    draft.promptSource === 'shortcut' || draft.initialPrompt.trim().length === 0
+      ? null
+      : draft.initialPrompt
   const scan = prompt === null ? null : scanPlaceholders(prompt)
   if (prompt !== null && scan !== null) {
     if (prompt.startsWith('-') || scan.rest) return { ok: false, error: PROMPT_SHAPE_ERROR }
@@ -224,8 +291,7 @@ export function validateDraft(draft: TemplateDraft): DraftValidation {
     // reasoning as workspaceId: main's save() replaces the whole row, so these always ship.
     initialPrompt: prompt,
     params,
-    // Interim: Task 8 adds the prompt-source choice to the draft.
-    promptShortcutId: null
+    promptShortcutId: picked === undefined ? null : picked.id
   }
   const parsed = TemplateSaveSchema.safeParse(candidate)
   if (parsed.success) return { ok: true, request: parsed.data }
@@ -234,8 +300,12 @@ export function validateDraft(draft: TemplateDraft): DraftValidation {
 }
 
 /** Compares the NORMALIZED drafts, so whitespace-only edits do not count. */
-export function isDraftDirty(draft: TemplateDraft, base: Template | null): boolean {
-  return normalize(draft) !== normalize(base === null ? emptyDraft() : toDraft(base))
+export function isDraftDirty(
+  draft: TemplateDraft,
+  base: Template | null,
+  shortcuts: readonly Shortcut[] = []
+): boolean {
+  return normalize(draft) !== normalize(base === null ? emptyDraft() : toDraft(base, shortcuts))
 }
 // Task 11 — workspaceId IS part of this comparison now: the scope select is a real control, so
 // changing ONLY the scope must mark the draft dirty or the operator has no way to save the
@@ -253,7 +323,9 @@ function normalize(d: TemplateDraft): string {
     d.effortChoice,
     d.workspaceId,
     d.initialPrompt,
-    d.params
+    d.params,
+    d.promptSource,
+    d.promptShortcutId
   ])
 }
 

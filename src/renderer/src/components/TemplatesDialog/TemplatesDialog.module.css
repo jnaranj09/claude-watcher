@@ -30,3 +30,39 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* The prompt source: two radios, each with its word beside it. */
+.sourceRow {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-group);
+}
+.sourceOption {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-field);
+  color: var(--text-primary);
+  font-size: var(--font-size-body);
+}
+
+/* The picked shortcut, read-only: the text, then one line per parameter. */
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-field);
+  min-width: 0;
+}
+.previewText {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.previewParam {
+  margin: 0;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-mono);
+}
