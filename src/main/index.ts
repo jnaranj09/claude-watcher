@@ -928,6 +928,8 @@ function buildCommandContext(): ApiContext {
     // NARROW on purpose (`Pick<…, 'get'>` / `'activeId' | 'get'`): the API reads the
     // operator's own config, it is never a second write path into it.
     templates: requireTemplatesStore(),
+    // Read only, to resolve a template's prompt from the shortcut it links to.
+    shortcuts: requireShortcutsStore(),
     workspaces: requireWorkspacesStore(),
     // The SAME version gate the in-app launch runs, so an API create cannot spawn a claude
     // the `+ New session` popover would refuse — but its API face: no desktop error box

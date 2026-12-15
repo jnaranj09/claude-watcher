@@ -12,6 +12,7 @@
 import { request as httpRequest } from 'node:http'
 import type { ApiSession } from '../../shared/schemas/api'
 import type { Template } from '../../shared/schemas/template'
+import type { Shortcut } from '../../shared/schemas/shortcut'
 import type { Workspace } from '../../shared/schemas/workspace'
 import type { RemoteSession } from '../../shared/remote/protocol'
 import { LAUNCH_FOLDER_MISSING, type LaunchRequest } from '../pty/launchSession'
@@ -74,6 +75,8 @@ export interface FakeContextSeed {
    *  A create does not: `ctx.launcher()` still launches (main spawns the pty itself). */
   seam: FakeSeam | null
   templates: Template[]
+  /** What `ctx.shortcuts.list()` answers (a template's prompt may link to one). Default none. */
+  shortcuts: Shortcut[]
   workspaces: Workspace[]
   activeWorkspaceId: string
   claudeOk: boolean
@@ -125,6 +128,7 @@ export function makeFakeContext(over: Partial<FakeContextSeed> = {}): {
   const seam = over.seam === undefined ? makeFakeSeam() : over.seam
   const launcher = seam ?? makeFakeSeam()
   const templates = over.templates ?? []
+  const shortcuts = over.shortcuts ?? []
   const workspaces = over.workspaces ?? []
   const log: string[] = []
   const hubLaunches: LaunchRequest[] = []
@@ -139,6 +143,7 @@ export function makeFakeContext(over: Partial<FakeContextSeed> = {}): {
       get: (id) => templates.find((t) => t.id === id) ?? null,
       list: () => [...templates]
     },
+    shortcuts: { list: () => [...shortcuts] },
     workspaces: {
       activeId: () => over.activeWorkspaceId ?? 'default',
       get: (id) => workspaces.find((w) => w.id === id) ?? null,

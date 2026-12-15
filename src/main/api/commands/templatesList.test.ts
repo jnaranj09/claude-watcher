@@ -9,6 +9,9 @@ import { templatesListCommand } from './templatesList'
 import { makeFakeContext, startTestServer, call, type Reply } from '../testSupport'
 import type { ApiServer } from '../apiServer'
 import type { Template } from '../../../shared/schemas/template'
+import type { Shortcut } from '../../../shared/schemas/shortcut'
+import { resolveTemplatePrompt } from '../../../shared/prompt/templatePrompt'
+import { promptVersion } from '../templateLaunch'
 import type { Workspace } from '../../../shared/schemas/workspace'
 
 const tpl = (id: string, workspaceId: string | null): Template => ({
@@ -77,11 +80,40 @@ describe('GET /v1/templates', () => {
       favorite: true
     }
     const reply = await get('/v1/templates?scope=ws2', [full])
-    // Favorites are app-only: the API never sends the pin. `promptShortcutId` joins the wire in
-    // Task 5 (spec: wire v6); until then it stays app-only too.
+    // Favorites are app-only: the API never sends the pin. The prompt link (`promptShortcutId`) is
+    // app-only too: the wire sends what it resolves to (`initialPrompt`, `params`).
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { favorite: _favorite, promptShortcutId: _link, ...wire } = full
-    expect(JSON.parse(reply.text)).toEqual([wire])
+    expect(JSON.parse(reply.text)).toEqual([
+      {
+        ...wire,
+        promptBroken: false,
+        promptVersion: promptVersion(resolveTemplatePrompt(full, []))
+      }
+    ])
+  })
+
+  it('a linked template lists the resolved text and rules; a broken one null and [] with promptBroken', async () => {
+    const rule = { label: 'What', pattern: null, maxLength: 50 }
+    const s1: Shortcut = {
+      id: 's1',
+      name: 'fix',
+      alias: 'fix',
+      text: 'Fix $1 today',
+      params: [rule],
+      workspaceId: null,
+      favorite: false
+    }
+    const linked: Template = { ...tpl('linked', null), promptShortcutId: 's1' }
+    const broken: Template = { ...tpl('broken', null), promptShortcutId: 'gone' }
+    const { ctx } = makeFakeContext({ templates: [linked, broken], shortcuts: [s1] })
+    const started = await startTestServer([templatesListCommand], ctx)
+    server = started.server
+    const reply = await call(started.url, 'GET', '/v1/templates')
+    expect(JSON.parse(reply.text)).toMatchObject([
+      { id: 'linked', initialPrompt: 'Fix $1 today', params: [rule], promptBroken: false },
+      { id: 'broken', initialPrompt: null, params: [], promptBroken: true }
+    ])
   })
 
   it('an unknown workspace scope is 404 workspace_not_found, not an empty list', async () => {

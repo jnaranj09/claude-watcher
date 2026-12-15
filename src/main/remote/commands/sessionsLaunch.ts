@@ -3,8 +3,9 @@
 // order mirrors the HTTP create (`api/commands/sessionsCreate.ts`): every gate that can refuse runs
 // BEFORE the launch, so a refused request never leaves a half-made card.
 //
-// THE PROMPT IS NEVER THE PHONE'S: it sends a template id and arg VALUES, held to the template
-// param's own rules; the prose is the template's own `initialPrompt`.
+// THE PROMPT IS NEVER THE PHONE'S: it sends a template id, a run (with arg VALUES) or skip choice
+// and the `promptVersion` it showed; `planTemplatePrompt` holds the values to the prompt's own
+// rules, and the prose is the template's resolved prompt (its own, or its linked shortcut's).
 //
 // THE FOLDER (T-P8): `{recent}` must be one of `folders.recent`; `{typed}` is the ONE path an
 // outside caller may put in a spawn cwd (technical-taste §7, owner-approved 2026-11-25), so main
@@ -19,7 +20,12 @@ import {
 } from '../../../shared/schemas/api'
 import { isFolderMissing, type LaunchRequest } from '../../pty/launchSession'
 import { resolveTemplateLaunch } from '../../pty/launchFromTemplate'
-import { expandTemplatePrompt, templateWorkspace } from '../../api/templateLaunch'
+import {
+  planTemplatePrompt,
+  planToApiErr,
+  templateWorkspace,
+  type PromptChoice
+} from '../../api/templateLaunch'
 import type { Template } from '../../../shared/schemas/template'
 import { defineCommand, type ApiContext, type ApiErr } from '../../api/registry'
 
@@ -45,19 +51,6 @@ function resolveFolder(
     return err(409, 'folder_missing')
   const cwd = resolve(folder.typed)
   return ctx.isDirectory(cwd) ? { ok: true, cwd } : err(409, 'folder_missing')
-}
-
-/** A template with a prompt takes its args (the shared expansion and flag guard); one without takes
- *  none. The prompt is the template's own: only `$1..$n` are the phone's. */
-function resolvePrompt(
-  template: Template,
-  args: readonly string[]
-): { ok: true; initialPrompt?: string } | ApiErr {
-  if (template.initialPrompt === null) {
-    return args.length > 0 ? err(400, 'arg_invalid', 'args') : { ok: true }
-  }
-  const prompt = expandTemplatePrompt(template, args)
-  return prompt.ok ? { ok: true, initialPrompt: prompt.value } : prompt
 }
 
 /** The workspace the card lands in. The phone sends the one it shows: it must exist, and a
@@ -87,24 +80,33 @@ function launchRequest(
   body: SessionsLaunchBody,
   cwd: string
 ): { ok: true; request: LaunchRequest } | ApiErr {
+  // A plain launch has no prompt to run.
   if (template === null) {
-    return body.args.length > 0
-      ? err(400, 'arg_invalid', 'args')
+    return body.prompt.kind === 'run'
+      ? err(400, 'arg_invalid', 'prompt')
       : { ok: true, request: { cwd, name: body.name } }
   }
-  const prompt = resolvePrompt(template, body.args)
-  if (!prompt.ok) return prompt
+  // A template launch names the prompt it showed, on both kinds: a launch of a prompt the
+  // operator changed since must be refused (`prompt_changed`), never run or skipped blind.
+  const shown = body.prompt.promptVersion
+  if (shown === undefined) return err(400, 'arg_invalid', 'prompt.promptVersion')
+  const choice: PromptChoice =
+    body.prompt.kind === 'run'
+      ? { kind: 'run', args: body.prompt.args, promptVersion: shown }
+      : { kind: 'skip', promptVersion: shown }
+  const prompt = planTemplatePrompt(template, ctx.shortcuts.list(), choice)
+  if (!prompt.ok) return planToApiErr(prompt)
   return {
     ok: true,
     request: {
       ...resolveTemplateLaunch(ctx.templates, { templateId: template.id, name: body.name }, cwd),
-      ...(prompt.initialPrompt !== undefined ? { initialPrompt: prompt.initialPrompt } : {})
+      ...(prompt.initialPrompt !== null ? { initialPrompt: prompt.initialPrompt } : {})
     }
   }
 }
 
-/** Every gate that can refuse, in order, before the launch: template, folder, prompt args, then the
- *  retryable 503s, then the workspace. */
+/** Every gate that can refuse, in order, before the launch: template, folder, the prompt plan
+ *  (`prompt_changed` first), then the retryable 503s, then the workspace. */
 function plan(
   ctx: ApiContext,
   body: SessionsLaunchBody

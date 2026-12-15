@@ -3,12 +3,14 @@
 // initial prompt.
 //
 // THE PROMPT IS NEVER THE CALLER'S. A client sends a template id and a list of arg VALUES; the
-// prose is the template's `initialPrompt`, authored in the app and validated by
-// `InitialPromptSchema` when it was saved. That is the whole security posture of this route: an
-// HTTP caller can fill `$1..$n` in a sentence the operator wrote, not hand claude a sentence of
-// its own. Each value is then held to the template param's OWN rules — count, then max length,
-// then the ANCHORED regex (`compileParamPattern` wraps and anchors so a template author cannot
-// forget to, and a pattern that does not compile refuses every value rather than accepting them).
+// prose is the template's resolved prompt (its own `initialPrompt`, or the text of the shortcut it
+// links to), authored in the app and validated when it was saved. That is the whole security
+// posture of this route: an HTTP caller can fill `$1..$n` in a sentence the operator wrote, not
+// hand claude a sentence of its own. Each value is then held to the prompt's OWN rules — count,
+// then max length, then control characters, then the ANCHORED regex (`compileParamPattern` wraps
+// and anchors so a template author cannot forget to; a pattern that does not compile refuses every
+// value; a null pattern is any text, held to its max length). The one owner of that decision is
+// `planTemplatePrompt` (`../templateLaunch`), shared with the phone and desktop doors.
 //
 // The decision ORDER matters and is the thing the tests pin: every gate that can refuse the
 // request runs BEFORE `requestLaunch`, so a refused create never leaves a half-made card on the
@@ -18,7 +20,7 @@
 //
 // NEVER-LOG-THE-VALUE: the body carries an operator-typed `name` and the arg values, and the
 // expansion carries the template's prose. The only line this file logs is a bare `code=`.
-// [.claude/rules/zod-boundaries.md; src/shared/schemas/api.ts; src/shared/prompt/expand.ts]
+// [.claude/rules/zod-boundaries.md; src/shared/schemas/api.ts; src/shared/prompt/templateArgs.ts]
 import {
   EmptySchema,
   SessionsCreateBodySchema,
@@ -26,11 +28,7 @@ import {
 } from '../../../shared/schemas/api'
 import { isFolderMissing } from '../../pty/launchSession'
 import { defineCommand, type ApiErr } from '../registry'
-import { expandTemplatePrompt, templateWorkspace, validateArgs } from '../templateLaunch'
-
-// `validateArgs` lives in `../templateLaunch` (the remote `sessions.launch` shares it); re-exported
-// here for the callers and tests that import it from this command.
-export { validateArgs }
+import { planTemplatePrompt, planToApiErr, templateWorkspace } from '../templateLaunch'
 
 const err = (status: ApiErr['status'], code: ApiErr['code'], path?: string): ApiErr => ({
   ok: false,
@@ -43,11 +41,15 @@ export const sessionsCreateCommand = defineCommand({
   id: 'sessions.create',
   method: 'POST',
   path: '/v1/sessions',
-  summary: 'Create a card from a template and start claude on its initial prompt',
+  summary:
+    'Create a card from a template and start claude on its initial prompt (409 if its shortcut link is broken)',
   description:
-    "The prompt is the template's own `initialPrompt` (written in the app). `args` fill `$1..$n` in order; " +
-    "each value must match the template param's regex and max length. The card lands in the template's " +
+    "The prompt is the template's own `initialPrompt`, or the text of the shortcut it links to (both " +
+    'written in the app; `GET /v1/templates` shows the one a create runs). `args` fill `$1..$n` in order; ' +
+    "each value must match the param's regex (none for any text) and max length. The card lands in the template's " +
     'workspace, or the active one for a global template. Returns once the session id is bound (≤ 5 s). ' +
+    '409 `template_prompt_broken`: the template takes its prompt from a shortcut that was deleted or ' +
+    'no longer fits it (`promptBroken` in `GET /v1/templates`); the operator fixes the template in the app. ' +
     "409 `folder_missing`: the template's folder no longer exists (deleted, renamed or unmounted). " +
     '503 `hooks_unavailable`: the app is not receiving claude hooks (its hook server is not listening: ' +
     'port taken, server error, or still starting), so the card could never report a status — retry ' +
@@ -61,13 +63,16 @@ export const sessionsCreateCommand = defineCommand({
   async handler(ctx, { body }) {
     const template = ctx.templates.get(body.templateId)
     if (template === null) return err(404, 'template_not_found')
-    // A template with no prompt is a UI-only template (the `+ New session` popover launches it
-    // into a terminal). There is nothing for an API caller to fill, so this is its own code
-    // rather than an `arg_invalid` the caller cannot act on.
-    if (template.initialPrompt === null) return err(400, 'template_has_no_prompt')
-    // Count, length, pattern, the expansion and the flag guard: `expandTemplatePrompt`.
-    const prompt = expandTemplatePrompt(template, body.args)
-    if (!prompt.ok) return prompt
+    // The prompt (`planTemplatePrompt`): a template with no prompt is a UI-only template, so a run
+    // is 400 `template_has_no_prompt` (its own code, not an `arg_invalid` the caller cannot act
+    // on); a broken shortcut link is 409 `template_prompt_broken`; then count, length, pattern, the
+    // expansion and the flag guard. An HTTP caller sends no version: it runs what the template
+    // holds now.
+    const prompt = planTemplatePrompt(template, ctx.shortcuts.list(), {
+      kind: 'run',
+      args: body.args
+    })
+    if (!prompt.ok) return planToApiErr(prompt)
     // UX-11 — the template's folder must still exist. node-pty spawns into a missing cwd without
     // throwing: the child fails its chdir and exits, and the caller used to get a 201 for a card
     // that flashed and died. 409, not 400: the request is well-formed, the WORLD disagrees, and
@@ -101,7 +106,7 @@ export const sessionsCreateCommand = defineCommand({
           permissionMode: template.permissionMode,
           effort: template.effort
         },
-        initialPrompt: prompt.value,
+        initialPrompt: prompt.initialPrompt,
         workspaceId
       })
     } catch (e) {

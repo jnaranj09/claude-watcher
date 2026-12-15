@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { makeFakeContext } from '../../api/testSupport'
 import { startTestRemote, type TestRemote } from '../test/testRemote'
 import type { Template } from '../../../shared/schemas/template'
+import { resolveTemplatePrompt } from '../../../shared/prompt/templatePrompt'
+import { promptVersion } from '../../api/templateLaunch'
 
 const T: Template = {
   id: 'tpl',
@@ -26,11 +28,20 @@ const TP: Template = {
   params: [{ label: 'Ticket', pattern: '[A-Z]+-\\d+', maxLength: 10 }]
 }
 
+/** The `promptVersion` the phone shows for a template (`templates.list`), with no shortcuts. */
+const versionOf = (t: Template): string => promptVersion(resolveTemplatePrompt(t, []))
+
 let rig: TestRemote | null = null
 afterEach(() => rig?.stop())
 
 const body = (over: Record<string, unknown> = {}): { body: Record<string, unknown> } => ({
-  body: { templateId: 'tpl', name: 'my session', folder: { recent: '/work/api' }, ...over }
+  body: {
+    templateId: 'tpl',
+    name: 'my session',
+    folder: { recent: '/work/api' },
+    prompt: { kind: 'skip', promptVersion: versionOf(T) },
+    ...over
+  }
 })
 
 describe('sessions.launch', () => {
@@ -118,19 +129,30 @@ describe('sessions.launch', () => {
   it('fills the template prompt from args, held to the param rules', async () => {
     const f = makeFakeContext({ templates: [TP], recentFolders: ['/work/api'] })
     rig = await startTestRemote({ context: f.ctx })
-    const bad = await rig.rpc('sessions.launch', body({ templateId: 'tpp', args: ['nope'] }))
+    const run = (args: string[]): { kind: 'run'; args: string[]; promptVersion: string } => ({
+      kind: 'run',
+      args,
+      promptVersion: versionOf(TP)
+    })
+    const bad = await rig.rpc('sessions.launch', body({ templateId: 'tpp', prompt: run(['nope']) }))
     expect(bad).toMatchObject({ ok: false, status: 400, code: 'arg_invalid', path: 'args.0' })
     expect(f.hubLaunches).toEqual([])
-    const good = await rig.rpc('sessions.launch', body({ templateId: 'tpp', args: ['HT-1'] }))
+    const good = await rig.rpc(
+      'sessions.launch',
+      body({ templateId: 'tpp', prompt: run(['HT-1']) })
+    )
     expect(good.ok).toBe(true)
     expect(f.hubLaunches[0]?.initialPrompt).toBe('Work on HT-1')
   })
 
-  it('args for a template with no prompt are arg_invalid', async () => {
+  it('run on a template with no prompt is template_has_no_prompt (400)', async () => {
     const f = makeFakeContext({ templates: [T], recentFolders: ['/work/api'] })
     rig = await startTestRemote({ context: f.ctx })
-    const r = await rig.rpc('sessions.launch', body({ args: ['x'] }))
-    expect(r).toMatchObject({ ok: false, code: 'arg_invalid', path: 'args' })
+    const r = await rig.rpc(
+      'sessions.launch',
+      body({ prompt: { kind: 'run', args: ['x'], promptVersion: versionOf(T) } })
+    )
+    expect(r).toMatchObject({ ok: false, status: 400, code: 'template_has_no_prompt' })
   })
 
   it('refuses with claude_version, then hooks_unavailable, before launching', async () => {
@@ -196,11 +218,24 @@ describe('sessions.launch', () => {
     expect(
       await rig.rpc(
         'sessions.launch',
-        body({ templateId: 'free', args: ['--dangerously-skip-permissions'] })
+        body({
+          templateId: 'free',
+          prompt: {
+            kind: 'run',
+            args: ['--dangerously-skip-permissions'],
+            promptVersion: versionOf(free)
+          }
+        })
       )
     ).toMatchObject({ ok: false, code: 'arg_invalid', path: 'args' })
     expect(
-      await rig.rpc('sessions.launch', body({ templateId: 'long', args: ['y'.repeat(200)] }))
+      await rig.rpc(
+        'sessions.launch',
+        body({
+          templateId: 'long',
+          prompt: { kind: 'run', args: ['y'.repeat(200)], promptVersion: versionOf(long) }
+        })
+      )
     ).toMatchObject({ ok: false, code: 'prompt_too_long' })
     expect(f.hubLaunches).toEqual([])
   })
@@ -214,5 +249,66 @@ describe('sessions.launch', () => {
     rig = await startTestRemote({ context: f.ctx })
     await rig.rpc('sessions.launch', body())
     expect(f.hubLaunches[0]?.workspaceId).toBe('ws-active')
+  })
+})
+
+describe('sessions.launch prompt choice', () => {
+  it.each([
+    { label: 'run', prompt: { kind: 'run', args: ['HT-1'] } },
+    { label: 'skip', prompt: { kind: 'skip' } }
+  ])(
+    'a template launch without promptVersion is arg_invalid at prompt.promptVersion ($label)',
+    async ({ prompt }) => {
+      const f = makeFakeContext({ templates: [TP], recentFolders: ['/work/api'] })
+      rig = await startTestRemote({ context: f.ctx })
+      const r = await rig.rpc('sessions.launch', body({ templateId: 'tpp', prompt }))
+      expect(r).toMatchObject({
+        ok: false,
+        status: 400,
+        code: 'arg_invalid',
+        path: 'prompt.promptVersion'
+      })
+      expect(f.hubLaunches).toEqual([])
+    }
+  )
+
+  it('prompt_changed (409) is checked after the folder and before the arg checks', async () => {
+    const f = makeFakeContext({ templates: [TP], recentFolders: ['/work/api'] })
+    rig = await startTestRemote({ context: f.ctx })
+    const stale = { kind: 'run', args: ['nope'], promptVersion: versionOf(T) }
+    expect(
+      await rig.rpc(
+        'sessions.launch',
+        body({ templateId: 'tpp', folder: { recent: '/etc' }, prompt: stale })
+      )
+    ).toMatchObject({ ok: false, code: 'folder_not_recent' })
+    expect(
+      await rig.rpc('sessions.launch', body({ templateId: 'tpp', prompt: stale }))
+    ).toMatchObject({ ok: false, status: 409, code: 'prompt_changed' })
+    expect(f.hubLaunches).toEqual([])
+  })
+
+  it('skip on a prompt template launches with no initialPrompt', async () => {
+    const f = makeFakeContext({ templates: [TP], recentFolders: ['/work/api'] })
+    rig = await startTestRemote({ context: f.ctx })
+    const r = await rig.rpc(
+      'sessions.launch',
+      body({ templateId: 'tpp', prompt: { kind: 'skip', promptVersion: versionOf(TP) } })
+    )
+    expect(r).toMatchObject({ ok: true })
+    expect(f.hubLaunches).toHaveLength(1)
+    expect(f.hubLaunches[0]).not.toHaveProperty('initialPrompt')
+  })
+
+  it('a template with no prompt still launches (skip with its version)', async () => {
+    const f = makeFakeContext({ templates: [T], recentFolders: ['/work/api'] })
+    rig = await startTestRemote({ context: f.ctx })
+    const r = await rig.rpc(
+      'sessions.launch',
+      body({ prompt: { kind: 'skip', promptVersion: versionOf(T) } })
+    )
+    expect(r).toMatchObject({ ok: true, output: { terminalId: 'term-1' } })
+    expect(f.hubLaunches[0]).toMatchObject({ templateId: 'tpl' })
+    expect(f.hubLaunches[0]).not.toHaveProperty('initialPrompt')
   })
 })
