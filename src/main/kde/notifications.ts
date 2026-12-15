@@ -31,6 +31,7 @@
 import { Notification } from 'electron'
 import { STATUS_YOUR_TURN } from '../../shared/ipc/contract'
 import type { AttentionRaisedEvent } from '../../shared/ipc/contract'
+import { reminderWaitSuffix } from '../../shared/attention/reminderSchedule'
 
 /**
  * The minimal surface this module needs off an Electron `Notification`. Kept tiny so the
@@ -208,15 +209,14 @@ export function buildNotificationContent(raised: AttentionRaisedEvent): {
 
 /**
  * Attention reminders (spec 2026-09-10 D-10). The title is the first alert's title for the
- * session's CURRENT status, so it reads as the same alert again; the body adds the whole minutes
- * waited. Reads ONLY `ReminderInput` fields (privacy). Exported for the content test.
+ * session's CURRENT status, so it reads as the same alert again; the body adds the wait words
+ * (`reminderWaitSuffix`, shared with the phone reminder). Reads ONLY `ReminderInput` fields (privacy). Exported for the content test.
  */
 export function buildReminderContent(input: ReminderInput): { title: string; body: string } {
-  const minutes = Math.round(input.waitedMs / 60_000)
   return {
     title: titleForStatus(input.sessionName, input.status),
     body: withDetail(
-      `${bodyFor(input.projectPath, input.pendingToolName)} · waiting ${minutes} min`,
+      bodyFor(input.projectPath, input.pendingToolName) + reminderWaitSuffix(input.waitedMs),
       input.pendingToolDetail
     )
   }

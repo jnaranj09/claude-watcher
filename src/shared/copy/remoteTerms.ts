@@ -2,12 +2,17 @@
 // desktop renderer (re-exported from `renderer/src/copy/terms.ts`) and the phone app, so a thing
 // has one name on both screens. Only zod and type-only xterm may be imported under `src/shared/`.
 import { MIN_CLAUDE_VERSION, formatVersion } from '../launch/claudeVersion'
+import { reminderWaitSuffix } from '../attention/reminderSchedule'
 
 export const REMOTE_TERMS = {
   /** The phone alert's body, the board column's own word (`StatusDot/statusLabel.ts`). With the
    *  pending tool's name: `Needs you: Bash`. Nothing more: the lock screen hides the body anyway. */
   alertBody: (toolName?: string): string =>
     toolName !== undefined && toolName !== '' ? `Needs you: ${toolName}` : 'Needs you',
+  /** A desktop reminder on the phone (spec 2026-12-15-phone-reminders-design.md): the first
+   *  alert's body plus the desktop popup's wait words: `Needs you: Bash · waiting 6 min`. */
+  reminderBody: (toolName: string | undefined, waitedMs: number): string =>
+    REMOTE_TERMS.alertBody(toolName) + reminderWaitSuffix(waitedMs),
   /** The desktop's pane while the phone holds the pty's size: the line above the narrow view. */
   sizedForPhone: 'Sized for phone',
   /** The Settings category. */

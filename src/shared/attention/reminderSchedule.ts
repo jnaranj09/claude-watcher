@@ -20,3 +20,11 @@ export function reminderOffsetsMinutes(count: number, firstDelayMinutes: number)
   for (let k = 1; k <= count; k++) offsets.push(firstDelayMinutes * (2 ** k - 1))
   return offsets
 }
+
+/** The reminder's wait words, the ONE owner of them and of their rounding (whole minutes):
+ *  ` · waiting 6 min`. The desktop popup (`kde/notifications.ts` `buildReminderContent`) and the
+ *  phone reminder body (`copy/remoteTerms.ts` `reminderBody`) both append it, so the two screens
+ *  say the same thing for the same wait (spec 2026-12-15-phone-reminders-design.md I5). */
+export function reminderWaitSuffix(waitedMs: number): string {
+  return ` · waiting ${Math.round(waitedMs / MINUTE_MS)} min`
+}
