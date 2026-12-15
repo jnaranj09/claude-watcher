@@ -26,7 +26,8 @@ const A = {
   alias: 'ap',
   text: 'I explicitly approve',
   workspaceId: null,
-  favorite: false
+  favorite: false,
+  params: []
 }
 
 let saveMock: ReturnType<typeof vi.fn>
@@ -115,7 +116,8 @@ describe('ShortcutsDialog', () => {
       name: 'help desk',
       alias: 'ht',
       text: 'work on help desk ticket $1',
-      workspaceId: null
+      workspaceId: null,
+      params: []
     })
   })
 
@@ -228,7 +230,8 @@ describe('ShortcutsDialog', () => {
       name: 'approve',
       alias: 'ap',
       text: 'I explicitly approve',
-      workspaceId: 'w1'
+      workspaceId: 'w1',
+      params: []
     })
   })
 
@@ -243,7 +246,8 @@ describe('ShortcutsDialog', () => {
             alias: 'oz',
             text: 'z',
             workspaceId: 'gone',
-            favorite: false
+            favorite: false,
+            params: []
           }
         ],
         loaded: true
@@ -382,7 +386,14 @@ describe('Shortcuts on the two-column standard (spec 2026-09-29 §4)', () => {
   })
 
   it('saving a new shortcut selects it (the form stays on the saved row)', async () => {
-    const saved = { id: 'sc-9', name: 'deploy', alias: 'dp', text: 'ship it', workspaceId: null }
+    const saved = {
+      id: 'sc-9',
+      name: 'deploy',
+      alias: 'dp',
+      text: 'ship it',
+      workspaceId: null,
+      params: []
+    }
     saveMock.mockImplementation(() => Promise.resolve({ saved, shortcuts: [A, saved] }))
     render()
     click(byTestId('shortcut-new'))

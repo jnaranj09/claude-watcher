@@ -18,6 +18,7 @@ const T1: Template = {
   effort: null,
   workspaceId: null,
   initialPrompt: null,
+  promptShortcutId: null,
   params: [],
   favorite: false
 }

@@ -459,9 +459,9 @@ const launchApi = {
   /** Session templates — launch `claude` from a saved template by its stable id. Main
    *  resolves the template's flags (cwd/model/permissionMode) from its own validated store
    *  and returns `{ terminalId }` exactly like `launch(cwd, name)`. The renderer never carries
-   *  the template's flags itself — only the `templateId` + operator-typed `name`. */
-  launchFromTemplate(templateId: string, name: string): Promise<SessionLaunchResult> {
-    const req: SessionLaunchFromTemplateRequest = { templateId, name }
+   *  the template's flags itself — only the `templateId`, the operator-typed `name` and the prompt
+   *  choice (`run` with values, or `skip`). */
+  launchFromTemplate(req: SessionLaunchFromTemplateRequest): Promise<SessionLaunchResult> {
     return ipcRenderer.invoke(CH.sessionLaunchFromTemplate, req)
   },
   /** Deterministic-attention — report "the operator is viewing this session" (active rail tab,

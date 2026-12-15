@@ -16,19 +16,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* Programmatic API — one row per $n: marker | label | pattern | max. The marker is text on a
-   raised panel, so --text-secondary (design.md). */
-.paramRow {
-  display: grid;
-  grid-template-columns: 2.5ch 1fr 1.6fr 5ch;
-  gap: var(--gap-inline);
-  align-items: center;
-}
-.paramMarker {
-  font-family: var(--font-mono);
-  font-size: var(--font-size-mono);
-  color: var(--text-secondary);
-}
 .empty {
   margin: 0;
   padding: var(--inset-item-y) var(--inset-item-x);
@@ -42,4 +29,40 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The prompt source: two radios, each with its word beside it. */
+.sourceRow {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-group);
+}
+.sourceOption {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-field);
+  color: var(--text-primary);
+  font-size: var(--font-size-body);
+}
+
+/* The picked shortcut, read-only: the text, then one line per parameter. */
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-field);
+  min-width: 0;
+}
+.previewText {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.previewParam {
+  margin: 0;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-mono);
 }

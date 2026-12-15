@@ -1,7 +1,7 @@
-// `session:launch-from-template` — the renderer sends an id + the operator's session name;
-// MAIN resolves cwd / model / permissionMode / effort from its own validated store, so flag values never
-// cross the seam. Parse first (untrusted arg), then look up (existence is the store's call).
-import { SessionLaunchFromTemplateSchema } from '../../shared/schemas/launch'
+// A template's launch request: MAIN resolves cwd / model / permissionMode / effort from its own
+// validated store, so flag values never cross the seam. The caller has parsed its untrusted input
+// already (the desktop door in `ipc/launchFromTemplateIpc.ts`, the phone in `sessionsLaunch.ts`);
+// existence is the store's call.
 import { TEMPLATE_ERROR, type TemplatesStore } from '../persistence/templates'
 import type { LaunchRequest } from './launchSession'
 
@@ -9,10 +9,9 @@ import type { LaunchRequest } from './launchSession'
  *  folder; absent, the template's own is used and nothing changes for existing callers. */
 export function resolveTemplateLaunch(
   store: Pick<TemplatesStore, 'get'>,
-  raw: unknown,
+  { templateId, name }: { templateId: string; name: string },
   cwdOverride?: string
 ): LaunchRequest {
-  const { templateId, name } = SessionLaunchFromTemplateSchema.parse(raw)
   const template = store.get(templateId)
   if (template === null) throw new Error(TEMPLATE_ERROR.notFound)
   return {

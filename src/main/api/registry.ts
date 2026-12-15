@@ -7,6 +7,7 @@ import type { ZodType } from 'zod'
 import type { CH } from '../../shared/ipc/contract'
 import type { ApiErrorCode, RemoteOnlyErrorCode } from '../../shared/schemas/api'
 import type { TemplatesStore } from '../persistence/templates'
+import type { ShortcutsStore } from '../persistence/shortcuts'
 import type { WorkspacesStore } from '../persistence/workspaces'
 import type { SessionHub } from '../hub/sessionHub'
 import type { PastSession } from '../../shared/schemas/pastSession'
@@ -43,6 +44,9 @@ export interface ApiContext {
    *  needs no window; null only without a hub (SMOKE), where a create answers `no_window`. */
   launcher(): Pick<ApiSeam, 'requestLaunch' | 'awaitSessionId'> | null
   templates: Pick<TemplatesStore, 'get' | 'list'>
+  /** The shortcuts a template's prompt may link to: read to resolve that prompt
+   *  (`planTemplatePrompt`, `templates.list`), never written. */
+  shortcuts: Pick<ShortcutsStore, 'list'>
   workspaces: Pick<WorkspacesStore, 'activeId' | 'get' | 'list'>
   claudeVersionAllowsLaunch(): boolean
   /** UX-11 — true iff `path` is an existing directory. Never throws; the path is never logged. */

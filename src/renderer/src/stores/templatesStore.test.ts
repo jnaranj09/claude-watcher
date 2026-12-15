@@ -20,6 +20,7 @@ const T1: Template = {
   permissionMode: null,
   effort: null,
   workspaceId: null,
+  promptShortcutId: null,
   initialPrompt: null,
   params: [],
   favorite: false
@@ -32,6 +33,7 @@ const T2: Template = {
   permissionMode: 'plan',
   effort: null,
   workspaceId: null,
+  promptShortcutId: null,
   initialPrompt: null,
   params: [],
   favorite: false
@@ -115,6 +117,7 @@ describe('templatesStore — bridge helpers', () => {
       permissionMode: null,
       effort: null,
       workspaceId: null,
+      promptShortcutId: null,
       initialPrompt: null,
       params: []
     })
@@ -125,6 +128,7 @@ describe('templatesStore — bridge helpers', () => {
       permissionMode: null,
       effort: null,
       workspaceId: null,
+      promptShortcutId: null,
       initialPrompt: null,
       params: []
     })
@@ -141,6 +145,7 @@ describe('templatesStore — bridge helpers', () => {
         permissionMode: null,
         effort: null,
         workspaceId: null,
+        promptShortcutId: null,
         initialPrompt: null,
         params: []
       })

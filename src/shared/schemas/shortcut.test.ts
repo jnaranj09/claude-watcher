@@ -18,7 +18,8 @@ const VALID = {
   alias: 'ht',
   text: 'work on help desk ticket $1',
   workspaceId: null,
-  favorite: false
+  favorite: false,
+  params: []
 }
 
 describe('ShortcutSchema — fail-closed (our shape, no passthrough)', () => {
@@ -180,7 +181,8 @@ describe('parseShortcutsFile — v3, or a migrated v2, or a throw', () => {
           alias: 'oa',
           text: 'I explicitly approve',
           workspaceId: 'w1',
-          favorite: false
+          favorite: false,
+          params: []
         }
       ]
     })
@@ -246,5 +248,50 @@ describe('favorite', () => {
       favorite: true
     })
     expect('favorite' in parsed).toBe(false)
+  })
+})
+
+describe('params — one argument rule per distinct $n', () => {
+  const RULE = { label: 'Ticket', pattern: null, maxLength: 12 }
+  const SAVE = {
+    name: VALID.name,
+    alias: VALID.alias,
+    text: VALID.text,
+    workspaceId: null,
+    params: []
+  }
+  const twoText = 'deploy $1 to $2'
+
+  it('params [] passes for any text', () => {
+    expect(ShortcutSchema.safeParse({ ...VALID, text: twoText, params: [] }).success).toBe(true)
+  })
+
+  it('one rule per distinct $n passes ("$1 and $1" needs one)', () => {
+    expect(ShortcutSchema.safeParse({ ...VALID, text: '$1 and $1', params: [RULE] }).success).toBe(
+      true
+    )
+    expect(
+      ShortcutSchema.safeParse({ ...VALID, text: twoText, params: [RULE, RULE] }).success
+    ).toBe(true)
+  })
+
+  it('a wrong count fails params_mismatch on row, file and save schemas', () => {
+    const bad = { ...VALID, text: twoText, params: [RULE] }
+    for (const r of [
+      ShortcutSchema.safeParse(bad),
+      ShortcutsFileSchema.safeParse({ version: 3, shortcuts: [bad] }),
+      ShortcutSaveSchema.safeParse({ ...SAVE, text: twoText, params: [RULE] })
+    ]) {
+      expect(r.success).toBe(false)
+      expect(!r.success && r.error.issues[0]?.message).toBe('params_mismatch')
+    }
+  })
+
+  it('a v2 row migrates with params []', () => {
+    const migrated = parseShortcutsFile({
+      version: 2,
+      shortcuts: [{ id: 'sc-2', name: 'approve', keys: ['Ctrl+Alt+O'], text: 'go' }]
+    })
+    expect(migrated.shortcuts[0]?.params).toEqual([])
   })
 })

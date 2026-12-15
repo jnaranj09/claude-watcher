@@ -13,6 +13,7 @@ const T: Template = {
   permissionMode: null,
   effort: 'low',
   workspaceId: null,
+  promptShortcutId: null,
   initialPrompt: 'Work',
   params: [],
   favorite: false

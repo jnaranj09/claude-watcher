@@ -66,6 +66,7 @@ import {
   selectSessionNamePrompt,
   selectSessionNamePromptBusy,
   selectSessionNamePromptError,
+  selectSessionNamePromptBusyAction,
   selectSessionsDialog,
   selectShortcutsDialogOpen,
   selectWorkspacesDialogOpen,
@@ -120,7 +121,9 @@ import { isDialogOpen, isModalOpen } from './lib/modals'
 import { Toaster } from './components/Toaster/Toaster'
 // Action feedback (spec 2026-09-29 §2.2) — the name prompt's Create / Rename: stays open while main
 // answers, maps refusals, and never lets a late result take the view.
-import { submitLaunch, submitRename } from './lib/namePromptFlow'
+import { launchDialogPrompt, submitLaunch, submitRename } from './lib/namePromptFlow'
+import { selectTemplates, useTemplates } from './stores/templatesStore'
+import { selectShortcuts, useShortcuts } from './stores/shortcutsStore'
 import { moveCardToWorkspace } from './lib/cardActions'
 import { runStartupLoads } from './lib/startupLoads'
 import { toast } from './stores/toastStore'
@@ -184,14 +187,23 @@ function App(): React.JSX.Element {
   // Action feedback — the prompt's in-flight flag and its mapped refusal copy.
   const sessionNamePromptBusy = useBoard(selectSessionNamePromptBusy)
   const sessionNamePromptError = useBoard(selectSessionNamePromptError)
+  const sessionNamePromptBusyAction = useBoard(selectSessionNamePromptBusyAction)
+  // F8 — the create prompt asks for a template's prompt values: resolved from these lists.
+  const templates = useTemplates(selectTemplates)
+  const shortcuts = useShortcuts(selectShortcuts)
   // Overlay motion: the prompt's busy/error ride WITH it into <Presence>. Main's answer clears all
   // three in one update, and the dialog fading out must keep the label it had ("Starting…").
   const namePrompt = useMemo(
     () =>
       sessionNamePrompt === null
         ? null
-        : { prompt: sessionNamePrompt, busy: sessionNamePromptBusy, error: sessionNamePromptError },
-    [sessionNamePrompt, sessionNamePromptBusy, sessionNamePromptError]
+        : {
+            prompt: sessionNamePrompt,
+            busy: sessionNamePromptBusy,
+            busyAction: sessionNamePromptBusyAction,
+            error: sessionNamePromptError
+          },
+    [sessionNamePrompt, sessionNamePromptBusy, sessionNamePromptBusyAction, sessionNamePromptError]
   )
   // Sessions — the Sessions dialog's open page, or null.
   const sessionsDialog = useBoard(selectSessionsDialog)
@@ -923,7 +935,7 @@ function App(): React.JSX.Element {
           late-result path (registry only, never the view). Same z-60 overlay layer as the other
           two modals — it cannot co-exist with them (it only lives before a session exists). */}
       <Presence value={namePrompt}>
-        {({ prompt, busy, error }) =>
+        {({ prompt, busy, busyAction, error }) =>
           prompt.mode === 'create' ? (
             <SessionNameDialog
               // The dialog seeds its input from `initialName` on MOUNT only. Keying on the
@@ -935,11 +947,13 @@ function App(): React.JSX.Element {
               key={`create:${prompt.templateId ?? prompt.cwd}`}
               initialName={prompt.initialName}
               hint={prompt.cwd}
+              prompt={launchDialogPrompt(prompt.templateId, templates, shortcuts)}
               busy={busy}
+              busyAction={busyAction}
               busyLabel="Starting…"
               error={error}
               onEdit={clearNamePromptError}
-              onSubmit={(name) => void submitLaunch(prompt, name)}
+              onSubmit={(name, choice) => void submitLaunch(prompt, name, undefined, choice)}
               onCancel={() => boardStore.getState().clearSessionNamePrompt()}
             />
           ) : (

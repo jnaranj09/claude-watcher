@@ -17,6 +17,7 @@ const T1: Template = {
   effort: 'xhigh',
   workspaceId: null,
   initialPrompt: null,
+  promptShortcutId: null,
   params: [],
   favorite: false
 }
@@ -29,6 +30,7 @@ const T2: Template = {
   effort: null,
   workspaceId: null,
   initialPrompt: null,
+  promptShortcutId: null,
   params: [],
   favorite: false
 }

@@ -5,6 +5,7 @@
 // NEVER log a shortcut value: `text` is operator prose bound for an LLM prompt, `name` and
 // `alias` are operator text — log path + code only.
 import { z } from 'zod'
+import { ARG_RULES_MAX, ArgRuleSchema } from './argRule'
 import { SESSION_NAME_MAX_LENGTH, SessionNameSchema } from './launch'
 import { WorkspaceIdSchema } from './workspace'
 
@@ -92,7 +93,7 @@ export const ShortcutTextSchema = ShortcutTextBaseSchema.refine(
   { error: 'text_placeholder_gap' }
 )
 
-export const ShortcutSchema = z.object({
+export const ShortcutObjectSchema = z.object({
   id: ShortcutIdSchema,
   name: ShortcutNameSchema,
   alias: ShortcutAliasSchema,
@@ -102,14 +103,29 @@ export const ShortcutSchema = z.object({
   workspaceId: WorkspaceIdSchema.nullable().default(null),
   // Favorites — `.default(false)` protects a row written before pins from failing closed. Not
   // in the save arg: only `shortcuts:set-favorite` changes it, so a form Save keeps the pin.
-  favorite: z.boolean().default(false)
+  favorite: z.boolean().default(false),
+  // The argument rules, one per distinct `$n` (empty ⇒ unconstrained, as before). `.default([])`
+  // protects a row written before rules existed from failing closed; never bump the version.
+  params: z.array(ArgRuleSchema).max(ARG_RULES_MAX).default([])
+})
+
+/** No rules, or exactly one per distinct `$n` in the text. */
+function rulesMatchText(s: { text: string; params: unknown[] }): boolean {
+  return s.params.length === 0 || s.params.length === scanPlaceholders(s.text).numbers.size
+}
+
+/** The rule-count agreement is a whole-object rule, applied to the row AND the save arg
+ *  (`.omit()` throws on a refined object, so the save schema starts from the raw one). */
+export const ShortcutSchema = ShortcutObjectSchema.refine(rulesMatchText, {
+  error: 'params_mismatch',
+  path: ['params']
 })
 export type Shortcut = z.infer<typeof ShortcutSchema>
 
 /** `shortcuts:save` arg — no id ⇒ create; id ⇒ update. */
-export const ShortcutSaveSchema = ShortcutSchema.omit({ id: true, favorite: true }).extend({
-  id: ShortcutIdSchema.optional()
-})
+export const ShortcutSaveSchema = ShortcutObjectSchema.omit({ id: true, favorite: true })
+  .extend({ id: ShortcutIdSchema.optional() })
+  .refine(rulesMatchText, { error: 'params_mismatch', path: ['params'] })
 export type ShortcutSaveRequest = z.infer<typeof ShortcutSaveSchema>
 
 /** `shortcuts:delete` arg. */
@@ -183,6 +199,7 @@ export function parseShortcutsFile(raw: unknown): ShortcutsFile {
       ...rest,
       alias: aliasFromChords(keys),
       favorite: false,
+      params: [],
       // v2 had no placeholder semantics — every "$" in a v2 phrase was literal. Doubling it
       // ($ -> $$) preserves that exact meaning under v3's placeholder rules (a lone $5 would
       // otherwise become a missing-arg placeholder the shortcut can no longer run).

@@ -17,7 +17,8 @@ const A = {
   alias: 'ap',
   text: 'I explicitly approve',
   workspaceId: null,
-  favorite: false
+  favorite: false,
+  params: []
 }
 
 let pending: Deferred<unknown>

@@ -23,7 +23,9 @@ const template = {
   effort: null,
   workspaceId: null,
   initialPrompt: null,
-  params: []
+  params: [],
+  promptBroken: false,
+  promptVersion: '0123456789abcdef'
 }
 
 async function open(

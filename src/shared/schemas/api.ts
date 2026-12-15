@@ -45,6 +45,7 @@ export const API_ERROR_CODES = [
   'arg_invalid',
   'template_has_no_prompt',
   'prompt_too_long',
+  'template_prompt_broken',
   'template_workspace_gone',
   'folder_missing',
   'not_found',
@@ -63,8 +64,9 @@ export type ApiErrorCode = (typeof API_ERROR_CODES)[number]
 
 /**
  * The codes only the remote commands answer (spec 2026-11-25 §8): the phone's launch folder,
- * terminal handles, the three Past-session Open refusals and the tag write refusals (spec
- * 2026-12-10). Kept OUT of `API_ERROR_CODES` on purpose: that enum is the HTTP wire's, and the
+ * terminal handles, the three Past-session Open refusals, the tag write refusals (spec
+ * 2026-12-10) and `prompt_changed` (the template's prompt is not the one the phone showed, spec
+ * 2026-12-14). Kept OUT of `API_ERROR_CODES` on purpose: that enum is the HTTP wire's, and the
  * OpenAPI error table is generated from it, so a code no HTTP route can answer must not appear
  * there. A command's `ApiErr` may carry either
  * list; the HTTP router only ever sees the first.
@@ -78,7 +80,8 @@ export const REMOTE_ONLY_ERROR_CODES = [
   'session_running_elsewhere',
   'tag_not_found',
   'tag_out_of_scope',
-  'store_write_failed'
+  'store_write_failed',
+  'prompt_changed'
 ] as const
 export type RemoteOnlyErrorCode = (typeof REMOTE_ONLY_ERROR_CODES)[number]
 
@@ -215,10 +218,11 @@ export const ApiWorkspaceSchema = z
 export type ApiWorkspace = z.infer<typeof ApiWorkspaceSchema>
 export const ApiWorkspaceListSchema = z.array(ApiWorkspaceSchema)
 
-/** One `$n` placeholder of a template, as stored: the caller needs `pattern` and `maxLength` to
- *  build `args` the create will accept (the pattern is anchored by the server, not here). */
+/** One `$n` placeholder of the template's resolved prompt: the caller needs `pattern` and
+ *  `maxLength` to build `args` the create will accept (the pattern is anchored by the server, not
+ *  here; `null` is any text, held to `maxLength` only). */
 export const ApiTemplateParamSchema = z
-  .object({ label: z.string(), pattern: z.string(), maxLength: z.number().int() })
+  .object({ label: z.string(), pattern: z.string().nullable(), maxLength: z.number().int() })
   .strict()
 
 /**
@@ -226,6 +230,9 @@ export const ApiTemplateParamSchema = z
  * sends prose: a template is the operator's own CONFIG, readable by the same token that can
  * already run it. Session content (prompts sent, assistant prose, tool input) still never
  * reaches the wire — that is `ApiSessionSchema`'s job, and it is unchanged.
+ *
+ * The prompt is the one a launch would run: a template linked to a shortcut sends that shortcut's
+ * text and rules, and the link itself (`promptShortcutId`) stays app-only, like `favorite`.
  *
  * Plain types rather than a reuse of `TemplateSchema`: that one trims, refines and defaults —
  * rules for WRITING a template. This is a response shape, `.strict()` like every other one here,
@@ -241,9 +248,17 @@ export const ApiTemplateSchema = z
     effort: z.enum(EFFORT_LEVELS).nullable(),
     /** null ⇒ GLOBAL (a create lands in the active workspace). */
     workspaceId: z.string().min(1).nullable(),
-    /** null ⇒ the template cannot be launched through the API (`template_has_no_prompt`). */
+    /** The RESOLVED prompt: the template's own, or its linked shortcut's text. null ⇒ no prompt
+     *  (`template_has_no_prompt`) or a broken link (`promptBroken`). */
     initialPrompt: z.string().nullable(),
-    params: z.array(ApiTemplateParamSchema)
+    /** The resolved prompt's rules; `[]` when `initialPrompt` is null. */
+    params: z.array(ApiTemplateParamSchema),
+    /** The template's prompt comes from a shortcut that is gone or no longer qualifies: a run is
+     *  409 `template_prompt_broken`. */
+    promptBroken: z.boolean(),
+    /** Changes whenever the resolved prompt does. The phone sends it back with a launch, which is
+     *  `prompt_changed` when it no longer matches. */
+    promptVersion: z.string().regex(/^[0-9a-f]{16}$/)
   })
   .strict()
 export type ApiTemplate = z.infer<typeof ApiTemplateSchema>
@@ -280,6 +295,20 @@ export const LaunchFolderSchema = z.union([
   z.object({ typed: z.string().min(1).max(4096) }).strict()
 ])
 
+/** `sessions.launch` prompt: run the template's prompt with these values, or skip it. A template
+ *  launch sends the `promptVersion` the phone showed (`templates.list`) on both kinds; a plain
+ *  launch sends `{kind: 'skip'}` with none. Main checks every value (`planTemplatePrompt`). */
+export const PromptChoiceBodySchema = z.discriminatedUnion('kind', [
+  z
+    .object({
+      kind: z.literal('run'),
+      args: z.array(z.string()).max(9),
+      promptVersion: z.string().min(1).optional()
+    })
+    .strict(),
+  z.object({ kind: z.literal('skip'), promptVersion: z.string().min(1).optional() }).strict()
+])
+
 /** `templateId` absent ⇒ the folder flow: a plain `claude` in the folder, like the desktop's
  *  folder pick. `workspaceId` is the workspace the phone shows: the card lands there (absent ⇒ the
  *  template's own workspace, or main's active one). */
@@ -289,7 +318,7 @@ export const SessionsLaunchBodySchema = z
     workspaceId: z.string().min(1).optional(),
     name: SessionNameSchema,
     folder: LaunchFolderSchema,
-    args: z.array(z.string()).default([])
+    prompt: PromptChoiceBodySchema
   })
   .strict()
 export type SessionsLaunchBody = z.infer<typeof SessionsLaunchBodySchema>

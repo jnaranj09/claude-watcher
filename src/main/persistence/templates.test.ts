@@ -2,6 +2,8 @@ import { STORE_WRITE_FAILED } from '../../shared/schemas/storageHealth'
 import { describe, it, expect, vi } from 'vitest'
 import { createTemplatesStore, TEMPLATE_ERROR, type TemplatesBlobStore } from './templates'
 import { EFFORT_LEVELS, type TemplatesFile } from '../../shared/schemas/template'
+import type { TemplatesSaveResult } from '../../shared/ipc/contract'
+import type { Shortcut } from '../../shared/schemas/shortcut'
 
 const ROW = {
   name: 'work api',
@@ -11,6 +13,7 @@ const ROW = {
   effort: null,
   workspaceId: null,
   initialPrompt: null,
+  promptShortcutId: null,
   params: []
 }
 
@@ -101,6 +104,7 @@ describe('createTemplatesStore — load', () => {
         effort: null,
         workspaceId: null,
         initialPrompt: null,
+        promptShortcutId: null,
         params: [],
         favorite: false
       }
@@ -282,5 +286,85 @@ describe('createTemplatesStore — favorites', () => {
     const { store } = make(seed, { writeThrows: true })
     expect(() => store.setFavorite('t1', true)).toThrow(STORE_WRITE_FAILED)
     expect(store.get('t1')?.favorite).toBe(false)
+  })
+})
+
+describe('createTemplatesStore — prompt link from a shortcut (F8)', () => {
+  const FITTING: Shortcut = {
+    id: 'sc-1',
+    name: 'n',
+    alias: 'n',
+    text: 'do $1',
+    workspaceId: null,
+    params: [{ label: 'a', pattern: null, maxLength: 200 }],
+    favorite: false
+  }
+  const link = (
+    shortcut: Shortcut | null,
+    opts: { writeThrows?: boolean } = {}
+  ): { store: ReturnType<typeof createTemplatesStore>; fake: ReturnType<typeof fakeBlob> } => {
+    const fake = fakeBlob(undefined, opts)
+    const store = createTemplatesStore({
+      blobStore: fake.blobStore,
+      log: vi.fn(),
+      newId: () => 'id-1',
+      shortcutLookup: () => shortcut
+    })
+    return { store, fake }
+  }
+  const save = (
+    store: ReturnType<typeof createTemplatesStore>,
+    over: Record<string, unknown>
+  ): TemplatesSaveResult => store.save({ ...ROW, promptShortcutId: 'sc-1', ...over })
+
+  it('a link to a missing shortcut is refused and nothing is written', () => {
+    const { store, fake } = link(null)
+    const before = fake.writes.length
+    expect(() => save(store, {})).toThrowError(new Error(TEMPLATE_ERROR.promptShortcutInvalid))
+    expect(store.list()).toEqual([])
+    expect(fake.writes.length).toBe(before)
+  })
+
+  it('the default lookup finds no shortcut, so a link is refused', () => {
+    const store = createTemplatesStore({ log: vi.fn() })
+    expect(() => save(store, {})).toThrow(TEMPLATE_ERROR.promptShortcutInvalid)
+  })
+
+  it.each([
+    ['$*', { text: 'do $*', params: [] }],
+    ['wrong rules', { params: [] }],
+    ['leading dash', { text: '-do $1' }],
+    ['scope', { workspaceId: 'w9' }]
+  ])('a shortcut that fails on %s is refused', (_label, over) => {
+    const { store } = link({ ...FITTING, ...over })
+    expect(() => save(store, {})).toThrow(TEMPLATE_ERROR.promptShortcutInvalid)
+    expect(store.list()).toEqual([])
+  })
+
+  it('a fitting link saves and keeps promptShortcutId', () => {
+    const { store } = link(FITTING)
+    expect(save(store, {}).saved.promptShortcutId).toBe('sc-1')
+    expect(store.get('id-1')?.promptShortcutId).toBe('sc-1')
+  })
+
+  it('a shortcut scoped to a workspace fits a template in that workspace', () => {
+    const { store } = link({ ...FITTING, workspaceId: 'w1' })
+    expect(save(store, { workspaceId: 'w1' }).saved.promptShortcutId).toBe('sc-1')
+  })
+
+  it('a re-scope that breaks the link is refused, the row unchanged', () => {
+    const { store } = link({ ...FITTING, workspaceId: 'w1' })
+    const { saved } = save(store, { workspaceId: 'w1' })
+    expect(() => save(store, { id: saved.id, workspaceId: null })).toThrow(
+      TEMPLATE_ERROR.promptShortcutInvalid
+    )
+    expect(store.get(saved.id)?.workspaceId).toBe('w1')
+  })
+
+  it('no link means no lookup and no refusal', () => {
+    const lookup = vi.fn(() => null)
+    const store = createTemplatesStore({ log: vi.fn(), shortcutLookup: lookup })
+    store.save({ ...ROW })
+    expect(lookup).not.toHaveBeenCalled()
   })
 })

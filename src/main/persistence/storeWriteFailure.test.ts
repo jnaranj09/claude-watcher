@@ -51,6 +51,7 @@ const TEMPLATE = {
   permissionMode: null,
   effort: null,
   workspaceId: 'w1',
+  promptShortcutId: null,
   initialPrompt: null,
   params: []
 }
@@ -70,7 +71,7 @@ describe('a dialog Save / Delete the disk refused is undone (UX-06)', () => {
   it('shortcuts: a delete keeps the row', () => {
     const b = blob()
     const s = createShortcutsStore({ blobStore: b.store, log, newId: () => 'sc1' })
-    s.save({ name: 'go', alias: 'go', text: 'continue', workspaceId: null })
+    s.save({ name: 'go', alias: 'go', text: 'continue', workspaceId: null, params: [] })
     b.fail()
     expect(() => s.remove('sc1')).toThrow(STORE_WRITE_FAILED)
     expect(s.get('sc1')).not.toBeNull()

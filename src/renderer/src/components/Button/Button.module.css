@@ -139,7 +139,8 @@
 .round {
   border-radius: 50%;
 }
-.button:disabled {
+.button:disabled,
+.button[aria-disabled='true'] {
   cursor: not-allowed;
 }
 .button:focus-visible {
@@ -159,10 +160,13 @@
   border-color: var(--border-strong);
   font-weight: 600;
 }
-.primary:hover:not(:disabled) {
+.primary:hover:not(:disabled, [aria-disabled='true']) {
   background-image: linear-gradient(var(--bg-hover), var(--bg-hover));
 }
-.primary:disabled {
+/* `aria-disabled`: greyed but still the form's submit button, so Enter reaches the handler that
+   says why (a native-disabled default button blocks the form's implicit submit). */
+.primary:disabled,
+.primary[aria-disabled='true'] {
   background: transparent;
   border-color: var(--border);
   color: var(--text-muted);
@@ -172,10 +176,11 @@
 .secondary {
   border-color: var(--border-strong);
 }
-.secondary:hover:not(:disabled) {
+.secondary:hover:not(:disabled, [aria-disabled='true']) {
   background-image: linear-gradient(var(--bg-hover), var(--bg-hover));
 }
-.secondary:disabled {
+.secondary:disabled,
+.secondary[aria-disabled='true'] {
   border-color: var(--border);
   color: var(--text-muted);
 }
@@ -217,7 +222,7 @@
   border-color: var(--text-primary);
   color: var(--text-on-lit);
 }
-/* A lit button STAYS lit on hover. `.secondary:hover:not(:disabled)` (0,3,0) outranks the rule
+/* A lit button STAYS lit on hover. `.secondary:hover:not(:disabled, …)` (0,3,0) outranks the rule
    above (0,2,0), so without this a hovered lit Filter button took the hover fill but kept the
    dark lit ink, and its icon and label vanished. This rule is (0,4,0) and wins. */
 .button[data-lit]:hover:not(:disabled) {

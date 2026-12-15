@@ -16,7 +16,8 @@ const A = {
   alias: 'ap',
   text: 'I explicitly approve',
   workspaceId: null,
-  favorite: false
+  favorite: false,
+  params: []
 }
 
 beforeEach(() => {
@@ -78,7 +79,8 @@ describe('shortcutsStore', () => {
       name: A.name,
       alias: A.alias,
       text: A.text,
-      workspaceId: null
+      workspaceId: null,
+      params: []
     })
     expect(saved).toEqual(A)
     expect(selectShortcuts(shortcutsStore.getState())).toEqual([A])
@@ -87,7 +89,7 @@ describe('shortcutsStore', () => {
   it('RETHROWS a save failure so the form can render the error code', async () => {
     fakeBridge({ save: vi.fn(() => Promise.reject(new Error('shortcut_alias_taken'))) })
     await expect(
-      saveShortcut({ name: 'x', alias: 'ap', text: 'y', workspaceId: null })
+      saveShortcut({ name: 'x', alias: 'ap', text: 'y', workspaceId: null, params: [] })
     ).rejects.toThrow('shortcut_alias_taken')
   })
 

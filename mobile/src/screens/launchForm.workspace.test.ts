@@ -14,7 +14,9 @@ const template: ApiTemplate = {
   effort: null,
   workspaceId: null,
   initialPrompt: null,
-  params: []
+  params: [],
+  promptBroken: false,
+  promptVersion: '0123456789abcdef'
 }
 const inA: ApiTemplate = { ...template, id: 'a', workspaceId: 'ws-a' }
 const inB: ApiTemplate = { ...template, id: 'b', workspaceId: 'ws-b' }
@@ -34,11 +36,11 @@ describe('No template', () => {
     workspaceId: 'ws-b'
   }
 
-  it('sends no template id and no args, in the shown workspace', () => {
-    expect(toRequest(form)).toEqual({
+  it('sends no template id and a plain skip, in the shown workspace', () => {
+    expect(toRequest(form, 'skip')).toEqual({
       name: 'api',
       folder: { recent: '/work/api' },
-      args: [],
+      prompt: { kind: 'skip' },
       workspaceId: 'ws-b'
     })
   })
@@ -49,7 +51,7 @@ describe('No template', () => {
   })
 
   it('a template launch names the shown workspace too', () => {
-    expect(toRequest({ ...form, template })?.workspaceId).toBe('ws-b')
+    expect(toRequest({ ...form, template }, 'skip')?.workspaceId).toBe('ws-b')
   })
 })
 

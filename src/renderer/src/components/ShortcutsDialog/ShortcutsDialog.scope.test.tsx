@@ -29,7 +29,8 @@ const GLOBAL: Shortcut = {
   alias: 'ga',
   text: 'g',
   workspaceId: null,
-  favorite: false
+  favorite: false,
+  params: []
 }
 const OWN: Shortcut = {
   id: 'own',
@@ -37,7 +38,8 @@ const OWN: Shortcut = {
   alias: 'ow',
   text: 'o',
   workspaceId: 'w1',
-  favorite: false
+  favorite: false,
+  params: []
 }
 const ORPHAN: Shortcut = {
   id: 'orphan',
@@ -45,7 +47,8 @@ const ORPHAN: Shortcut = {
   alias: 'or',
   text: 's',
   workspaceId: 'gone',
-  favorite: false
+  favorite: false,
+  params: []
 }
 
 let cleanup: (() => void) | undefined

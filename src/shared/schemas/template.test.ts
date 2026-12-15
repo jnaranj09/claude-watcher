@@ -21,6 +21,7 @@ const VALID = {
   effort: 'high',
   workspaceId: null,
   initialPrompt: null,
+  promptShortcutId: null,
   params: [],
   favorite: false
 }
@@ -327,5 +328,38 @@ describe('favorite', () => {
       favorite: true
     })
     expect('favorite' in parsed).toBe(false)
+  })
+})
+
+describe('promptShortcutId — the prompt comes from a shortcut', () => {
+  const RULE = { label: 'Ticket', pattern: null, maxLength: 12 }
+  const link = { ...VALID, promptShortcutId: 'sc-1' }
+  const SAVE = { ...link, id: undefined, favorite: undefined }
+
+  it('a link alone passes (row and save)', () => {
+    expect(TemplateSchema.safeParse(link).success).toBe(true)
+    expect(TemplateSaveSchema.safeParse(SAVE).success).toBe(true)
+  })
+
+  it('a template with a link and a prompt fails prompt_source', () => {
+    for (const r of [
+      TemplateSchema.safeParse({ ...link, initialPrompt: 'Do it' }),
+      TemplateSaveSchema.safeParse({ ...SAVE, initialPrompt: 'Do it' })
+    ]) {
+      expect(r.success).toBe(false)
+      expect(!r.success && r.error.issues[0]?.message).toBe('prompt_source')
+      expect(!r.success && r.error.issues[0]?.path).toEqual(['promptShortcutId'])
+    }
+  })
+
+  it('a link with params fails prompt_source', () => {
+    expect(TemplateSchema.safeParse({ ...link, params: [RULE] }).success).toBe(false)
+    expect(TemplateSaveSchema.safeParse({ ...SAVE, params: [RULE] }).success).toBe(false)
+  })
+
+  it('a row without promptShortcutId loads with null', () => {
+    const old: Record<string, unknown> = { ...VALID }
+    delete old.promptShortcutId
+    expect(TemplateSchema.parse(old).promptShortcutId).toBeNull()
   })
 })

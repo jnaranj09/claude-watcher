@@ -660,7 +660,7 @@ Specs and plans are git-ignored. Write them there and never `git add` them.
 | Library or build it?                       | Build a small primitive. No UI kit                                                                                                                              |
 | New key binding?                           | Avoid. Never global. Never steal a key from claude's terminal                                                                                                   |
 | Background event takes focus?              | Never                                                                                                                                                           |
-| Auto-submit into claude?                   | Never                                                                                                                                                           |
+| Auto-submit into claude?                   | Never, except a template's initial prompt passed as claude's start argument (API, phone, desktop), which the operator can skip in-app.                          |
 | File watcher or live reload?               | No. Rescan on open, plus a Reload button                                                                                                                        |
 | Per-workspace or per-terminal override?    | Out of scope. One global choice                                                                                                                                 |
 | Light-theme support?                       | Yes, with tested contrast floors                                                                                                                                |
@@ -735,6 +735,7 @@ Specs and plans are git-ignored. Write them there and never `git add` them.
 | No database (JSON files only)                                                                       | Memory uses Electron's built-in SQLite (`node:sqlite`); still no second native module                                                 | Metadata filters and text search over items; owner 2026-11-11                                                |
 | API and everything else loopback only, one reader per pty, renderer-owned pty                       | A separate remote server on the Tailscale address (device token); one main-owned pty with many readers; HTTP `/v1` stays loopback     | Owner, 2026-11-25: answer a permission prompt from an Android phone                                          |
 | The app's mod only reports; it never changes claude                                                 | `watcher-bridge` still only reports; `watcher-memory` adds memory to what claude reads (four ways, never a rewrite or a deny)         | Owner 2026-11-11: the mod is for recall                                                                      |
+| A Reopen re-runs the template's initial prompt (the override is the durable recipe)                 | A Reopen runs no initial prompt; only the first spawn of a launch passes it                                                           | Owner, 2026-12-14 (G9): a resumed session must not re-send a prompt                                          |
 
 ## 13. Rejected — don't propose these again
 

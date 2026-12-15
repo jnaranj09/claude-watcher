@@ -17,7 +17,7 @@ import { TagSchema } from '../schemas/tag'
  * the desktop's own `protocolVersion` and `appVersion`, so the phone can tell which side is older
  * and which app to update.
  */
-export const PROTOCOL_VERSION = 5
+export const PROTOCOL_VERSION = 6
 
 /** The most tags one `tags` frame carries (the store has no cap): main sends the first ones in the
  *  phone's draw order (global first, then each workspace's, catalog order) and logs the cut. */
@@ -39,6 +39,11 @@ export const REMOTE_ERROR_CODES = [
   'invalid_request',
   'arg_invalid',
   'prompt_too_long',
+  // A template launch's prompt (spec 2026-12-14): the prompt is not the one the phone showed, its
+  // shortcut link is broken, or a run on a template with no prompt.
+  'prompt_changed',
+  'template_prompt_broken',
+  'template_has_no_prompt',
   'template_not_found',
   'template_workspace_gone',
   'folder_missing',

@@ -1,6 +1,6 @@
 ---
 flow: phone-rpc
-checked: 2026-12-11 — registry.ts comment on `tagToggle` now names its binding file (`tags/tagToggleContext.ts`); the rpc path is unchanged
+checked: 2026-12-14 — `ApiContext` gains `shortcuts` and the protocol goes to version 6 with three new launch codes; the rpc path is unchanged
 covers:
   - mobile/src/connection/rpc.ts
   - mobile/src/connection/client.ts

@@ -21,7 +21,8 @@ const row = (id: string, workspaceId: string | null, favorite: boolean): Shortcu
   alias: id,
   text: 'x',
   workspaceId,
-  favorite
+  favorite,
+  params: []
 })
 const ROWS: Shortcut[] = [
   row('a', 'w1', false),

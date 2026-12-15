@@ -636,8 +636,12 @@ feedbackShown={copied !== null}`. `busy` = disabled + `aria-busy`; busy `Delete`
   replace it); a refused change rolls back (`persistSettingsPatch` → `settings_persist_failed`)
   and toasts `Could not save <setting>.`
 - **Name prompt stays open while main answers** (`lib/namePromptFlow.ts`): busy `Starting…` /
-  `Renaming…`; refusal keeps the name and toasts mapped copy (`dialog:session-name`;
-  `folder_missing`, `claude_version`, `template_not_found`). No answer in 15 s → close + `Still starting "<name>"…` toast. Late result
+  `Renaming…` on the pressed button (a template prompt's Create or Skip prompt; the other is
+  disabled); refusal keeps the name and toasts mapped copy (`dialog:session-name`;
+  `folder_missing`, `claude_version`, `template_not_found`, `template_prompt_broken`,
+  `arg_invalid`, `prompt_too_long`, `template_has_no_prompt`). A template prompt's Create is greyed
+  with `aria-disabled` (still the form's submit, so Enter reaches the handler, which refuses and
+  shows the hint) while the values are refused. No answer in 15 s → close + `Still starting "<name>"…` toast. Late result
   never takes the view (success → registry only + toast with `Open`; failure → error toast).
 - **Archive/Delete wait for main:** view goes to board at once, registry only after main answers.
   Archive toasts `Archived "<name>"` with `Resume` (only once the record exists and with a bound id).

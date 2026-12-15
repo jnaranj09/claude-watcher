@@ -42,8 +42,9 @@ export interface TerminalOpenDeps {
 export function openTerminalCase(terminalId: string, deps: TerminalOpenDeps): TerminalOpenOutcome {
   const { manager, launch, companions, spawnMinted } = deps
   // The first open of a terminal `launchAndSpawn` spawned: live → attach (a); dead before its first
-  // mount (or its spawn failed) → a dead pane, NEVER a respawn: that would run the template's
-  // initial prompt again. Only a terminal that had a reader may respawn below (case b).
+  // mount (or its spawn failed) → a dead pane, NEVER a respawn: that would start a new claude
+  // without anyone seeing why the first one died. Only a terminal that had a reader may respawn
+  // below (case b).
   const first = deps.firstOpen?.(terminalId) ?? false
   if (manager.has(terminalId)) return 'attach' // (a)
   if (first) return 'refused'

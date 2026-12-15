@@ -61,7 +61,8 @@ const APPROVE = {
   alias: 'ap',
   text: 'I explicitly approve $1',
   workspaceId: null,
-  favorite: false
+  favorite: false,
+  params: []
 }
 
 beforeEach(() => {

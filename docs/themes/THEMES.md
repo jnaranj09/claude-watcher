@@ -323,7 +323,8 @@ frosts and lights itself under each surface. The app owns the renderer; the them
   Liquid Glass keeps it off on the header.
 - The five surfaces: `header` (the app header), `column` (each board column and the focused-view
   bubble), `card` (a session card), `control` (the workspace switcher, the elsewhere tab and
-  enabled primary/secondary buttons), `field` (the board search field).
+  enabled primary/secondary buttons; a greyed `[aria-disabled='true']` button is not enabled, so
+  your CSS should treat it like `:disabled` too), `field` (the board search field).
 - Every surface needs every field; there are no defaults. Ranges: `refract` 0–40, `edge` 1–60,
   `blur` 0–40, `chroma` 0–1, `tintAmount` 0–1, `rim` 0–1, `exposure` 1–3, `lift` 0–0.3,
   `glow` 0–0.3; `lightFollowsCursor` is `true` or `false`. Colours (`tint`, `tintNeedsYou`) are

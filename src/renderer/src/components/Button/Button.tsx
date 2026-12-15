@@ -134,9 +134,10 @@ export function Button({
       children
     )
   // The WebGL glass draws enabled primary/secondary buttons (spec 2026-10-08 C). Lit and
-  // disabled keep their own look; ghost/danger are not glass.
-  const glass =
-    (variant === 'primary' || variant === 'secondary') && !lit && !busy && disabled !== true
+  // disabled (native or `aria-disabled`) keep their own look; ghost/danger are not glass.
+  const greyed =
+    disabled === true || rest['aria-disabled'] === true || rest['aria-disabled'] === 'true'
+  const glass = (variant === 'primary' || variant === 'secondary') && !lit && !busy && !greyed
   return (
     <>
       <button

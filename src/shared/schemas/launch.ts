@@ -176,12 +176,19 @@ export const SessionSeenSchema = z.object({
 export type SessionSeenArg = z.infer<typeof SessionSeenSchema>
 
 /** Session templates — the `session:launch-from-template` IPC arg. The renderer sends an
- *  ID, never the flags; main resolves cwd/model/permissionMode from its own validated store. */
+ *  ID and the prompt choice (run with these values, or skip), never the flags; main resolves
+ *  cwd/model/permissionMode and the prompt from its own validated stores. The values are checked
+ *  by main's launch plan, not here (at most 9, one per rule). */
 export const SessionLaunchFromTemplateSchema = z.object({
   templateId: z.string().min(1),
-  name: SessionNameSchema
+  name: SessionNameSchema,
+  prompt: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('run'), args: z.array(z.string()).max(9) }).strict(),
+    z.object({ kind: z.literal('skip') }).strict()
+  ])
 })
 export type SessionLaunchFromTemplateArg = z.infer<typeof SessionLaunchFromTemplateSchema>
+export type LaunchPromptChoice = SessionLaunchFromTemplateArg['prompt']
 
 /** Past sessions — `session:archive` arg. UNTRUSTED; a blank terminalId fails closed. */
 /** R26 — `session:pick-directory`'s OPTIONAL arg: open the picker at this workspace's default

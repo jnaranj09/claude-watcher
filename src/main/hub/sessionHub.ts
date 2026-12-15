@@ -120,8 +120,9 @@ export interface SessionHub extends LaunchBoardSeam {
    *  did not spawn (the manager already pushed the dead-terminal signal) or the manager is absent. */
   spawnMinted(terminalId: string, minted: MintedLaunchSpawn): boolean
   /** True ONCE for a terminal `launchAndSpawn` spawned that no window has opened yet. A dead one
-   *  then answers its first open with a dead pane, never a respawn (which would re-run the
-   *  template's initial prompt); only a terminal that had a reader may respawn (case b). */
+   *  then answers its first open with a dead pane, never a respawn (which would start a new
+   *  claude without anyone seeing why the first one died); only a terminal that had a reader may
+   *  respawn (case b). */
   consumeFirstOpen(terminalId: string): boolean
   /** The most recent size any `CH.terminalResize` reported, for any terminal. */
   noteDesktopSize(cols: number, rows: number): void

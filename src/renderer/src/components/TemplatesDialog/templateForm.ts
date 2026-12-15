@@ -2,7 +2,12 @@
 // into a TemplateSaveRequest, dirtiness, and the copy for IPC error codes. No React, no store.
 import { STORE_WRITE_FAILED } from '../../../../shared/schemas/storageHealth'
 import { STORE_WRITE_FAILED_COPY } from '../../lib/storageHealthCopy'
-import { scanPlaceholders } from '../../../../shared/schemas/shortcut'
+import type { ArgRule } from '../../../../shared/schemas/argRule'
+import { scanPlaceholders, type Shortcut } from '../../../../shared/schemas/shortcut'
+import {
+  qualifiesForTemplate,
+  resolveTemplatePrompt
+} from '../../../../shared/prompt/templatePrompt'
 import {
   MODEL_ALIASES,
   PERMISSION_MODES,
@@ -14,9 +19,17 @@ import {
   type PermissionMode,
   type EffortLevel,
   type Template,
-  type TemplateParam,
   type TemplateSaveRequest
 } from '../../../../shared/schemas/template'
+import {
+  PARAM_PATTERN_INVALID_COPY,
+  isRowComplete,
+  placeholderCount,
+  rowToRule,
+  syncParamRows,
+  toParamDraft,
+  type ParamDraft
+} from '../ParamRows/paramDrafts'
 import { usedByRulesCopy } from '../../stores/rulesStore'
 
 export type ModelChoice = 'default' | ModelAlias | 'custom'
@@ -24,16 +37,10 @@ export type PermissionChoice = 'default' | PermissionMode
 /** `'default'` ⇒ no `--effort` flag at all — claude keeps its own default. */
 export type EffortChoice = 'default' | EffortLevel
 
-/** One parameter row as the form holds it: every field a STRING, because that is what a text
- *  box gives back. `maxLength` becomes a number only in `validateDraft`, where a value that is
- *  not a whole number in range is refused with copy instead of silently becoming NaN. */
-export interface ParamDraft {
-  label: string
-  pattern: string
-  maxLength: string
-}
-/** What a fresh row starts at — long enough for a ticket key or a short branch name. */
-export const DEFAULT_PARAM_MAX = '50'
+// The row drafts live in ParamRows/paramDrafts.ts (the shortcut form shares them); today's
+// imports from here keep working.
+export { placeholderCount, syncParamRows }
+export type { ParamDraft }
 
 export interface TemplateDraft {
   id: string | null
@@ -46,13 +53,21 @@ export interface TemplateDraft {
   /** Workspaces — round-trips the template's scope through the draft UNCHANGED, so `toDraft` →
    *  `validateDraft` does not silently reset an existing scope to GLOBAL on every edit. */
   workspaceId: string | null
-  /** Programmatic API — the prompt an API launch starts claude with. `''` (not null) is "no
+  /** The prompt a template launch (HTTP, phone, desktop) starts claude with. `''` (not null) is "no
    *  prompt": a textarea's value is always a string, and `validateDraft` is the ONE place that
    *  turns a blank one back into null. */
   initialPrompt: string
   /** One row per `$n` in the prompt, kept in step with it by `syncParamRows`. */
   params: ParamDraft[]
+  /** Where the prompt comes from. Both drafts (`initialPrompt` + `params`, and
+   *  `promptShortcutId`) stay in the form until Save; Save sends only the picked one, so flipping
+   *  the choice never loses typed text. */
+  promptSource: PromptSource
+  /** The picked shortcut; null while nothing is picked (or the saved link is broken). */
+  promptShortcutId: string | null
 }
+
+export type PromptSource = 'inline' | 'shortcut'
 
 export const PERMISSION_MODE_LABELS: Record<PermissionMode, string> = {
   acceptEdits: 'Accept edits',
@@ -79,12 +94,15 @@ const PROMPT_ERROR =
   'The prompt is 1–2000 characters, newlines allowed, no other control characters.'
 const PARAMS_ERROR = 'Each $n in the prompt needs one parameter row.'
 
+export const PICK_SHORTCUT_HINT = 'Pick a shortcut, or switch to New prompt.'
+
 const ERROR_COPY: Record<string, string> = {
+  prompt_shortcut_invalid: 'That shortcut no longer fits this template. Pick another one.',
   template_name_taken: 'A template with this name already exists.',
   template_not_found: 'This template no longer exists.',
   template_in_use: 'A rule uses this template. Change or delete that rule first.',
   prompt_invalid: PROMPT_ERROR,
-  param_pattern_invalid: 'A parameter pattern does not compile.',
+  param_pattern_invalid: PARAM_PATTERN_INVALID_COPY,
   params_mismatch: PARAMS_ERROR,
   [STORE_WRITE_FAILED]: STORE_WRITE_FAILED_COPY
 }
@@ -112,23 +130,35 @@ export function emptyDraft(): TemplateDraft {
     effortChoice: 'default',
     workspaceId: null,
     initialPrompt: '',
-    params: []
+    params: [],
+    promptSource: 'inline',
+    promptShortcutId: null
   }
 }
 
-/** How many parameter rows the prompt asks for. `$$` is an escaped `$` and never counts;
- *  `scanPlaceholders` already knows that, so "what is a placeholder" stays asked in ONE place. */
-export function placeholderCount(prompt: string): number {
-  return scanPlaceholders(prompt).numbers.size
+/** The shortcuts the picker lists for a template in `workspaceId`. */
+export function qualifyingShortcuts(
+  shortcuts: readonly Shortcut[],
+  workspaceId: string | null
+): Shortcut[] {
+  return shortcuts.filter((s) => qualifiesForTemplate(s, workspaceId).ok)
 }
 
-/** The rows the prompt asks for, keeping what the operator already typed: extra rows are
- *  trimmed off the end, missing ones padded with an empty row. PURE — the form calls it on
- *  every prompt keystroke. */
-export function syncParamRows(params: ParamDraft[], count: number): ParamDraft[] {
-  const out = params.slice(0, count)
-  while (out.length < count) out.push({ label: '', pattern: '', maxLength: DEFAULT_PARAM_MAX })
-  return out
+/** The picker's option label. */
+export function shortcutOptionLabel(s: Pick<Shortcut, 'name' | 'alias'>): string {
+  return `${s.name} · ${s.alias}`
+}
+
+/** The `rescopeDraft` rule (design.md): a workspace change drops the picked shortcut when it does
+ *  not qualify for the new workspace. The inline prompt is not scoped, so it is kept. */
+export function rescopeDraft(
+  draft: TemplateDraft,
+  workspaceId: string | null,
+  shortcuts: readonly Shortcut[]
+): TemplateDraft {
+  const picked = shortcuts.find((s) => s.id === draft.promptShortcutId)
+  const keep = picked !== undefined && qualifiesForTemplate(picked, workspaceId).ok
+  return { ...draft, workspaceId, promptShortcutId: keep ? draft.promptShortcutId : null }
 }
 
 export function modelChoiceOf(model: string | null): { choice: ModelChoice; custom: string } {
@@ -137,7 +167,7 @@ export function modelChoiceOf(model: string | null): { choice: ModelChoice; cust
   return { choice: 'custom', custom: model }
 }
 
-export function toDraft(template: Template): TemplateDraft {
+export function toDraft(template: Template, shortcuts: readonly Shortcut[] = []): TemplateDraft {
   const { choice, custom } = modelChoiceOf(template.model)
   return {
     id: template.id,
@@ -151,11 +181,15 @@ export function toDraft(template: Template): TemplateDraft {
     initialPrompt: template.initialPrompt ?? '',
     // COPIED row by row, never aliased: the editor mutates these objects in place, and the
     // template they came from is the one the store (and the board) still renders.
-    params: template.params.map((p) => ({
-      label: p.label,
-      pattern: p.pattern,
-      maxLength: String(p.maxLength)
-    }))
+    params: template.params.map(toParamDraft),
+    // A linked template opens on Shortcut; a link that no longer resolves opens with nothing
+    // picked (the form says so in a Callout).
+    promptSource: template.promptShortcutId === null ? 'inline' : 'shortcut',
+    promptShortcutId:
+      template.promptShortcutId !== null &&
+      resolveTemplatePrompt(template, shortcuts).kind === 'ready'
+        ? template.promptShortcutId
+        : null
   }
 }
 
@@ -167,66 +201,106 @@ export type DraftValidation =
   | { ok: true; request: TemplateSaveRequest }
   | { ok: false; error: string }
 
-export function validateDraft(draft: TemplateDraft): DraftValidation {
-  if (draft.name.trim().length === 0) return { ok: false, error: 'Name is required.' }
-  if (draft.cwd.length === 0) return { ok: false, error: 'Pick a folder.' }
+type Failure = { ok: false; error: string }
+const fail = (error: string): Failure => ({ ok: false, error })
+
+function modelOf(draft: TemplateDraft): string | null {
+  if (draft.modelChoice === 'default') return null
+  return draft.modelChoice === 'custom' ? draft.customModel.trim() : draft.modelChoice
+}
+
+/** The shortcut source sends only the link: the typed prompt and rows stay in the form, unsent.
+ *  `undefined` is also "nothing picked" for an inline draft. */
+function pickedShortcut(
+  draft: TemplateDraft,
+  shortcuts: readonly Shortcut[]
+): Shortcut | undefined {
+  return draft.promptSource === 'shortcut'
+    ? shortcuts.find((s) => s.id === draft.promptShortcutId)
+    : undefined
+}
+
+// Programmatic API — a blank box is NO prompt (null), never an empty string the schema would
+// refuse. Every prompt-shape rule the form can explain itself is checked here, before the
+// rows: a leading `-` would reach claude as a flag, `$*` is an unconstrained rest with no rule
+// to validate it against, and a GAP (`$1 $3`) is a dead end — the rows are drawn by COUNT, so
+// the form would offer `$1`/`$2` for a prompt that says `$1`/`$3`, and the only refusal left
+// would be the schema's continuity refine, whose issue path is `initialPrompt` (i.e. the
+// length/control-character sentence, naming nothing). Say which number is missing instead.
+function promptOf(draft: TemplateDraft): string | null {
+  return draft.promptSource === 'shortcut' || draft.initialPrompt.trim().length === 0
+    ? null
+    : draft.initialPrompt
+}
+
+function promptShapeError(prompt: string): string | null {
+  const scan = scanPlaceholders(prompt)
+  if (prompt.startsWith('-') || scan.rest) return PROMPT_SHAPE_ERROR
+  for (let n = 1; n <= scan.numbers.size; n++) {
+    if (scan.numbers.has(n)) continue
+    const highest = Math.max(...scan.numbers)
+    return `The prompt uses $${highest} but not $${n}. Number the placeholders from $1 with no gaps.`
+  }
+  return null
+}
+
+/** One row's rule, or the reason it is not one. `n` is the placeholder number the operator sees. */
+function rowRule(row: ParamDraft, n: number): { rule: ArgRule } | Failure {
+  if (row.label.trim().length === 0) return fail(`Give parameter $${n} a label.`)
+  if (!isRowComplete(row) || (!row.anyText && compileParamPattern(row.pattern) === null)) {
+    return fail(`Parameter $${n}: the pattern does not compile.`)
+  }
+  const rule = rowToRule(row)
+  if (
+    !Number.isInteger(rule.maxLength) ||
+    rule.maxLength < 1 ||
+    rule.maxLength > TEMPLATE_PARAM_VALUE_MAX_LENGTH
+  ) {
+    return fail(`Parameter $${n}: max length must be 1–${TEMPLATE_PARAM_VALUE_MAX_LENGTH}.`)
+  }
+  return { rule }
+}
+
+/** One row per `$n`, read in prompt order so the error names the placeholder the operator sees.
+ *  A missing row (the prompt grew before the form re-rendered) reads as an empty one. */
+function rulesOf(prompt: string, rows: readonly ParamDraft[]): ArgRule[] | Failure {
+  const params: ArgRule[] = []
+  const count = placeholderCount(prompt)
+  for (let i = 0; i < count; i++) {
+    const row = rows[i] ?? { label: '', pattern: '', maxLength: '', anyText: false }
+    const result = rowRule(row, i + 1)
+    if ('ok' in result) return result
+    params.push(result.rule)
+  }
+  return params
+}
+
+export function validateDraft(
+  draft: TemplateDraft,
+  shortcuts: readonly Shortcut[] = []
+): DraftValidation {
+  if (draft.name.trim().length === 0) return fail('Name is required.')
+  if (draft.cwd.length === 0) return fail('Pick a folder.')
   if (draft.modelChoice === 'custom' && draft.customModel.trim().length === 0) {
-    return { ok: false, error: 'Type a model name, or pick one from the list.' }
+    return fail('Type a model name, or pick one from the list.')
   }
-  const model =
-    draft.modelChoice === 'default'
-      ? null
-      : draft.modelChoice === 'custom'
-        ? draft.customModel.trim()
-        : draft.modelChoice
-  // Programmatic API — a blank box is NO prompt (null), never an empty string the schema would
-  // refuse. Every prompt-shape rule the form can explain itself is checked here, before the
-  // rows: a leading `-` would reach claude as a flag, `$*` is an unconstrained rest with no rule
-  // to validate it against, and a GAP (`$1 $3`) is a dead end — the rows are drawn by COUNT, so
-  // the form would offer `$1`/`$2` for a prompt that says `$1`/`$3`, and the only refusal left
-  // would be the schema's continuity refine, whose issue path is `initialPrompt` (i.e. the
-  // length/control-character sentence, naming nothing). Say which number is missing instead.
-  const prompt = draft.initialPrompt.trim().length === 0 ? null : draft.initialPrompt
-  const scan = prompt === null ? null : scanPlaceholders(prompt)
-  if (prompt !== null && scan !== null) {
-    if (prompt.startsWith('-') || scan.rest) return { ok: false, error: PROMPT_SHAPE_ERROR }
-    for (let n = 1; n <= scan.numbers.size; n++) {
-      if (scan.numbers.has(n)) continue
-      const highest = Math.max(...scan.numbers)
-      return {
-        ok: false,
-        error: `The prompt uses $${highest} but not $${n}. Number the placeholders from $1 with no gaps.`
-      }
-    }
+  const picked = pickedShortcut(draft, shortcuts)
+  if (
+    draft.promptSource === 'shortcut' &&
+    (picked === undefined || !qualifiesForTemplate(picked, draft.workspaceId).ok)
+  ) {
+    return fail(PICK_SHORTCUT_HINT)
   }
-  const params: TemplateParam[] = []
-  if (prompt !== null) {
-    // One row per `$n`, read in prompt order so the error names the placeholder the operator
-    // sees. A missing row (the prompt grew before the form re-rendered) reads as an empty one.
-    const count = placeholderCount(prompt)
-    for (let i = 0; i < count; i++) {
-      const row = draft.params[i] ?? { label: '', pattern: '', maxLength: '' }
-      if (row.label.trim().length === 0) {
-        return { ok: false, error: `Give parameter $${i + 1} a label.` }
-      }
-      if (row.pattern.length === 0 || compileParamPattern(row.pattern) === null) {
-        return { ok: false, error: `Parameter $${i + 1}: the pattern does not compile.` }
-      }
-      const max = Number(row.maxLength)
-      if (!Number.isInteger(max) || max < 1 || max > TEMPLATE_PARAM_VALUE_MAX_LENGTH) {
-        return {
-          ok: false,
-          error: `Parameter $${i + 1}: max length must be 1–${TEMPLATE_PARAM_VALUE_MAX_LENGTH}.`
-        }
-      }
-      params.push({ label: row.label.trim(), pattern: row.pattern, maxLength: max })
-    }
-  }
+  const prompt = promptOf(draft)
+  const shapeError = prompt === null ? null : promptShapeError(prompt)
+  if (shapeError !== null) return fail(shapeError)
+  const params = prompt === null ? [] : rulesOf(prompt, draft.params)
+  if ('ok' in params) return params
   const candidate: TemplateSaveRequest = {
     ...(draft.id !== null ? { id: draft.id } : {}),
     name: draft.name,
     cwd: draft.cwd,
-    model,
+    model: modelOf(draft),
     permissionMode: draft.permissionChoice === 'default' ? null : draft.permissionChoice,
     effort: draft.effortChoice === 'default' ? null : draft.effortChoice,
     // Workspaces — round-tripped from the draft (toDraft copied it from the base template; a
@@ -236,17 +310,22 @@ export function validateDraft(draft: TemplateDraft): DraftValidation {
     // Programmatic API — built above from the prompt and its rows. Same no-partial-update
     // reasoning as workspaceId: main's save() replaces the whole row, so these always ship.
     initialPrompt: prompt,
-    params
+    params,
+    promptShortcutId: picked === undefined ? null : picked.id
   }
   const parsed = TemplateSaveSchema.safeParse(candidate)
   if (parsed.success) return { ok: true, request: parsed.data }
   const field = String(parsed.error.issues[0]?.path[0] ?? '')
-  return { ok: false, error: FIELD_ERRORS[field] ?? FALLBACK_ERROR }
+  return fail(FIELD_ERRORS[field] ?? FALLBACK_ERROR)
 }
 
 /** Compares the NORMALIZED drafts, so whitespace-only edits do not count. */
-export function isDraftDirty(draft: TemplateDraft, base: Template | null): boolean {
-  return normalize(draft) !== normalize(base === null ? emptyDraft() : toDraft(base))
+export function isDraftDirty(
+  draft: TemplateDraft,
+  base: Template | null,
+  shortcuts: readonly Shortcut[] = []
+): boolean {
+  return normalize(draft) !== normalize(base === null ? emptyDraft() : toDraft(base, shortcuts))
 }
 // Task 11 — workspaceId IS part of this comparison now: the scope select is a real control, so
 // changing ONLY the scope must mark the draft dirty or the operator has no way to save the
@@ -264,7 +343,9 @@ function normalize(d: TemplateDraft): string {
     d.effortChoice,
     d.workspaceId,
     d.initialPrompt,
-    d.params
+    d.params,
+    d.promptSource,
+    d.promptShortcutId
   ])
 }
 

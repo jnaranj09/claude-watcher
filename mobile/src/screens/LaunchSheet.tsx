@@ -4,7 +4,9 @@
 // lands in the shown workspace. Launch opens the new session's terminal.
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
+import { PROMPT_TERMS } from '@shared/copy/promptTerms'
 import type { ApiTemplate } from '@shared/schemas/api'
+import { RpcError } from '../connection/rpc'
 import { WORDS } from '../copy'
 import folderPng from '../../assets/icons/folder.png'
 import typePathPng from '../../assets/icons/type-path.png'
@@ -16,13 +18,19 @@ import { notifySuccess } from '../ui/haptics'
 import { ListItem } from '../ui/ListItem'
 import { Text } from '../ui/Text'
 import { TextField } from '../ui/TextField'
-import { space } from '../ui/tokens'
+import { useColors } from '../ui/theme'
+import { shape, space } from '../ui/tokens'
 import { useClient } from './ClientContext'
 import {
+  askedParams,
   canLaunch,
+  canSkip,
   defaultFolder,
   folderName,
+  keptArgs,
+  launchProblem,
   NO_TEMPLATE,
+  promptState,
   toRequest,
   visibleTemplates,
   type FolderChoice,
@@ -41,6 +49,7 @@ export interface LaunchSheetProps {
 
 export function LaunchSheet({ visible, onClose, onLaunched }: LaunchSheetProps): React.JSX.Element {
   const client = useClient()
+  const c = useColors()
   const launch = useAction()
   const workspaceId = useWorkspaceStore((s) => shownWorkspace(s.workspaces, s.picked)?.id)
   const [templates, setTemplates] = useState<ApiTemplate[]>([])
@@ -52,6 +61,9 @@ export function LaunchSheet({ visible, onClose, onLaunched }: LaunchSheetProps):
   const [menuOpen, setMenuOpen] = useState(false)
   const [typing, setTyping] = useState(false)
   const [args, setArgs] = useState<string[]>([])
+  // The reason line shows once a value field was edited (the desktop's rule).
+  const [edited, setEdited] = useState(false)
+  const [promptChanged, setPromptChanged] = useState(false)
 
   useEffect(() => {
     if (!visible) return
@@ -66,7 +78,7 @@ export function LaunchSheet({ visible, onClose, onLaunched }: LaunchSheetProps):
         const first = offered[0] ?? null
         setTemplate(first ?? NO_TEMPLATE)
         setFolder(first === null ? null : defaultFolder(first, folders))
-        setArgs(first === null ? [] : first.params.map(() => ''))
+        setArgs(askedParams(first).map(() => ''))
       })
       .catch(() => {
         if (live) setLoadFailed(true)
@@ -78,6 +90,7 @@ export function LaunchSheet({ visible, onClose, onLaunched }: LaunchSheetProps):
 
   const close = (): void => {
     setLoadFailed(false)
+    setPromptChanged(false)
     onClose()
   }
 
@@ -86,7 +99,9 @@ export function LaunchSheet({ visible, onClose, onLaunched }: LaunchSheetProps):
     // `No template` has no folder of its own: the operator picks one.
     setFolder(next === NO_TEMPLATE ? null : defaultFolder(next, recent))
     setTyping(false)
-    setArgs(next === NO_TEMPLATE ? [] : next.params.map(() => ''))
+    setArgs(next === NO_TEMPLATE ? [] : askedParams(next).map(() => ''))
+    setEdited(false)
+    setPromptChanged(false)
   }
 
   const pickRecent = (path: string): void => {
@@ -103,16 +118,49 @@ export function LaunchSheet({ visible, onClose, onLaunched }: LaunchSheetProps):
     args,
     ...(workspaceId !== undefined ? { workspaceId } : {})
   }
-  const params = template === null || template === NO_TEMPLATE ? [] : template.params
-  const request = toRequest(form)
-  const start = (): void => {
+  const state = promptState(template)
+  const params = askedParams(template)
+  const problem = launchProblem(form)
+  const real = template !== null && template !== NO_TEMPLATE ? template : null
+
+  // The desktop changed the template's prompt under the sheet: list again, keep the values whose
+  // `$n label` is unchanged, stay open.
+  const reload = async (): Promise<void> => {
+    const found = visibleTemplates(await loadTemplates(client), workspaceId)
+    setTemplates(found)
+    if (real === null) return
+    const fresh = found.find((t) => t.id === real.id)
+    if (fresh === undefined) {
+      // Never fall back to `No template`: the next Launch would start a plain claude, not what the
+      // operator picked. No choice greys Launch and Skip prompt until they pick one. The name and
+      // folder stay as they are.
+      setTemplate(null)
+      setArgs([])
+      return
+    }
+    setTemplate(fresh)
+    setArgs(keptArgs(askedParams(real), args, askedParams(fresh)))
+  }
+
+  const start = (action: 'run' | 'skip'): void => {
+    const request = toRequest(form, action)
     if (request === null) return
+    setPromptChanged(false)
     void launch.run(async () => {
-      const terminalId = await launchSession(client, request)
-      notifySuccess()
-      setName('')
-      onClose()
-      onLaunched(terminalId)
+      try {
+        const terminalId = await launchSession(client, request)
+        notifySuccess()
+        setName('')
+        onClose()
+        onLaunched(terminalId)
+      } catch (err) {
+        if (err instanceof RpcError && err.code === 'prompt_changed') {
+          setPromptChanged(true)
+          await reload().catch(() => setLoadFailed(true))
+          return
+        }
+        throw err
+      }
     })
   }
 
@@ -125,16 +173,30 @@ export function LaunchSheet({ visible, onClose, onLaunched }: LaunchSheetProps):
       actions={
         <>
           <Button variant="text" label={WORDS.cancel} onPress={close} />
-          <Button
-            label={WORDS.launch}
-            busy={launch.busy}
-            disabled={!canLaunch(form)}
-            onPress={start}
-          />
+          {state === 'none' ? null : (
+            <Button
+              variant={state === 'broken' ? 'filled' : 'outlined'}
+              label={PROMPT_TERMS.skipPrompt}
+              busy={launch.busy}
+              disabled={!canSkip(form)}
+              onPress={() => start('skip')}
+            />
+          )}
+          {state === 'broken' ? null : (
+            <Button
+              label={WORDS.launch}
+              busy={launch.busy}
+              disabled={!canLaunch(form)}
+              onPress={() => start(state === 'ready' ? 'run' : 'skip')}
+            />
+          )}
         </>
       }
     >
       {loadFailed ? <Banner inset={false} tone="error" lines={[WORDS.loadFailed]} /> : null}
+      {promptChanged ? (
+        <Banner inset={false} tone="error" lines={[PROMPT_TERMS.promptChanged]} />
+      ) : null}
       {launch.failed ? <Banner inset={false} tone="error" lines={[WORDS.launchFailed]} /> : null}
       <>
         <Text variant="titleSmall" tone="onVar">
@@ -159,14 +221,34 @@ export function LaunchSheet({ visible, onClose, onLaunched }: LaunchSheetProps):
           ))}
         </View>
         <TextField label={WORDS.sessionName} value={name} onChangeText={setName} />
+        {real !== null && state !== 'none' ? (
+          <>
+            <Text variant="titleSmall" tone="onVar">
+              {PROMPT_TERMS.initialPrompt}
+            </Text>
+            <View style={{ padding: space.lg, borderRadius: shape.md, backgroundColor: c.surfHi }}>
+              <Text variant="bodyMedium" tone="onVar">
+                {state === 'broken' ? PROMPT_TERMS.brokenPhone : real.initialPrompt}
+              </Text>
+            </View>
+          </>
+        ) : null}
         {params.map((param, i) => (
           <TextField
-            key={param.label}
-            label={param.label}
+            key={`${i}-${param.label}`}
+            label={`$${i + 1} ${param.label}`}
             value={args[i] ?? ''}
-            onChangeText={(text) => setArgs((prev) => prev.map((a, j) => (j === i ? text : a)))}
+            onChangeText={(text) => {
+              setEdited(true)
+              setArgs((prev) => prev.map((a, j) => (j === i ? text : a)))
+            }}
           />
         ))}
+        {edited && problem !== null ? (
+          <Text variant="bodySmall" tone="onVar">
+            {problem}
+          </Text>
+        ) : null}
         {typing ? (
           <>
             <TextField

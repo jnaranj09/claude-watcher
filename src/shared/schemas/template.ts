@@ -4,7 +4,16 @@
 // layout, name = operator text) — log path + code only.
 import { z } from 'zod'
 import { isControlCodePoint, SESSION_NAME_MAX_LENGTH, SessionNameSchema } from './launch'
-import { scanPlaceholders } from './shortcut'
+import {
+  ARG_RULES_MAX,
+  ArgRuleSchema,
+  compileParamPattern,
+  TEMPLATE_PARAM_LABEL_MAX_LENGTH,
+  TEMPLATE_PARAM_PATTERN_MAX_LENGTH,
+  TEMPLATE_PARAM_VALUE_MAX_LENGTH,
+  type ArgRule
+} from './argRule'
+import { scanPlaceholders, ShortcutIdSchema } from './shortcut'
 import { WorkspaceIdSchema } from './workspace'
 
 /** The `--permission-mode` choices as printed by `claude --help` on 2.1.258. */
@@ -48,29 +57,17 @@ export const ModelNameSchema = z
  *  SessionRenameSchema in launch.ts. */
 export const TemplateIdSchema = z.string().min(1)
 
-/** Programmatic API — the human-written prompt an API launch starts claude with. */
+/** The human-written prompt a template launch (HTTP, phone, desktop) starts claude with. */
 export const INITIAL_PROMPT_MAX_LENGTH = 2000
-export const TEMPLATE_PARAM_LABEL_MAX_LENGTH = 30
-export const TEMPLATE_PARAM_PATTERN_MAX_LENGTH = 200
-export const TEMPLATE_PARAM_VALUE_MAX_LENGTH = 200
-export const TEMPLATE_PARAMS_MAX = 9
-
-/** The anchored, unicode-flagged RegExp for a param, or null when the pattern does not compile.
- *  Anchoring is the app's job so a template author cannot forget it — and it is a GUARANTEE, so
- *  the pattern is compiled ON ITS OWN first. Wrapping is not enough by itself: an unbalanced
- *  pattern closes the wrapper's group and escapes the anchors, `a)|(.*` composing to
- *  `^(?:a)|(.*)$` — an alternation anchored on NEITHER branch, matching every value, i.e. a
- *  param that constrains nothing. Such a pattern is invalid standalone, so the first compile
- *  rejects it. */
-export function compileParamPattern(pattern: string): RegExp | null {
-  try {
-    new RegExp(pattern, 'u')
-    return new RegExp(`^(?:${pattern})$`, 'u')
-  } catch {
-    return null
-  }
+// The arg-rule limits and `compileParamPattern` live in `argRule.ts`; re-exported under their old
+// names so today's imports keep working.
+export {
+  compileParamPattern,
+  TEMPLATE_PARAM_LABEL_MAX_LENGTH,
+  TEMPLATE_PARAM_PATTERN_MAX_LENGTH,
+  TEMPLATE_PARAM_VALUE_MAX_LENGTH
 }
-
+export const TEMPLATE_PARAMS_MAX = ARG_RULES_MAX
 /** True when `text` holds a C0/DEL/C1 control character other than `\n`. */
 function hasControlCharExceptNewline(text: string): boolean {
   for (const ch of text) {
@@ -99,21 +96,9 @@ export const InitialPromptSchema = z
     { error: 'prompt_invalid' }
   )
 
-export const TemplateParamSchema = z.object({
-  label: z
-    .string()
-    .trim()
-    .min(1)
-    .max(TEMPLATE_PARAM_LABEL_MAX_LENGTH)
-    .regex(/^[^\p{Cc}]+$/u, { error: 'must not contain control characters' }),
-  pattern: z
-    .string()
-    .min(1)
-    .max(TEMPLATE_PARAM_PATTERN_MAX_LENGTH)
-    .refine((p) => compileParamPattern(p) !== null, { error: 'param_pattern_invalid' }),
-  maxLength: z.number().int().min(1).max(TEMPLATE_PARAM_VALUE_MAX_LENGTH)
-})
-export type TemplateParam = z.infer<typeof TemplateParamSchema>
+/** A template's argument rule IS the shared `ArgRule` (a shortcut's `params` reuse it). */
+export const TemplateParamSchema = ArgRuleSchema
+export type TemplateParam = ArgRule
 
 /** The highest `$n` in the prompt must equal `params.length`; a null prompt has no params. */
 function promptAndParamsAgree(t: {
@@ -122,6 +107,16 @@ function promptAndParamsAgree(t: {
 }): boolean {
   if (t.initialPrompt === null) return t.params.length === 0
   return scanPlaceholders(t.initialPrompt).numbers.size === t.params.length
+}
+
+/** A linked shortcut replaces the inline prompt: with a link there is no `initialPrompt` and no
+ *  `params` (the shortcut owns both). */
+function promptSourceAgrees(t: {
+  promptShortcutId: string | null
+  initialPrompt: string | null
+  params: TemplateParam[]
+}): boolean {
+  return t.promptShortcutId === null || (t.initialPrompt === null && t.params.length === 0)
 }
 
 const TemplateObjectSchema = z.object({
@@ -151,6 +146,10 @@ const TemplateObjectSchema = z.object({
   // and `workspaceId`: an older file has neither key and must still load. Never bump the version.
   initialPrompt: InitialPromptSchema.nullable().default(null),
   params: z.array(TemplateParamSchema).max(TEMPLATE_PARAMS_MAX).default([]),
+  // The prompt comes from a shortcut (by id) instead of `initialPrompt` + `params`. `.default(null)`
+  // for the SAME backward-compat reason as `effort`: an older file has no key. Never bump the
+  // version.
+  promptShortcutId: ShortcutIdSchema.nullable().default(null),
   // Favorites — additive with `.default(false)` for the SAME backward-compat reason as `effort`:
   // an older file has no key and must still load. Never bump the version. Not in the save arg:
   // only `templates:set-favorite` changes it, so a form Save can never reset a pin.
@@ -162,13 +161,14 @@ const TemplateObjectSchema = z.object({
 export const TemplateSchema = TemplateObjectSchema.refine(promptAndParamsAgree, {
   error: 'params_mismatch',
   path: ['params']
-})
+}).refine(promptSourceAgrees, { error: 'prompt_source', path: ['promptShortcutId'] })
 export type Template = z.infer<typeof TemplateSchema>
 
 /** `templates:save` arg — no id ⇒ create; id ⇒ update. */
 export const TemplateSaveSchema = TemplateObjectSchema.omit({ id: true, favorite: true })
   .extend({ id: TemplateIdSchema.optional() })
   .refine(promptAndParamsAgree, { error: 'params_mismatch', path: ['params'] })
+  .refine(promptSourceAgrees, { error: 'prompt_source', path: ['promptShortcutId'] })
 export type TemplateSaveRequest = z.infer<typeof TemplateSaveSchema>
 
 /** `templates:delete` arg. */

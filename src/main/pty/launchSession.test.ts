@@ -383,3 +383,30 @@ describe('launchSession — the launch folder and workspace reach the spawn fact
     expect(seen).toEqual([{ cwd: '/work/acme', workspaceId: null }])
   })
 })
+
+describe('launchSession — the initial prompt runs on the first spawn only (G9)', () => {
+  function serviceSeeingPrompts(seen: (string | null)[]): LaunchService {
+    let i = 0
+    return createLaunchService({
+      launchedSet: createLaunchedSet(),
+      isDirectory: () => true,
+      spawn: (sessionId, _name, _flags, prompt) => {
+        seen.push(prompt)
+        return shellClaudeSpawn(sessionId)
+      },
+      newTerminalId: () => 't-1',
+      newSessionId: () => `sess-${++i}`
+    })
+  }
+
+  it('a Reopen spawns with no prompt', () => {
+    const seen: (string | null)[] = []
+    const svc = serviceSeeingPrompts(seen)
+    svc.launch({ cwd: '/w', name: 'n', initialPrompt: 'do HT-1' })
+    const first = svc.mintSpawn('t-1')
+    const reopen = svc.mintSpawn('t-1')
+    expect(seen).toEqual(['do HT-1', null])
+    expect(first?.initialPrompt).toBe('do HT-1')
+    expect(reopen?.initialPrompt).toBeNull()
+  })
+})

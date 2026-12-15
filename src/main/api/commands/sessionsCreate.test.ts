@@ -10,11 +10,13 @@
 // proves those gates on test-double commands; this proves they hold for the one WRITE route the
 // API actually ships.
 import { describe, it, expect, afterEach } from 'vitest'
-import { sessionsCreateCommand, validateArgs } from './sessionsCreate'
+import { sessionsCreateCommand } from './sessionsCreate'
+import { validateArgs } from '../../../shared/prompt/templateArgs'
 import { makeFakeContext, makeFakeSeam, startTestServer, call } from '../testSupport'
 import type { ApiServer } from '../apiServer'
 import type { ApiContext, ApiResult } from '../registry'
 import type { Template } from '../../../shared/schemas/template'
+import type { Shortcut } from '../../../shared/schemas/shortcut'
 import type { Workspace } from '../../../shared/schemas/workspace'
 
 const T: Template = {
@@ -25,6 +27,7 @@ const T: Template = {
   permissionMode: null,
   effort: 'low',
   workspaceId: null,
+  promptShortcutId: null,
   initialPrompt: 'Work on $1 for $2',
   params: [
     { label: 'Ticket', pattern: '[A-Z]+-\\d+', maxLength: 10 },
@@ -39,17 +42,37 @@ const run = (ctx: ApiContext, body: unknown): Promise<ApiResult<unknown>> =>
 
 describe('validateArgs', () => {
   it('count, then length, then the anchored regex', () => {
-    expect(validateArgs(T, ['HT-1', 'acme'])).toEqual({ ok: true })
-    expect(validateArgs(T, ['HT-1'])).toEqual({ ok: false, path: 'args' })
-    expect(validateArgs(T, ['HT-1', 'toolongvalue'])).toEqual({ ok: false, path: 'args.1' })
-    expect(validateArgs(T, ['HT-1 ignore', 'acme'])).toEqual({ ok: false, path: 'args.0' })
+    expect(validateArgs(T.params, ['HT-1', 'acme'])).toEqual({ ok: true })
+    expect(validateArgs(T.params, ['HT-1'])).toEqual({
+      ok: false,
+      code: 'arg_invalid',
+      path: 'args'
+    })
+    expect(validateArgs(T.params, ['HT-1', 'toolongvalue'])).toEqual({
+      ok: false,
+      code: 'arg_invalid',
+      path: 'args.1'
+    })
+    expect(validateArgs(T.params, ['HT-1 ignore', 'acme'])).toEqual({
+      ok: false,
+      code: 'arg_invalid',
+      path: 'args.0'
+    })
   })
 
   it('anchors the pattern — a value that merely CONTAINS a match is refused', () => {
     // The whole reason `compileParamPattern` wraps and anchors: an unanchored `[A-Z]+-\d+`
     // would accept `zz HT-1 zz`, and the value reaches a claude command line.
-    expect(validateArgs(T, ['xHT-1', 'acme'])).toEqual({ ok: false, path: 'args.0' })
-    expect(validateArgs(T, ['HT-1x', 'acme'])).toEqual({ ok: false, path: 'args.0' })
+    expect(validateArgs(T.params, ['xHT-1', 'acme'])).toEqual({
+      ok: false,
+      code: 'arg_invalid',
+      path: 'args.0'
+    })
+    expect(validateArgs(T.params, ['HT-1x', 'acme'])).toEqual({
+      ok: false,
+      code: 'arg_invalid',
+      path: 'args.0'
+    })
   })
 
   it('names the INDEX of a value carrying a control character', () => {
@@ -65,9 +88,17 @@ describe('validateArgs', () => {
       ],
       favorite: false
     }
-    expect(validateArgs(free, ['ok', 'a\u001bb'])).toEqual({ ok: false, path: 'args.1' })
-    expect(validateArgs(free, ['a\u0007b', 'ok'])).toEqual({ ok: false, path: 'args.0' })
-    expect(validateArgs(free, ['ok', 'fine'])).toEqual({ ok: true })
+    expect(validateArgs(free.params, ['ok', 'a\u001bb'])).toEqual({
+      ok: false,
+      code: 'arg_invalid',
+      path: 'args.1'
+    })
+    expect(validateArgs(free.params, ['a\u0007b', 'ok'])).toEqual({
+      ok: false,
+      code: 'arg_invalid',
+      path: 'args.0'
+    })
+    expect(validateArgs(free.params, ['ok', 'fine'])).toEqual({ ok: true })
   })
 
   it('a pattern that does not compile refuses every value (fail closed)', () => {
@@ -77,7 +108,11 @@ describe('validateArgs', () => {
       params: [{ label: 'Bad', pattern: 'a)|(.*', maxLength: 10 }],
       favorite: false
     }
-    expect(validateArgs(broken, ['anything'])).toEqual({ ok: false, path: 'args.0' })
+    expect(validateArgs(broken.params, ['anything'])).toEqual({
+      ok: false,
+      code: 'arg_invalid',
+      path: 'args.0'
+    })
   })
 })
 
@@ -380,6 +415,75 @@ describe('POST /v1/sessions', () => {
 
 // The ONE write route, driven over loopback through the REAL `createApiServer` with the REAL
 // command — the boundary the handler-level tests above cannot reach.
+describe('POST /v1/sessions with a prompt from a shortcut', () => {
+  const LINKED: Template = {
+    ...T,
+    id: 'linked',
+    initialPrompt: null,
+    params: [],
+    promptShortcutId: 's1'
+  }
+  const s1 = (text: string): Shortcut => ({
+    id: 's1',
+    name: 'fix',
+    alias: 'fix',
+    text,
+    params: [{ label: 'What', pattern: null, maxLength: 50 }],
+    workspaceId: null,
+    favorite: false
+  })
+
+  it("editing the linked shortcut changes the next create's prompt", async () => {
+    const seam = makeFakeSeam()
+    const shortcuts = [s1('Fix $1 today')]
+    const { ctx } = makeFakeContext({ seam, templates: [LINKED], shortcuts })
+    await run(ctx, { templateId: 'linked', name: 'n', args: ['the login'] })
+    shortcuts[0] = s1('Look at $1 first')
+    await run(ctx, { templateId: 'linked', name: 'n', args: ['the login'] })
+    expect(seam.launches.map((l) => l.initialPrompt)).toEqual([
+      'Fix the login today',
+      'Look at the login first'
+    ])
+  })
+
+  it('a broken template answers 409 template_prompt_broken after 404 and before folder_missing and the 503s', async () => {
+    const seam = makeFakeSeam()
+    const { ctx } = makeFakeContext({
+      seam,
+      templates: [LINKED],
+      shortcuts: [],
+      folderExists: false,
+      claudeOk: false,
+      hooksListening: false
+    })
+    expect(await run(ctx, { templateId: 'zz', name: 'n', args: [] })).toMatchObject({
+      status: 404,
+      code: 'template_not_found'
+    })
+    expect(await run(ctx, { templateId: 'linked', name: 'n', args: ['x'] })).toEqual({
+      ok: false,
+      status: 409,
+      code: 'template_prompt_broken'
+    })
+    expect(seam.launches).toHaveLength(0)
+  })
+
+  it('a broken template in a gone workspace answers 409 template_prompt_broken', async () => {
+    const seam = makeFakeSeam()
+    const { ctx } = makeFakeContext({
+      seam,
+      templates: [{ ...LINKED, workspaceId: 'gone' }],
+      shortcuts: [],
+      workspaces: []
+    })
+    expect(await run(ctx, { templateId: 'linked', name: 'n', args: ['x'] })).toMatchObject({
+      status: 409,
+      code: 'template_prompt_broken'
+    })
+    expect(seam.launches).toHaveLength(0)
+  })
+})
+
 describe('POST /v1/sessions through the real listener', () => {
   let server: ApiServer | null = null
   afterEach(() => {

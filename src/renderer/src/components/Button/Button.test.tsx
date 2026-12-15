@@ -247,6 +247,25 @@ describe('Button — glass hook (spec 2026-10-08 C)', () => {
   ] as const)('data-glass for %o is %s', (props, expected) => {
     expect(button(render(props)).getAttribute('data-glass')).toBe(expected)
   })
+  it('an aria-disabled (greyed, still clickable) primary keeps its greyed look: no glass', () => {
+    expect(button(render({ variant: 'primary', 'aria-disabled': true }))).not.toHaveAttribute(
+      'data-glass'
+    )
+  })
+})
+
+describe('a greyed secondary (aria-disabled) looks greyed', () => {
+  // The selector lists hold commas inside `:not(…)`, which `cssRule` splits on, so read the text.
+  const css = readFileSync(join(__dirname, 'Button.module.css'), 'utf8')
+  it('its hover skips aria-disabled, as the primary hover does', () => {
+    expect(css).toContain(".secondary:hover:not(:disabled, [aria-disabled='true']) {")
+    expect(css).not.toContain('.secondary:hover:not(:disabled) {')
+  })
+  it('takes the disabled look: muted ink on the plain border', () => {
+    expect(css).toMatch(
+      /\.secondary:disabled,\s*\.secondary\[aria-disabled='true'\] \{[^}]*border-color: var\(--border\);[^}]*color: var\(--text-muted\);/
+    )
+  })
 })
 
 describe('Button owns every button style', () => {

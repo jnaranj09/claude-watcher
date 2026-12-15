@@ -134,7 +134,7 @@ describe('SessionsListQuerySchema / ApiErrorBodySchema', () => {
       ApiErrorBodySchema.safeParse({ error: { code: 'internal', message: 'x' } }).success
     ).toBe(false)
   })
-  it('holds all 20 codes the API uses', () => {
+  it('holds all 21 codes the API uses', () => {
     expect([...API_ERROR_CODES]).toEqual([
       'unauthorized',
       'invalid_json',
@@ -143,6 +143,7 @@ describe('SessionsListQuerySchema / ApiErrorBodySchema', () => {
       'arg_invalid',
       'template_has_no_prompt',
       'prompt_too_long',
+      'template_prompt_broken',
       'template_workspace_gone',
       'folder_missing',
       'not_found',
@@ -200,7 +201,9 @@ describe('ApiTemplateSchema', () => {
     effort: 'low',
     workspaceId: null,
     initialPrompt: 'Work on $1',
-    params: [{ label: 'Ticket', pattern: '[A-Z]+-\\d+', maxLength: 10 }]
+    params: [{ label: 'Ticket', pattern: '[A-Z]+-\\d+', maxLength: 10 }],
+    promptBroken: false,
+    promptVersion: '0123456789abcdef'
   }
   it('carries the whole template, nullable fields included', () => {
     expect(ApiTemplateSchema.parse(TPL)).toEqual(TPL)
@@ -210,6 +213,10 @@ describe('ApiTemplateSchema', () => {
     expect(ApiTemplateSchema.safeParse({ ...TPL, extra: 1 }).success).toBe(false)
     const badParam = { ...TPL, params: [{ ...TPL.params[0], extra: 1 }] }
     expect(ApiTemplateSchema.safeParse(badParam).success).toBe(false)
+  })
+  it('a param with pattern null (any text) parses', () => {
+    const anyText = { ...TPL, params: [{ label: 'Value', pattern: null, maxLength: 200 }] }
+    expect(ApiTemplateSchema.parse(anyText)).toEqual(anyText)
   })
   it('permissionMode and effort are the enum-locked CLI values', () => {
     expect(ApiTemplateSchema.safeParse({ ...TPL, permissionMode: 'yolo' }).success).toBe(false)

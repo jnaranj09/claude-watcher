@@ -233,6 +233,7 @@ describe('Board — empty states never collapse (AC-4)', () => {
       effort: null,
       workspaceId: null,
       initialPrompt: null,
+      promptShortcutId: null,
       params: [],
       favorite: false
     }

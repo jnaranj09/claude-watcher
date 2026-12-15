@@ -4,6 +4,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import {
   LAUNCH_GUARD_MS,
+  launchDialogPrompt,
   launchErrorCopy,
   RENAME_ERROR_COPY,
   submitLaunch,
@@ -14,6 +15,8 @@ import { toastStore } from '../stores/toastStore'
 import { workspacesStore } from '../stores/workspacesStore'
 import { deferred, type Deferred } from '../test/deferred'
 import { manualClock } from '../test/manualClock'
+import type { Template } from '../../../shared/schemas/template'
+import type { Shortcut } from '../../../shared/schemas/shortcut'
 
 type CreatePrompt = Extract<SessionNamePromptPayload, { mode: 'create' }>
 type RenamePrompt = Extract<SessionNamePromptPayload, { mode: 'rename' }>
@@ -93,7 +96,11 @@ describe('submitLaunch', () => {
   it('a template prompt launches from the template', async () => {
     const prompt = openCreate({ templateId: 'tpl-1' })
     const run = submitLaunch(prompt, 'api', manualClock())
-    expect(fromTemplate).toHaveBeenCalledWith('tpl-1', 'api')
+    expect(fromTemplate).toHaveBeenCalledWith({
+      templateId: 'tpl-1',
+      name: 'api',
+      prompt: { kind: 'skip' }
+    })
     expect(launch).not.toHaveBeenCalled()
     pending.resolve({ terminalId: 'term-2', workspaceId: 'default' })
     await run
@@ -290,5 +297,95 @@ describe('submitRename', () => {
     late.reject(new Error('x'))
     await run
     expect(toasts()).toEqual([['error', 'Could not rename the session.', undefined]])
+  })
+})
+
+describe('submitLaunch — the template prompt (F8)', () => {
+  it('run sends the request object and marks Create as the busy button', async () => {
+    const prompt = openCreate({ templateId: 'tpl-1' })
+    const run = submitLaunch(prompt, 'api', manualClock(), { kind: 'run', args: ['HD-1'] })
+    expect(fromTemplate).toHaveBeenCalledWith({
+      templateId: 'tpl-1',
+      name: 'api',
+      prompt: { kind: 'run', args: ['HD-1'] }
+    })
+    expect(boardStore.getState().sessionNamePromptBusyAction).toBe('run')
+    pending.resolve({ terminalId: 'term-9', workspaceId: 'default' })
+    await run
+    expect(boardStore.getState().sessionNamePromptBusyAction).toBeNull()
+  })
+
+  it('skip marks Skip prompt as the busy button; a refusal clears it', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const prompt = openCreate({ templateId: 'tpl-1' })
+    const run = submitLaunch(prompt, 'api', manualClock(), { kind: 'skip' })
+    expect(boardStore.getState().sessionNamePromptBusyAction).toBe('skip')
+    pending.reject(new Error('arg_invalid'))
+    await run
+    expect(boardStore.getState().sessionNamePromptBusyAction).toBeNull()
+    expect(boardStore.getState().sessionNamePrompt).toBe(prompt)
+  })
+
+  it.each([
+    [
+      'template_prompt_broken',
+      "This template's prompt is missing: its shortcut is gone or no longer fits. Fix it in Templates, or start without it."
+    ],
+    ['arg_invalid', 'A value does not fit its parameter. Check the values and try again.'],
+    ['prompt_too_long', 'The prompt is too long with these values. Shorten a value.'],
+    [
+      'template_has_no_prompt',
+      'This template has no prompt any more. Close this and start it again.'
+    ]
+  ])('maps %s to its line', (code, copy) => {
+    const wrapped = new Error(
+      `Error invoking remote method 'session:launch-from-template': Error: ${code}`
+    )
+    expect(launchErrorCopy(wrapped)).toBe(copy)
+  })
+})
+
+describe('launchDialogPrompt', () => {
+  const TPL: Template = {
+    id: 'tpl-1',
+    name: 'help desk',
+    cwd: '/home/op/helpdesk',
+    model: null,
+    permissionMode: null,
+    effort: null,
+    workspaceId: null,
+    initialPrompt: null,
+    promptShortcutId: null,
+    params: [],
+    favorite: false
+  }
+  const SC: Shortcut = {
+    id: 'sc-1',
+    name: 'help desk',
+    alias: 'hd',
+    text: 'Work on ticket $1.',
+    workspaceId: null,
+    favorite: false,
+    params: [{ label: 'Ticket', pattern: null, maxLength: 200 }]
+  }
+
+  it('is undefined with no template id, an unknown template, or a template with no prompt', () => {
+    expect(launchDialogPrompt(undefined, [TPL], [SC])).toBeUndefined()
+    expect(launchDialogPrompt('gone', [TPL], [SC])).toBeUndefined()
+    expect(launchDialogPrompt('tpl-1', [TPL], [SC])).toBeUndefined()
+  })
+
+  it('is ready with the shortcut text and its rules when the link resolves', () => {
+    const linked = { ...TPL, promptShortcutId: 'sc-1' }
+    expect(launchDialogPrompt('tpl-1', [linked], [SC])).toEqual({
+      kind: 'ready',
+      text: 'Work on ticket $1.',
+      params: [{ label: 'Ticket', pattern: null, maxLength: 200 }]
+    })
+  })
+
+  it('is broken when the linked shortcut is gone', () => {
+    const linked = { ...TPL, promptShortcutId: 'sc-gone' }
+    expect(launchDialogPrompt('tpl-1', [linked], [SC])).toEqual({ kind: 'broken' })
   })
 })

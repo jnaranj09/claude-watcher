@@ -11,8 +11,8 @@ a webhook) can create a card and watch it. OFF by default (`settings.apiEnabled`
 `127.0.0.1:apiPort` (9281; 9280 is the operator's `kubectl-radar`), bearer token on every `/v1/*`.
 
 **A CONTROL surface, not a content one:** a caller can run a prompt the operator wrote and read
-STATE — never prompts, assistant prose or tool input. Config (workspaces, templates incl.
-`initialPrompt`) is readable; session content never is.
+STATE — never prompts, assistant prose or tool input. Config (workspaces, templates incl. their
+resolved prompt and a linked shortcut's text) is readable; session content never is.
 
 - A second, separate remote server (`src/main/remote/`: Tailscale address only, device token) is
   allowed; HTTP `/v1` rules below are unchanged. Its commands are their own list, `remoteCommands`
@@ -75,13 +75,30 @@ export const sessionsGetCommand = defineCommand({
   (`goals:start-sessions`), `Plan with Claude` (`goals:plan`) and a proposal's `Accept`
   (`goals:decide-proposal`) launch through the same `hub.launchAndSpawn`, so they never take the
   view either.
-- **Prompt is never the caller's:** template `initialPrompt` with `$1..$n` from `args`
-  (`shared/prompt/expand.ts`); each value checked against `maxLength` and anchored regex
-  (`compileParamPattern`); miss → 400 `arg_invalid` path `args.<i>`. Passed as positional
-  `[prompt]`, last in `composeClaudeCommand`. In-app launches don't use it in v1.
-- **Create refusal order:** 400s → 409 `folder_missing` (UX-11) → 503 `claude_version` (no desktop
-  box; refusal reused 30 s, `createClaudeVersionGate`, R25) → 503 `hooks_unavailable`
-  (`ctx.hooksListening()`, SEC-6). A create needs no window (main owns the pty); `no_window` only without a hub (SMOKE).
+- **Prompt is never the caller's:** a template's prompt is its own `initialPrompt` or, when it links a
+  shortcut (`promptShortcutId`, resolved at EACH launch), that shortcut's `text` and `params`. One
+  main plan, `planTemplatePrompt` (`api/templateLaunch.ts`), decides it for all three doors: HTTP
+  create (always runs it), the phone's `sessions.launch` (body `prompt` run/skip plus the
+  `promptVersion` it showed; a changed prompt is 409 `prompt_changed`) and the desktop's
+  `CH.sessionLaunchFromTemplate` (run/skip; no version check). `$1..$n` come from `args`
+  (`shared/prompt/templateArgs.ts`, `expand.ts`); each value is checked against `maxLength` and the
+  anchored regex (`compileParamPattern`), or only the length for an Any text rule (`pattern: null`);
+  a miss is 400 `arg_invalid` path `args.<i>`. The result must not start with `-`; it is passed as
+  the positional `[prompt]`, last in `composeClaudeCommand`, after ` -- `. Skip launches the template
+  without its prompt. Only the first spawn passes it: a Reopen runs no prompt (`mintSpawn`). Sensor:
+  `src/main/api/templateLaunch.test.ts`, `src/main/api/templateLaunch.invariant.test.ts`,
+  `src/main/pty/launchSession.invariant.test.ts`.
+- **A linked shortcut's text is readable:** `GET /v1/templates` (and the phone's `templates.list`)
+  send the RESOLVED `initialPrompt` and `params`, plus `promptBroken` (the link is missing or the
+  shortcut no longer qualifies) and `promptVersion`. Same config the API already shows for templates.
+  Sensor: `src/main/api/commands/templatesList.test.ts`.
+- **Stores keep a link whole:** deleting a linked shortcut is `shortcut_in_use`; a template that
+  links a missing or non-qualifying shortcut is `prompt_shortcut_invalid`. Both bare codes. Sensor:
+  `src/main/persistence/shortcuts.test.ts`, `src/main/persistence/templates.test.ts`.
+- **Create refusal order:** 404 `template_not_found` → the prompt plan (400 `arg_invalid` /
+  `template_has_no_prompt` / `prompt_too_long`, 409 `template_prompt_broken`) → 409 `folder_missing`
+  (UX-11) → 503 `claude_version` (no desktop box; refusal reused 30 s, `createClaudeVersionGate`,
+  R25) → 503 `hooks_unavailable` (`ctx.hooksListening()`, SEC-6) → 400 `template_workspace_gone`. A create needs no window (main owns the pty); `no_window` only without a hub (SMOKE).
 - **Wire session is STATE ONLY** (`apiSession.ts` → `.strict()` `ApiSessionSchema`): `id`,
   `sessionName`, `status`, `column`, `enteredColumnAt`, `workspaceId`, `tagIds`, `projectPath`,
   `pendingToolName`. A new `Session` field DROPS the frame (`code=session_projection_failed`)
@@ -145,6 +162,11 @@ instead tolerates EADDRINUSE.)
 
 - **ReDoS on operator `pattern`:** bounded by checking `maxLength ≤ 200` FIRST in `validateArgs`.
   Order count → length → control chars → regex is load-bearing.
+- **Any text parameter:** a parameter the operator switched to Any text (`pattern: null`, with the
+  warning shown) lets a caller or the phone write up to its max length of single-line prose into
+  claude's prompt. The caller still never reaches a flag (leading-dash guard, ` -- `), and the
+  operator chose it. Threat row T-A6. Main accepts a blank Any text value; the desktop and phone
+  forms refuse one (messages only, main decides).
 - **No rate limit:** each create is a real claude. First thing to add if the token leaves the box.
 - **`overrides` map grows per create** (504s too): recipes are what Reopen re-spawns from; fix with
   a rate limit, not by clearing recipes.

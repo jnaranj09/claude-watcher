@@ -31,6 +31,7 @@ import {
 } from './persistence/templates'
 import { createElectronTemplatesBlobStore } from './persistence/electronTemplatesBlobStore'
 import { createShortcutsStore, type ShortcutsStore } from './persistence/shortcuts'
+import { promptLinkLookups } from './persistence/promptLinkLookups'
 import { createElectronShortcutsBlobStore } from './persistence/electronShortcutsBlobStore'
 // Past sessions — the main-owned archive of ended app-launched sessions (its own file; a
 // corrupt history can never reset settings/templates/workspaces).
@@ -926,6 +927,8 @@ function buildCommandContext(): ApiContext {
     // NARROW on purpose (`Pick<…, 'get'>` / `'activeId' | 'get'`): the API reads the
     // operator's own config, it is never a second write path into it.
     templates: requireTemplatesStore(),
+    // Read only, to resolve a template's prompt from the shortcut it links to.
+    shortcuts: requireShortcutsStore(),
     workspaces: requireWorkspacesStore(),
     // The SAME version gate the in-app launch runs, so an API create cannot spawn a claude
     // the `+ New session` popover would refuse — but its API face: no desktop error box
@@ -1191,13 +1194,20 @@ app
     const ruleRefCount = (id: string): number => rulesStore?.countTemplateRefs(id) ?? 0
     // §1.4 — narrowing a used template's scope is refused (the same check tags run for T-16).
     const templateRuleRefs = (id: string): TemplateRuleRef[] => rulesStore?.refsToTemplate(id) ?? []
+    // F8 — a template's prompt link must name a fitting shortcut, and a shortcut a link names cannot
+    // be deleted or edited out of fit. shortcutsStore is built later; both read LIVE.
+    const { shortcutLookup, templatesUsing } = promptLinkLookups({
+      templates: () => templatesStore,
+      shortcuts: () => shortcutsStore
+    })
     try {
       templatesStore = SMOKE
-        ? createTemplatesStore({ ruleRefCount, ruleRefs: templateRuleRefs })
+        ? createTemplatesStore({ ruleRefCount, ruleRefs: templateRuleRefs, shortcutLookup })
         : createTemplatesStore({
             blobStore: createElectronTemplatesBlobStore(),
             ruleRefCount,
             ruleRefs: templateRuleRefs,
+            shortcutLookup,
             report: storageHealth.reporterFor('templates')
           })
     } catch {
@@ -1205,7 +1215,11 @@ app
       // quotes file content, and a template blob carries operator cwds and names).
       console.error('[claude-watcher][templates] code=templates_store_init_failed (in-memory)')
       storageHealth.report('templates', 'read_failed')
-      templatesStore = createTemplatesStore({ ruleRefCount, ruleRefs: templateRuleRefs })
+      templatesStore = createTemplatesStore({
+        ruleRefCount,
+        ruleRefs: templateRuleRefs,
+        shortcutLookup
+      })
     }
     registerTemplatesIpc()
 
@@ -1326,9 +1340,10 @@ app
 
     try {
       shortcutsStore = SMOKE
-        ? createShortcutsStore()
+        ? createShortcutsStore({ templatesUsing })
         : createShortcutsStore({
             blobStore: createElectronShortcutsBlobStore(),
+            templatesUsing,
             report: storageHealth.reporterFor('shortcuts')
           })
     } catch {
@@ -1336,7 +1351,7 @@ app
       // blob carries operator phrases.
       console.error('[claude-watcher][shortcuts] code=shortcuts_store_init_failed (in-memory)')
       storageHealth.report('shortcuts', 'read_failed')
-      shortcutsStore = createShortcutsStore()
+      shortcutsStore = createShortcutsStore({ templatesUsing })
     }
     registerShortcutsIpc()
 
@@ -1550,6 +1565,7 @@ app
       getTagsStore: () => tagsStore,
       requireWorkspacesStore,
       requireTemplatesStore,
+      requireShortcutsStore,
       requirePastSessionsStore,
       requireTagsStore
     })

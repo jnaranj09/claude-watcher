@@ -31,6 +31,7 @@ const base = {
   model: null,
   permissionMode: null,
   effort: null,
+  promptShortcutId: null,
   initialPrompt: null,
   params: [],
   favorite: false

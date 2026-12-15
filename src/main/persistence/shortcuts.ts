@@ -10,6 +10,8 @@ import {
   type ShortcutSaveRequest,
   type ShortcutsFile
 } from '../../shared/schemas/shortcut'
+import { qualifiesForTemplate } from '../../shared/prompt/templatePrompt'
+import type { Template } from '../../shared/schemas/template'
 import type { ShortcutsSaveResult } from '../../shared/ipc/contract'
 import {
   createInMemoryBlobStore,
@@ -26,7 +28,8 @@ export type ShortcutsBlobStore = PersistedBlobStore<ShortcutsFile>
 /** Error messages thrown across the IPC seam; the renderer maps them back to copy. */
 export const SHORTCUT_ERROR = {
   aliasTaken: 'shortcut_alias_taken',
-  notFound: 'shortcut_not_found'
+  notFound: 'shortcut_not_found',
+  inUse: 'shortcut_in_use'
 } as const
 
 export interface ShortcutsStoreOptions {
@@ -35,16 +38,19 @@ export interface ShortcutsStoreOptions {
   /** UX-06 / UX-07 — where a load problem or a background write failure is told (storageHealth.ts). */
   report?: StorageReporter
   newId?: () => string
+  /** The templates whose prompt link names a shortcut (F8). index.ts wires it to the templates
+   *  store; the default says none. */
+  templatesUsing?: (shortcutId: string) => Template[]
 }
 
 export interface ShortcutsStore {
   /** Sorted by alias — the box's match column (uniqueness is on the alias, not the name). */
   list(): Shortcut[]
   get(id: string): Shortcut | null
-  /** No id ⇒ create; id ⇒ update. Throws SHORTCUT_ERROR.notFound / aliasTaken. Trusts its typed
+  /** No id ⇒ create; id ⇒ update. Throws SHORTCUT_ERROR.notFound / aliasTaken / inUse (an edit that would break a template's prompt link). Trusts its typed
    *  input — the IPC handler (shortcutsIpc.ts) is the parse boundary. */
   save(input: ShortcutSaveRequest): ShortcutsSaveResult
-  /** Unknown id is a no-op (idempotent). */
+  /** Unknown id is a no-op (idempotent). Throws SHORTCUT_ERROR.inUse while a template links it. */
   remove(id: string): Shortcut[]
   /** Favorites — pin or unpin one row. Throws SHORTCUT_ERROR.notFound; a refused write is
    *  undone and throws STORE_WRITE_FAILED (commit). Trusts its typed input (shortcutsIpc.ts). */
@@ -62,6 +68,7 @@ export function createShortcutsStore(options: ShortcutsStoreOptions = {}): Short
   const log = options.log ?? ((message: string): void => console.warn(message))
   const report = options.report ?? reportNowhere
   const newId = options.newId ?? randomUUID
+  const templatesUsing = options.templatesUsing ?? ((): Template[] => [])
   const byId = new Map<string, Shortcut>()
 
   const loaded = loadPersistedOrReset<ShortcutsFile>({
@@ -120,8 +127,16 @@ export function createShortcutsStore(options: ShortcutsStoreOptions = {}): Short
       alias: input.alias,
       text: input.text,
       workspaceId: input.workspaceId,
+      params: input.params,
       // Not in the save arg: a form Save keeps the pin; only setFavorite changes it.
       favorite: previous?.favorite ?? false
+    }
+    // F8 — an edit never breaks the prompt link of a template that uses this shortcut.
+    if (
+      previous !== undefined &&
+      templatesUsing(id).some((t) => !qualifiesForTemplate(saved, t.workspaceId).ok)
+    ) {
+      throw new Error(SHORTCUT_ERROR.inUse)
     }
     byId.set(id, saved)
     commit(() => (previous === undefined ? byId.delete(id) : byId.set(id, previous)))
@@ -130,6 +145,9 @@ export function createShortcutsStore(options: ShortcutsStoreOptions = {}): Short
 
   function remove(id: string): Shortcut[] {
     const previous = byId.get(id)
+    if (previous !== undefined && templatesUsing(id).length > 0) {
+      throw new Error(SHORTCUT_ERROR.inUse)
+    }
     if (previous !== undefined && byId.delete(id)) commit(() => byId.set(id, previous))
     return list()
   }

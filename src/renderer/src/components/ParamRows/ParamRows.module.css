@@ -1,0 +1,21 @@
+/* One row per $n: marker | label | pattern (empty for Any text) | max | switch. The marker is
+   text on a raised panel, so --text-secondary (design.md). Max length fits its 3 digits ("200")
+   plus the field's insets on both sides. */
+.row {
+  display: grid;
+  grid-template-columns: 2.5ch 1fr 1.6fr calc(4ch + 2 * var(--inset-item-x)) auto;
+  gap: var(--gap-inline);
+  align-items: center;
+}
+.marker {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-mono);
+  color: var(--text-secondary);
+}
+.switchLabel {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  font-size: var(--font-size-meta);
+  color: var(--text-secondary);
+}

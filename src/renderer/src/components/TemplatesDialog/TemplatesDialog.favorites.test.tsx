@@ -21,6 +21,7 @@ const base = {
   permissionMode: null,
   effort: null,
   initialPrompt: null,
+  promptShortcutId: null,
   params: []
 }
 // Main's A-Z order. Own: a, b (pinned). Global: c (pinned), d.

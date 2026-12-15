@@ -18,6 +18,12 @@ import { toast } from '../stores/toastStore'
 import { isModalOpen } from './modals'
 import { setActiveWorkspace, workspacesStore } from '../stores/workspacesStore'
 import { formatVersion, MIN_CLAUDE_VERSION } from '../../../shared/launch/claudeVersion'
+import type { LaunchPromptChoice } from '../../../shared/schemas/launch'
+import type { Template } from '../../../shared/schemas/template'
+import type { Shortcut } from '../../../shared/schemas/shortcut'
+import { resolveTemplatePrompt } from '../../../shared/prompt/templatePrompt'
+import { PROMPT_TERMS } from '../../../shared/copy/promptTerms'
+import type { SessionNameDialogPrompt } from './sessionNameDialogPrompt'
 
 export const LAUNCH_GUARD_MS = 15_000
 
@@ -40,7 +46,12 @@ const LAUNCH_ERROR_COPY: readonly (readonly [string, string])[] = [
     'claude_version',
     `Update claude to ${formatVersion(MIN_CLAUDE_VERSION)} or newer to launch from the app.`
   ],
-  ['template_not_found', 'That template no longer exists.']
+  ['template_not_found', 'That template no longer exists.'],
+  // F8 — the template prompt's refusals (main resolves again at submit; spec `## Copy`).
+  ['template_prompt_broken', PROMPT_TERMS.brokenDesktop],
+  ['arg_invalid', PROMPT_TERMS.argInvalid],
+  ['prompt_too_long', PROMPT_TERMS.tooLongWithValues],
+  ['template_has_no_prompt', PROMPT_TERMS.noPromptAnyMore]
 ]
 
 /** Matched with `includes`: Electron wraps an invoke rejection as
@@ -78,13 +89,33 @@ async function openStarted(terminalId: string, name: string, workspaceId: string
   boardStore.getState().openLaunchedTerminal(terminalId, name, workspaceId)
 }
 
+/** F8 — the prompt part the create dialog shows for `templateId`, from the renderer's template and
+ *  shortcut lists: absent for the folder flow, an unknown template (main answers
+ *  `template_not_found`) or a template with no prompt. Main resolves again at submit, so a stale
+ *  answer here can only cost a refusal. */
+export function launchDialogPrompt(
+  templateId: string | undefined,
+  templates: readonly Template[],
+  shortcuts: readonly Shortcut[]
+): SessionNameDialogPrompt | undefined {
+  const template = templates.find((t) => t.id === templateId)
+  if (templateId === undefined || template === undefined) return undefined
+  const resolved = resolveTemplatePrompt(template, shortcuts)
+  if (resolved.kind === 'none') return undefined
+  if (resolved.kind === 'broken') return { kind: 'broken' }
+  return { kind: 'ready', text: resolved.text, params: resolved.params }
+}
+
+/** `choice` is what the dialog's start button chose; a dialog with no prompt sends none, which is
+ *  `skip` (a plain folder launch ignores it). */
 export async function submitLaunch(
   prompt: CreatePrompt,
   name: string,
-  timers: PromptTimers = REAL_TIMERS
+  timers: PromptTimers = REAL_TIMERS,
+  choice: LaunchPromptChoice = { kind: 'skip' }
 ): Promise<void> {
   if (!isOpen(prompt) || boardStore.getState().sessionNamePromptBusy) return // one per prompt
-  boardStore.getState().setSessionNamePromptBusy(true)
+  boardStore.getState().setSessionNamePromptBusy(true, choice.kind)
   const guard = timers.setTimer(() => {
     if (!isOpen(prompt)) return
     boardStore.getState().clearSessionNamePrompt()
@@ -93,7 +124,11 @@ export async function submitLaunch(
   try {
     const { terminalId, workspaceId } =
       prompt.templateId !== undefined
-        ? await window.launch.launchFromTemplate(prompt.templateId, name)
+        ? await window.launch.launchFromTemplate({
+            templateId: prompt.templateId,
+            name,
+            prompt: choice
+          })
         : await window.launch.launch(prompt.cwd, name)
     timers.clearTimer(guard)
     if (isOpen(prompt)) {

@@ -1,5 +1,6 @@
-// The placeholder expander — the PURE half, shared by the renderer's shortcut box and the
-// programmatic API's create-from-template command. No React, no DOM, no store, no window.
+// The placeholder expander — the PURE half, shared by the renderer's shortcut box and a
+// template launch (HTTP, phone, desktop) through `expandResolvedPrompt` (`templateArgs.ts`).
+// No React, no DOM, no store, no window.
 import { PLACEHOLDER_RE, scanPlaceholders } from '../schemas/shortcut'
 
 /** The expanded text cap. Larger than the 500-char phrase cap on purpose: values are appended. */

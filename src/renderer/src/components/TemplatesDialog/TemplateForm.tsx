@@ -7,14 +7,16 @@ import type { Template } from '../../../../shared/ipc/contract'
 import {
   TEMPLATE_NAME_MAX_LENGTH,
   MODEL_NAME_MAX_LENGTH,
-  INITIAL_PROMPT_MAX_LENGTH,
-  TEMPLATE_PARAM_LABEL_MAX_LENGTH,
-  TEMPLATE_PARAM_PATTERN_MAX_LENGTH
+  INITIAL_PROMPT_MAX_LENGTH
 } from '../../../../shared/schemas/template'
 import { removeTemplate, saveTemplate } from '../../stores/templatesStore'
 import { rulesLosingTemplate, rulesStore, rulesUsingTemplate } from '../../stores/rulesStore'
 import { ManageDialog, useManageDialogContext } from '../ManageDialog/ManageDialog'
 import { Select } from '../Select/Select'
+import { Radio } from '../Radio/Radio'
+import { Callout } from '../Callout/Callout'
+import { resolveTemplatePrompt } from '../../../../shared/prompt/templatePrompt'
+import { selectShortcuts, useShortcuts } from '../../stores/shortcutsStore'
 import { WorkspaceLabel } from '../WorkspaceLabel/WorkspaceLabel'
 import { selectWorkspaces, useWorkspaces } from '../../stores/workspacesStore'
 import {
@@ -24,13 +26,17 @@ import {
   emptyDraft,
   isDraftDirty,
   placeholderCount,
+  qualifyingShortcuts,
+  rescopeDraft,
+  shortcutOptionLabel,
   syncParamRows,
   templateErrorMessage,
   toDraft,
   validateDraft,
-  type ParamDraft,
+  type PromptSource,
   type TemplateDraft
 } from './templateForm'
+import { ANY_TEXT_WARNING, ParamRows } from '../ParamRows/ParamRows'
 import { TextInput } from '../TextInput/TextInput'
 import { TextArea } from '../TextArea/TextArea'
 import { useAsyncAction } from '../../hooks/useAsyncAction'
@@ -40,6 +46,15 @@ import styles from './TemplatesDialog.module.css'
  *  the option's testid. Cannot collide with a workspace id (uuids, or the literal `default`). */
 const GLOBAL_SCOPE = 'global'
 
+/** The picker's stand-in for "nothing picked": a word, it becomes part of an option's testid. */
+const NO_SHORTCUT = 'none'
+
+const SHORTCUT_HINT =
+  "Listed: shortcuts that are global or in this template's workspace, have no $*, do not start with -, and have a label for every parameter. Edit them in Shortcuts."
+const NO_SHORTCUT_HINT = `No shortcut fits this template. ${SHORTCUT_HINT}`
+const BROKEN_LINK_COPY =
+  'The shortcut this template used is gone or no longer fits. Pick another shortcut or write a new prompt.'
+
 export interface TemplateFormProps {
   template: Template | null
   onSaved: (saved: Template) => void
@@ -48,24 +63,28 @@ export interface TemplateFormProps {
 
 export function TemplateForm({ template, onSaved, onRemoved }: TemplateFormProps): JSX.Element {
   const { state, actions } = useManageDialogContext()
+  const shortcuts = useShortcuts(selectShortcuts)
   const [draft, setDraft] = useState<TemplateDraft>(() =>
-    template === null ? emptyDraft() : toDraft(template)
+    template === null ? emptyDraft() : toDraft(template, shortcuts)
+  )
+  // A saved link that no longer resolves: judged once, when the form opens (it is keyed by the
+  // selected template). The notice goes when the operator picks a shortcut or switches source.
+  const [linkBroken] = useState(
+    () => template !== null && resolveTemplatePrompt(template, shortcuts).kind === 'broken'
   )
   const [busy, setBusy] = useState(false)
   // Workspaces (Task 11) — the scope select's options. useShallow: selectWorkspaces returns array.
   const workspaces = useWorkspaces(useShallow(selectWorkspaces))
 
-  const validation = validateDraft(draft)
-  const dirty = isDraftDirty(draft, template)
+  const validation = validateDraft(draft, shortcuts)
+  const dirty = isDraftDirty(draft, template, shortcuts)
+  const fitting = qualifyingShortcuts(shortcuts, draft.workspaceId)
+  const picked = fitting.find((s) => s.id === draft.promptShortcutId)
   const canSave = validation.ok && dirty && !busy
   const patch = (p: Partial<TemplateDraft>): void => {
     setDraft((d) => ({ ...d, ...p }))
     actions.setError(null)
   }
-  /** One parameter row's field. The rows are positional (`$1` is row 0), so a row is replaced in
-   *  place — never reordered, never keyed by anything but its position. */
-  const patchParam = (i: number, p: Partial<ParamDraft>): void =>
-    patch({ params: draft.params.map((row, j) => (j === i ? { ...row, ...p } : row)) })
 
   // Action feedback (spec 2026-09-29 §2.5) — one native picker at a time; a failure says so in the
   // dialog's error toast (it was a console line only).
@@ -202,71 +221,110 @@ export function TemplateForm({ template, onSaved, onRemoved }: TemplateFormProps
             display: <WorkspaceLabel name={w.name} tone={w.color} />
           }))
         ]}
-        onChange={(next) => patch({ workspaceId: next === GLOBAL_SCOPE ? null : next })}
+        onChange={(next) => {
+          setDraft((d) => rescopeDraft(d, next === GLOBAL_SCOPE ? null : next, shortcuts))
+          actions.setError(null)
+        }}
         ariaLabel="Workspace"
         testId="template-scope"
       />
 
-      {/* Programmatic API — the prompt an API launch starts claude with. A template WITHOUT one
-          still launches from the board; it just cannot be launched over the API. Each `$n` the
+      {/* The prompt a template launch (HTTP, phone, desktop) starts claude with. A template
+          WITHOUT one still launches from the board and the phone (with no prompt); only the HTTP
+          create refuses it (`template_has_no_prompt`). Each `$n` the
           prompt uses grows its own row below, and the rows follow the prompt on every keystroke
           (syncParamRows), so a placeholder can never be left without a rule. */}
-      <ManageDialog.Label htmlFor="template-prompt">
-        Initial prompt (API launches)
-      </ManageDialog.Label>
-      <TextArea
-        id="template-prompt"
-        testId="template-prompt"
-        placeholder="Work on ticket $1. Read it first, then plan."
-        maxLength={INITIAL_PROMPT_MAX_LENGTH}
-        value={draft.initialPrompt}
-        onChange={(initialPrompt) =>
-          patch({
-            initialPrompt,
-            params: syncParamRows(draft.params, placeholderCount(initialPrompt))
-          })
-        }
-      />
-      {draft.params.length > 0 && (
+      <ManageDialog.Label>Initial prompt</ManageDialog.Label>
+      <div className={styles.sourceRow} role="radiogroup" aria-label="Prompt source">
+        {(
+          [
+            ['inline', 'New prompt'],
+            ['shortcut', 'Shortcut']
+          ] as const satisfies ReadonlyArray<readonly [PromptSource, string]>
+        ).map(([source, label]) => (
+          <label key={source} className={styles.sourceOption}>
+            <Radio
+              name="template-prompt-source"
+              value={source}
+              ariaLabel={label}
+              testId={`template-source-${source}`}
+              checked={draft.promptSource === source}
+              onChange={() => patch({ promptSource: source })}
+            />
+            {label}
+          </label>
+        ))}
+      </div>
+      {draft.promptSource === 'inline' ? (
         <>
-          <ManageDialog.Label>Parameters</ManageDialog.Label>
-          {draft.params.map((row, i) => (
-            // Keyed by INDEX on purpose: the rows ARE positional — row i is `$${i + 1}` — and
-            // they are never sorted or inserted into, only grown and trimmed at the end. The
-            // index IS the row's identity here.
-            <div key={i} className={styles.paramRow} data-testid="template-param-row">
-              <span className={styles.paramMarker}>${i + 1}</span>
-              <TextInput
-                testId={`template-param-label-${i + 1}`}
-                ariaLabel={`Parameter $${i + 1} label`}
-                placeholder="Label"
-                maxLength={TEMPLATE_PARAM_LABEL_MAX_LENGTH}
-                value={row.label}
-                onChange={(label) => patchParam(i, { label })}
+          <TextArea
+            id="template-prompt"
+            testId="template-prompt"
+            ariaLabel="Initial prompt"
+            placeholder="Work on ticket $1. Read it first, then plan."
+            maxLength={INITIAL_PROMPT_MAX_LENGTH}
+            value={draft.initialPrompt}
+            onChange={(initialPrompt) =>
+              patch({
+                initialPrompt,
+                params: syncParamRows(draft.params, placeholderCount(initialPrompt))
+              })
+            }
+          />
+          {draft.params.length > 0 && (
+            <>
+              <ManageDialog.Label>Parameters</ManageDialog.Label>
+              <ParamRows
+                rows={draft.params}
+                onChange={(params) => patch({ params })}
+                testIdPrefix="template"
               />
-              <TextInput
-                testId={`template-param-pattern-${i + 1}`}
-                ariaLabel={`Parameter $${i + 1} pattern`}
-                placeholder="^[A-Z]+-\d+$"
-                maxLength={TEMPLATE_PARAM_PATTERN_MAX_LENGTH}
-                value={row.pattern}
-                onChange={(pattern) => patchParam(i, { pattern })}
-              />
-              <TextInput
-                testId={`template-param-max-${i + 1}`}
-                ariaLabel={`Parameter $${i + 1} max length`}
-                inputMode="numeric"
-                value={row.maxLength}
-                onChange={(maxLength) => patchParam(i, { maxLength })}
-              />
+              {/* The placeholder above shows `^…$` because that is how a pattern reads; the app
+                  anchors it either way (compileParamPattern), and an already-anchored pattern
+                  still compiles. */}
+              <ManageDialog.Hint testId="template-params-hint">
+                Each value must match its pattern (whole value) and stay under its max length.
+              </ManageDialog.Hint>
+            </>
+          )}
+        </>
+      ) : (
+        <>
+          {linkBroken && picked === undefined && (
+            <Callout tone="danger" title={BROKEN_LINK_COPY} testId="template-link-broken" />
+          )}
+          {fitting.length > 0 && (
+            <Select
+              value={picked?.id ?? NO_SHORTCUT}
+              options={[
+                ...(picked === undefined ? [{ value: NO_SHORTCUT, label: 'Pick a shortcut' }] : []),
+                ...fitting.map((s) => ({ value: s.id, label: shortcutOptionLabel(s) }))
+              ]}
+              onChange={(next) => patch({ promptShortcutId: next === NO_SHORTCUT ? null : next })}
+              ariaLabel="Shortcut"
+              testId="template-shortcut"
+            />
+          )}
+          {picked !== undefined && (
+            <div className={styles.preview} data-testid="template-shortcut-preview">
+              <p className={styles.previewText} data-testid="template-shortcut-text">
+                {picked.text}
+              </p>
+              {picked.params.map((rule, i) => (
+                <p key={i} className={styles.previewParam}>
+                  ${i + 1} {rule.label}
+                  {rule.pattern === null ? ' · Any text' : ''}
+                </p>
+              ))}
+              {picked.params.some((rule) => rule.pattern === null) && (
+                <ManageDialog.Hint testId="template-shortcut-any-hint">
+                  {ANY_TEXT_WARNING}
+                </ManageDialog.Hint>
+              )}
             </div>
-          ))}
-          {/* The placeholder above shows `^…$` because that is how a pattern reads; the app
-              anchors it either way (compileParamPattern), and an already-anchored pattern still
-              compiles. */}
-          <ManageDialog.Hint testId="template-params-hint">
-            Each value an API caller sends must match its pattern (whole value) and stay under its
-            max length.
+          )}
+          <ManageDialog.Hint testId="template-shortcut-hint">
+            {fitting.length > 0 ? SHORTCUT_HINT : NO_SHORTCUT_HINT}
           </ManageDialog.Hint>
         </>
       )}

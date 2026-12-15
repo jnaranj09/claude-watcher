@@ -362,6 +362,10 @@ export interface BoardState {
    *  flight: the prompt stays open and its confirm reads `Starting…` / `Renaming…`. Reset by
    *  show/clear. RENDERER VIEW-STATE. */
   sessionNamePromptBusy: boolean
+  /** F8 — which start button the in-flight launch came from: `run` (Create, or Rename) or `skip`
+   *  (Skip prompt); null while not busy. The pressed button reads `Starting…`, the other is
+   *  disabled. Reset by show/clear. RENDERER VIEW-STATE. */
+  sessionNamePromptBusyAction: 'run' | 'skip' | null
   /** The prompt's mapped refusal copy (never a thrown message), or null. The dialog shows it as an
    *  error toast, not inline. Reset by show/clear. */
   sessionNamePromptError: string | null
@@ -587,8 +591,9 @@ export interface BoardState {
    * (registry only, never the view).
    */
   clearSessionNamePrompt: () => void
-  /** Mark the prompt's invoke in flight (true also clears the error) or done. */
-  setSessionNamePromptBusy: (busy: boolean) => void
+  /** Mark the prompt's invoke in flight (true also clears the error) or done. `action` names the
+   *  pressed start button (default `run`); not busy → null. */
+  setSessionNamePromptBusy: (busy: boolean, action?: 'run' | 'skip') => void
   setSessionNamePromptError: (message: string | null) => void
   /** Sessions — open the dialog on `page`, or switch to `page` while it is open. Same page and no
    *  target: no-op. `target` names the Past sessions record the dialog starts on. */
@@ -720,6 +725,7 @@ export function createBoardStore(options: BoardStoreOptions = {}): BoardStore {
     // Session-naming — no name prompt shown until the directory picker returns a path.
     sessionNamePrompt: null,
     sessionNamePromptBusy: false,
+    sessionNamePromptBusyAction: null,
     sessionNamePromptError: null,
     // Session templates — the templates picker dialog starts closed.
     sessionsDialog: null,
@@ -1078,6 +1084,7 @@ export function createBoardStore(options: BoardStoreOptions = {}): BoardStore {
       set({
         sessionNamePrompt: payload,
         sessionNamePromptBusy: false,
+        sessionNamePromptBusyAction: null,
         sessionNamePromptError: null
       })
     },
@@ -1087,15 +1094,24 @@ export function createBoardStore(options: BoardStoreOptions = {}): BoardStore {
       // late-result path (lib/namePromptFlow.ts): registry only, never the view.
       const state = get()
       if (state.sessionNamePrompt !== null) {
-        set({ sessionNamePrompt: null, sessionNamePromptBusy: false, sessionNamePromptError: null })
+        set({
+          sessionNamePrompt: null,
+          sessionNamePromptBusy: false,
+          sessionNamePromptBusyAction: null,
+          sessionNamePromptError: null
+        })
       }
     },
 
-    setSessionNamePromptBusy: (busy) => {
+    setSessionNamePromptBusy: (busy, action) => {
       set(
         busy
-          ? { sessionNamePromptBusy: true, sessionNamePromptError: null }
-          : { sessionNamePromptBusy: false }
+          ? {
+              sessionNamePromptBusy: true,
+              sessionNamePromptBusyAction: action ?? 'run',
+              sessionNamePromptError: null
+            }
+          : { sessionNamePromptBusy: false, sessionNamePromptBusyAction: null }
       )
     },
 
@@ -1372,6 +1388,9 @@ export const selectSessionNamePrompt = (state: BoardState): SessionNamePromptPay
 /** Action feedback — the name prompt's invoke is in flight (primitive). */
 export const selectSessionNamePromptBusy = (state: BoardState): boolean =>
   state.sessionNamePromptBusy
+/** F8 — which start button the in-flight launch came from, or null (primitive). */
+export const selectSessionNamePromptBusyAction = (state: BoardState): 'run' | 'skip' | null =>
+  state.sessionNamePromptBusyAction
 /** Action feedback — the name prompt's mapped refusal copy, or null (primitive). */
 export const selectSessionNamePromptError = (state: BoardState): string | null =>
   state.sessionNamePromptError

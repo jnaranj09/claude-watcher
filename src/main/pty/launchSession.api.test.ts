@@ -6,12 +6,12 @@ import { createLaunchService, NO_LAUNCH_FLAGS, type LaunchService } from './laun
 import { createLaunchedSet } from './launchedSet'
 
 // Programmatic API — the HTTP command that creates a card from a template supplies TWO values
-// the in-app flows never do: the expanded initial prompt claude must start with, and the
+// the folder flow never does: the expanded initial prompt claude must start with, and the
 // workspace the card must land in (the template's own scope, which need not be the workspace
 // the operator happens to be looking at). Both ride the DURABLE override beside `cwd` / `name` /
 // `flags`, for the same reason those do: they are per-terminal launch-recipe values, set once at
-// launch and read on EVERY spawn of that terminal — so a Reopen re-runs the same prompt in the
-// same workspace instead of degrading to a bare `claude` in whatever workspace is active now.
+// launch and read on EVERY spawn of that terminal — so a Reopen lands in the same workspace
+// instead of whatever workspace is active now (the prompt runs on the first spawn only).
 /** A launch service whose spawn factory is a SPY, so a test can assert exactly what the recipe
  *  handed it. Deterministic ids. */
 function makeService(): { svc: LaunchService; spawn: Mock } {
@@ -51,16 +51,17 @@ describe('programmatic API — the initial prompt and the workspace ride the rec
     expect(minted?.workspaceId).toBe('ws-9')
   })
 
-  it('a Reopen re-runs the same prompt (the override is the durable recipe)', () => {
+  it('a Reopen runs no prompt', () => {
     const { svc, spawn } = makeService()
     svc.launch({ cwd: '/w', name: 'n', initialPrompt: 'do HT-1' })
     svc.mintSpawn('t-1')
-    svc.mintSpawn('t-1')
+    const reopen = svc.mintSpawn('t-1')
+    expect(reopen?.initialPrompt).toBeNull()
     expect(spawn).toHaveBeenLastCalledWith(
       'sess-1',
       'n',
       NO_LAUNCH_FLAGS,
-      'do HT-1',
+      null,
       false,
       null,
       'sess-1',

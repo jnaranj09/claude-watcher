@@ -46,8 +46,9 @@ export interface LaunchRequest {
   /** Tags and rules — the template this launch came from; omitted ⇒ null (the folder flow). Read by
    *  the rules engine's `template` condition (Phase 2), never by the spawn itself. */
   templateId?: string | null
-  /** Programmatic API — the expanded initial prompt claude starts with; omitted ⇒ null (UI
-   *  launches never set it in v1). Rides the durable override, so a Reopen re-runs it. */
+  /** The expanded initial prompt claude starts with; omitted ⇒ null. Set by every template launch
+   *  with a prompt (HTTP, phone, desktop). Rides the durable override, but only the first spawn
+   *  passes it to claude: a Reopen never does (`mintSpawn`). */
   initialPrompt?: string | null
   /** Programmatic API — the workspace the card must land in (a template's own scope);
    *  omitted/null ⇒ main's active workspace at spawn (today's behaviour). */
@@ -71,7 +72,8 @@ export interface LaunchOverride {
   name: string
   flags: ClaudeLaunchFlags
   templateId: string | null
-  /** Programmatic API — the expanded initial prompt, or null. Durable like `cwd`. */
+  /** The expanded initial prompt, or null. Durable like `cwd`, but only the first spawn passes it
+   *  (`mintSpawn`). */
   initialPrompt: string | null
   /** Programmatic API — the workspace this launch names, or null for "active at spawn". */
   workspaceId: string | null
@@ -124,7 +126,8 @@ export interface MintedLaunchSpawn {
   /** Tags and rules — the launch's template id (null for the folder flow), read back off the
    *  override exactly like `displayName`. */
   templateId: string | null
-  /** Programmatic API — read back off the override like `displayName`. */
+  /** The prompt THIS spawn passed to claude: the override's on the first spawn, null on every
+   *  later one (a Reopen). */
   initialPrompt: string | null
   /** Programmatic API — the override's workspace, or null for "active at spawn". */
   workspaceId: string | null
@@ -159,10 +162,10 @@ export interface LaunchServiceOptions {
    *  plain folder launch), read back off the same override as `displayName` so a re-spawn of
    *  the same terminal (Reopen) keeps the flags it was launched with.
    *
-   *  Programmatic API: `initialPrompt` is the expanded prompt this launch was registered with
-   *  (null for every in-app flow), read off the same override for the same reason — a Reopen
-   *  must re-run the prompt the launch was created with, not a bare `claude`. The factory
-   *  appends it as claude's positional `[prompt]` argument; quoting it is the factory's job.
+   *  `initialPrompt` is the expanded prompt this launch was registered with (null when it has
+   *  none), read off the same override but passed ONLY on the first spawn: a Reopen starts a bare
+   *  `claude`, never the prompt again (`mintSpawn`). The factory appends it as claude's
+   *  positional `[prompt]` argument; quoting it is the factory's job.
    *
    *  Past sessions (D-1): `resume` is true iff this launch's override carries a `resume`
    *  decision — the factory composes `claude --resume <sessionId>` instead of
@@ -332,9 +335,9 @@ export function createLaunchService(options: LaunchServiceOptions): LaunchServic
     // Session-naming: the operator-typed name sits beside the cwd — both are per-terminal
     // launch-recipe values with the same key and lifetime. Session templates: `flags` too —
     // omitted (folder flow) collapses to NO_LAUNCH_FLAGS.
-    // Programmatic API: the expanded initial prompt and the named workspace sit beside them —
-    // same key, same lifetime, same "read on every spawn" contract, so a Reopen re-runs the
-    // same prompt and lands the card in the same workspace. Omitted (every in-app flow) ⇒ null.
+    // The expanded initial prompt and the named workspace sit beside them — same key, same
+    // lifetime. The workspace is read on every spawn, so a Reopen lands the card in the same
+    // workspace; the prompt only on the first (`mintSpawn`), so a Reopen runs none. Omitted ⇒ null.
     // Past sessions: `resumeSessionId` set ⇒ the recipe carries the exact id to resume + the
     // record's surviving tags — read on every spawn (a Reopen resumes the SAME conversation).
     // Goals: a launch from tasks keeps its goal launch here too, for the same reason.
@@ -368,6 +371,9 @@ export function createLaunchService(options: LaunchServiceOptions): LaunchServic
     const override = overrides.get(terminalId)
     if (override === undefined) return null // non-launch terminalId — the Story-3.1 shell path
 
+    // The initial prompt runs once: only while no spawn has happened yet (`lastSessionId` is
+    // null), whichever path mints first. Every later spawn (a Reopen) starts a bare `claude`.
+    const initialPrompt = override.lastSessionId === null ? override.initialPrompt : null
     // Fresh identity PER ACTUAL SPAWN (first open AND Reopen alike): claude consumes the
     // `--session-id` uuid — re-using one risks a claude-side duplicate/resume error. Past
     // sessions: a resume launch mints THAT id instead — claude already holds it, and a
@@ -386,7 +392,7 @@ export function createLaunchService(options: LaunchServiceOptions): LaunchServic
       sessionId,
       displayName,
       override.flags,
-      override.initialPrompt,
+      initialPrompt,
       override.resume !== null,
       override.goalLaunch,
       override.lastSessionId,
@@ -417,14 +423,14 @@ export function createLaunchService(options: LaunchServiceOptions): LaunchServic
     options.launchedSet.add(sessionId)
 
     // The operator's name rides back out of the override (never consumed, like the cwd), and so
-    // do the programmatic API's prompt + workspace — the caller of terminal:open needs the
+    // do the workspace and this spawn's prompt — the caller of terminal:open needs the
     // workspace to stamp the synthesized card with, and the prompt for diagnostics/parity.
     return {
       sessionId,
       spawn,
       displayName,
       templateId: override.templateId,
-      initialPrompt: override.initialPrompt,
+      initialPrompt,
       workspaceId: override.workspaceId,
       launchedAt: override.launchedAt,
       resume: override.resume

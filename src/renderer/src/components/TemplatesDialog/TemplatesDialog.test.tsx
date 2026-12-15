@@ -20,6 +20,7 @@ const T1: Template = {
   effort: 'high',
   workspaceId: null,
   initialPrompt: null,
+  promptShortcutId: null,
   params: [],
   favorite: false
 }
@@ -106,6 +107,7 @@ describe('TemplatesDialog', () => {
       effort: null,
       workspaceId: null,
       initialPrompt: null,
+      promptShortcutId: null,
       params: []
     })
     expect(r.container.querySelectorAll('[data-testid="template-row"]')).toHaveLength(2)
@@ -133,6 +135,7 @@ describe('TemplatesDialog', () => {
       effort: 'high',
       workspaceId: null,
       initialPrompt: null,
+      promptShortcutId: null,
       params: []
     })
   })
@@ -153,6 +156,7 @@ describe('TemplatesDialog', () => {
       effort: 'xhigh',
       workspaceId: null,
       initialPrompt: null,
+      promptShortcutId: null,
       params: []
     })
   })
@@ -253,6 +257,7 @@ describe('TemplatesDialog', () => {
       effort: null,
       workspaceId: 'w1',
       initialPrompt: null,
+      promptShortcutId: null,
       params: []
     })
   })
@@ -271,6 +276,7 @@ describe('TemplatesDialog', () => {
             effort: null,
             workspaceId: 'gone',
             initialPrompt: null,
+            promptShortcutId: null,
             params: [],
             favorite: false
           }
