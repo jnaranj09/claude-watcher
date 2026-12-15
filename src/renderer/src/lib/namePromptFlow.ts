@@ -93,7 +93,11 @@ export async function submitLaunch(
   try {
     const { terminalId, workspaceId } =
       prompt.templateId !== undefined
-        ? await window.launch.launchFromTemplate(prompt.templateId, name)
+        ? await window.launch.launchFromTemplate({
+            templateId: prompt.templateId,
+            name,
+            prompt: { kind: 'skip' }
+          })
         : await window.launch.launch(prompt.cwd, name)
     timers.clearTimer(guard)
     if (isOpen(prompt)) {

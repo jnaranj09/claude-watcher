@@ -325,24 +325,45 @@ describe('SessionSetWorkspaceSchema — the move-arg fail-closed boundary', () =
 })
 
 describe('SessionLaunchFromTemplateSchema — the launch-from-template IPC arg', () => {
-  it('accepts an id + a valid name and trims the name', () => {
-    expect(SessionLaunchFromTemplateSchema.parse({ templateId: 'tpl-1', name: ' api ' })).toEqual({
-      templateId: 'tpl-1',
-      name: 'api'
-    })
+  const SKIP = { kind: 'skip' }
+  it('accepts an id + a valid name + a prompt choice and trims the name', () => {
+    expect(
+      SessionLaunchFromTemplateSchema.parse({ templateId: 'tpl-1', name: ' api ', prompt: SKIP })
+    ).toEqual({ templateId: 'tpl-1', name: 'api', prompt: SKIP })
+  })
+  it('accepts a run choice with args', () => {
+    const prompt = { kind: 'run', args: ['a', 'b'] }
+    expect(
+      SessionLaunchFromTemplateSchema.parse({ templateId: 'tpl-1', name: 'api', prompt })
+    ).toEqual({ templateId: 'tpl-1', name: 'api', prompt })
   })
   it.each([
-    ['blank id', { templateId: '', name: 'api' }],
-    ['blank name', { templateId: 'tpl-1', name: '  ' }],
-    ['missing name', { templateId: 'tpl-1' }]
+    ['blank id', { templateId: '', name: 'api', prompt: SKIP }],
+    ['blank name', { templateId: 'tpl-1', name: '  ', prompt: SKIP }],
+    ['missing name', { templateId: 'tpl-1', prompt: SKIP }],
+    ['missing prompt', { templateId: 'tpl-1', name: 'api' }],
+    ['run without args', { templateId: 'tpl-1', name: 'api', prompt: { kind: 'run' } }],
+    [
+      'run with 10 args',
+      { templateId: 'tpl-1', name: 'api', prompt: { kind: 'run', args: Array(10).fill('x') } }
+    ],
+    [
+      'skip with a smuggled key',
+      { templateId: 'tpl-1', name: 'api', prompt: { kind: 'skip', args: [] } }
+    ]
   ])('rejects %s', (_l, input) => {
     expect(SessionLaunchFromTemplateSchema.safeParse(input).success).toBe(false)
   })
 
-  it('strips an unknown key (fail-closed = our shape, no passthrough)', () => {
+  it('strips an unknown top-level key (fail-closed = our shape, no passthrough)', () => {
     expect(
-      SessionLaunchFromTemplateSchema.parse({ templateId: 'tpl-1', name: 'api', cwd: '/x' })
-    ).toEqual({ templateId: 'tpl-1', name: 'api' })
+      SessionLaunchFromTemplateSchema.parse({
+        templateId: 'tpl-1',
+        name: 'api',
+        prompt: SKIP,
+        cwd: '/x'
+      })
+    ).toEqual({ templateId: 'tpl-1', name: 'api', prompt: SKIP })
   })
 })
 

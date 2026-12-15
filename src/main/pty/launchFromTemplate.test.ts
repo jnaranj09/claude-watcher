@@ -18,8 +18,8 @@ describe('resolveTemplateLaunch — template id + name → LaunchRequest', () =>
     })
     return store
   }
-  it('resolves cwd + flags from the store and uses the OPERATOR name, trimmed', () => {
-    expect(resolveTemplateLaunch(storeWith(), { templateId: 'tpl-1', name: ' api 2 ' })).toEqual({
+  it('resolves cwd + flags from the store and uses the OPERATOR name as given', () => {
+    expect(resolveTemplateLaunch(storeWith(), { templateId: 'tpl-1', name: 'api 2' })).toEqual({
       cwd: '/home/op/api',
       name: 'api 2',
       templateId: 'tpl-1',
@@ -49,10 +49,5 @@ describe('resolveTemplateLaunch — template id + name → LaunchRequest', () =>
     expect(() => resolveTemplateLaunch(storeWith(), { templateId: 'ghost', name: 'x' })).toThrow(
       TEMPLATE_ERROR.notFound
     )
-  })
-  it('malformed arg throws BEFORE touching the store (parse-and-throw)', () => {
-    expect(() => resolveTemplateLaunch(storeWith(), { templateId: 'tpl-1' })).toThrow()
-    expect(() => resolveTemplateLaunch(storeWith(), { templateId: 'tpl-1', name: '' })).toThrow()
-    expect(() => resolveTemplateLaunch(storeWith(), null)).toThrow()
   })
 })

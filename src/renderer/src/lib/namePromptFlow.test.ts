@@ -93,7 +93,11 @@ describe('submitLaunch', () => {
   it('a template prompt launches from the template', async () => {
     const prompt = openCreate({ templateId: 'tpl-1' })
     const run = submitLaunch(prompt, 'api', manualClock())
-    expect(fromTemplate).toHaveBeenCalledWith('tpl-1', 'api')
+    expect(fromTemplate).toHaveBeenCalledWith({
+      templateId: 'tpl-1',
+      name: 'api',
+      prompt: { kind: 'skip' }
+    })
     expect(launch).not.toHaveBeenCalled()
     pending.resolve({ terminalId: 'term-2', workspaceId: 'default' })
     await run

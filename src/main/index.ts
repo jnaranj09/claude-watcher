@@ -1566,6 +1566,7 @@ app
       getTagsStore: () => tagsStore,
       requireWorkspacesStore,
       requireTemplatesStore,
+      requireShortcutsStore,
       requirePastSessionsStore,
       requireTagsStore
     })

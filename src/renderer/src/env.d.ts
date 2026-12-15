@@ -20,6 +20,7 @@ import type {
   SessionPickDirectoryResult,
   SessionPickDirectoryRequest,
   SessionLaunchResult,
+  SessionLaunchFromTemplateRequest,
   LaunchCorrelatedEvent,
   LaunchRequestedEvent,
   LaunchTerminalGoneEvent,
@@ -169,8 +170,8 @@ declare global {
       onCorrelated(cb: (event: LaunchCorrelatedEvent) => void): () => void
       // Session templates — launch `claude` from a saved template by its stable id. Main
       // resolves the template's flags from its own validated store; the renderer sends only
-      // the templateId + operator-typed name.
-      launchFromTemplate(templateId: string, name: string): Promise<SessionLaunchResult>
+      // the templateId, the operator-typed name and the prompt choice (run with values, or skip).
+      launchFromTemplate(req: SessionLaunchFromTemplateRequest): Promise<SessionLaunchResult>
       // Programmatic API — the `launch:requested` push subscription ({ terminalId, label,
       // workspaceId }). Main registered the recipe; the renderer opens the terminal for the
       // API-created card exactly as a UI launch does. Returns an unsubscribe fn.

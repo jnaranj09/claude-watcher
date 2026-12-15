@@ -91,7 +91,11 @@ describe('App — session templates', () => {
     click(qDoc('[data-template-id="tpl-a"]'))
     click(q(r, '[data-testid="session-name-confirm"]'))
     await flush(3)
-    expect(launchFromTemplate).toHaveBeenCalledWith('tpl-a', 'work api')
+    expect(launchFromTemplate).toHaveBeenCalledWith({
+      templateId: 'tpl-a',
+      name: 'work api',
+      prompt: { kind: 'skip' }
+    })
     expect(launch).not.toHaveBeenCalled()
     expect(boardStore.getState().focusedTerminalId).toBe('launch-term-tpl')
   })

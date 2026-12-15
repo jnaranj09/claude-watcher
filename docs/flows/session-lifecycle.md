@@ -1,10 +1,11 @@
 ---
 flow: session-lifecycle
-checked: 2026-12-11 — preload: the card's tag bridge is now setTag (one tag per call) and pastSessions gains setTag and onChanged; the lifecycle is unchanged
+checked: 2026-12-14 — preload: launchFromTemplate takes a request object (template id, name, run or skip prompt choice); main plans the prompt in launchFromTemplateIpc.ts before the version gate; the lifecycle is unchanged
 covers:
   - src/main/hub/sessionHub.ts
   - src/main/pty/launchSession.ts
   - src/main/pty/launchSynthesis.ts
+  - src/main/ipc/launchFromTemplateIpc.ts
   - src/main/c9watch/reducer.ts
   - src/main/hooks/hookServer.ts
   - src/main/hooks/hookChannel.ts

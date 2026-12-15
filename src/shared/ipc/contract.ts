@@ -11,6 +11,7 @@
 //   - `invoke` returns the value directly — NO `{ data, error }` wrapper.
 //   - Events are discriminated unions on a `type` field.
 import type { Template } from '../schemas/template'
+import type { SessionLaunchFromTemplateArg } from '../schemas/launch'
 import type { Tag } from '../schemas/tag'
 import type { Rule } from '../schemas/rule'
 import type { Goal, GoalsView, Task } from '../schemas/goal'
@@ -767,7 +768,7 @@ export type {
 /** `templates:save` result — the saved row (so the dialog can select it) + the full sorted list. */
 export type TemplatesSaveResult = { saved: Template; templates: Template[] }
 /** `session:launch-from-template` arg. Returns `SessionLaunchResult` like `session:launch`. */
-export type SessionLaunchFromTemplateRequest = { templateId: string; name: string }
+export type SessionLaunchFromTemplateRequest = SessionLaunchFromTemplateArg
 
 // Tags — main-owned catalog; the renderer holds a projection (tagsStore.ts).
 export type { Tag, TagSaveRequest, TagDeleteRequest, TagToggle } from '../schemas/tag'
