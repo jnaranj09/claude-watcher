@@ -116,6 +116,26 @@ describe('GET /v1/templates', () => {
     ])
   })
 
+  it("a linked template's promptVersion is the one a launch accepts: hashed from the linked shortcut", async () => {
+    const s1: Shortcut = {
+      id: 's1',
+      name: 'fix',
+      alias: 'fix',
+      text: 'Fix $1 today',
+      params: [{ label: 'What', pattern: null, maxLength: 50 }],
+      workspaceId: null,
+      favorite: false
+    }
+    const linked: Template = { ...tpl('linked', null), promptShortcutId: 's1' }
+    const { ctx } = makeFakeContext({ templates: [linked], shortcuts: [s1] })
+    const started = await startTestServer([templatesListCommand], ctx)
+    server = started.server
+    const reply = await call(started.url, 'GET', '/v1/templates')
+    const [row] = JSON.parse(reply.text) as Array<{ promptVersion: string }>
+    expect(row?.promptVersion).toBe(promptVersion(resolveTemplatePrompt(linked, [s1])))
+    expect(row?.promptVersion).not.toBe(promptVersion(resolveTemplatePrompt(linked, [])))
+  })
+
   it('an unknown workspace scope is 404 workspace_not_found, not an empty list', async () => {
     const reply = await get('/v1/templates?scope=gone')
     expect(reply.status).toBe(404)

@@ -288,6 +288,17 @@ describe('sessions.launch prompt choice', () => {
     expect(f.hubLaunches).toEqual([])
   })
 
+  it('skip with a stale promptVersion is 409 prompt_changed and nothing launches', async () => {
+    const f = makeFakeContext({ templates: [TP], recentFolders: ['/work/api'] })
+    rig = await startTestRemote({ context: f.ctx })
+    const r = await rig.rpc(
+      'sessions.launch',
+      body({ templateId: 'tpp', prompt: { kind: 'skip', promptVersion: versionOf(T) } })
+    )
+    expect(r).toMatchObject({ ok: false, status: 409, code: 'prompt_changed' })
+    expect(f.hubLaunches).toEqual([])
+  })
+
   it('skip on a prompt template launches with no initialPrompt', async () => {
     const f = makeFakeContext({ templates: [TP], recentFolders: ['/work/api'] })
     rig = await startTestRemote({ context: f.ctx })

@@ -190,3 +190,58 @@ describe('LaunchSheet prompt values', () => {
     expect(request.mock.calls.filter(([c]) => c === 'sessions.launch')).toHaveLength(1)
   })
 })
+
+// Which choice each button sends (final review qa#1): Launch on a ready prompt runs it with the
+// values and the version the list showed; Skip prompt skips it with that version.
+describe('LaunchSheet launch body', () => {
+  const launchBodies = (request: ReturnType<typeof vi.fn>): unknown[] =>
+    request.mock.calls.filter(([c]) => c === 'sessions.launch').map(([, opts]) => opts)
+
+  const openLaunching = async (): Promise<{
+    tree: ReactTestRenderer
+    request: ReturnType<typeof vi.fn>
+  }> => {
+    const request = vi.fn((command: string) => {
+      if (command === 'templates.list') return Promise.resolve([prompted])
+      if (command === 'sessions.launch') return Promise.resolve({ terminalId: 'term-1' })
+      return Promise.resolve({ folders: [] })
+    })
+    // Not `open`: its request type has no room for the launch's `{ terminalId }` answer.
+    let tree: ReactTestRenderer | undefined
+    await act(async () => {
+      tree = create(
+        <ClientProvider value={{ request } as unknown as Client}>
+          <LaunchSheet visible onClose={vi.fn()} onLaunched={vi.fn()} />
+        </ClientProvider>
+      )
+    })
+    await type(tree as ReactTestRenderer, 'Session name', 'x')
+    return { tree: tree as ReactTestRenderer, request }
+  }
+
+  it('Launch on a ready prompt sends run with the values and the listed version', async () => {
+    const { tree, request } = await openLaunching()
+    await type(tree, '$1 Ticket', 'HD-42')
+    await type(tree, '$2 Language', 'fr')
+    await press(tree, 'Launch')
+    const bodies = launchBodies(request)
+    expect(bodies).toHaveLength(1)
+    expect(bodies[0]).toMatchObject({
+      body: {
+        templateId: 't1',
+        prompt: { kind: 'run', args: ['HD-42', 'fr'], promptVersion: 'aaaaaaaaaaaaaaaa' }
+      }
+    })
+  })
+
+  it('Skip prompt sends skip with the listed version', async () => {
+    const { tree, request } = await openLaunching()
+    await press(tree, 'Skip prompt')
+    const bodies = launchBodies(request)
+    expect(bodies).toHaveLength(1)
+    expect(bodies[0]).toMatchObject({
+      body: { templateId: 't1', prompt: { kind: 'skip', promptVersion: 'aaaaaaaaaaaaaaaa' } }
+    })
+    expect((bodies[0] as { body: { prompt: object } }).body.prompt).not.toHaveProperty('args')
+  })
+})

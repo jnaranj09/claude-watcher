@@ -130,6 +130,16 @@ describe('promptVersion', () => {
     const other: Template = { ...INLINE, initialPrompt: 'Look at $1' }
     expect(new Set([version(NONE), version(INLINE), version(LINKED), version(other)]).size).toBe(4)
   })
+
+  it.each([
+    { field: 'label', rule: { ...TICKET, label: 'Issue' } },
+    { field: 'pattern', rule: { ...TICKET, pattern: '[A-Z]+' } },
+    { field: 'Any text', rule: { ...TICKET, pattern: null } },
+    { field: 'maxLength', rule: { ...TICKET, maxLength: 11 } }
+  ])('differs when only a param changes ($field), the text staying the same', ({ rule }) => {
+    const changed: Template = { ...INLINE, params: [rule] }
+    expect(version(changed)).not.toBe(version(INLINE))
+  })
 })
 
 describe('planToApiErr', () => {
