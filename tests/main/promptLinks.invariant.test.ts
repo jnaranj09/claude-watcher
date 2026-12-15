@@ -2,13 +2,16 @@
 // `LinksValid`): through the app, within one run while every write succeeds, every template's
 // `promptShortcutId` names a shortcut that qualifies for the template's workspace. Property over
 // random sequences of store saves, deletes, re-scopes and workspace cascades, run against the two
-// real stores wired to each other the way `src/main/index.ts` wires them (late-bound closures).
+// real stores wired to each other through `promptLinkLookups`, the seam `src/main/index.ts` uses.
+// A second property starts from templates already linked, so every random shortcut edit meets a
+// link: an edit that would break one must be refused with `shortcut_in_use`, and each of the four
+// reasons must be met at least once in the run.
 // LOCKED (`docs/agent/invariants.lock`): a builder never edits this file; changing an invariant is
 // the owner's act.
 //
 // Fault check (run by hand, not committed): remove each of `rest`, `rules`, `leading_dash`,
 // `scope` from the shortcut save check, then from the template save check; this test must go red
-// each time. Filter the reason where each STORE calls `qualifiesForTemplate` (for example
+// each time (the seeded property catches the shortcut side every run). Filter the reason where each STORE calls `qualifiesForTemplate` (for example
 // `if (!q.ok && q.reason !== 'rest') throw …`), never inside `qualifiesForTemplate` itself: this
 // test's oracle calls the same function, so a fault put there would blind it.
 import { describe, expect, it } from 'vitest'
@@ -23,10 +26,11 @@ import {
   TEMPLATE_ERROR,
   type TemplatesStore
 } from '../../src/main/persistence/templates'
-import { scanPlaceholders, type Shortcut } from '../../src/shared/schemas/shortcut'
+import { promptLinkLookups } from '../../src/main/persistence/promptLinkLookups'
+import { scanPlaceholders } from '../../src/shared/schemas/shortcut'
 import type { Template } from '../../src/shared/schemas/template'
 import type { ArgRule } from '../../src/shared/schemas/argRule'
-import { qualifiesForTemplate } from '../../src/shared/prompt/templatePrompt'
+import { qualifiesForTemplate, type QualifyReason } from '../../src/shared/prompt/templatePrompt'
 
 const SHORTCUT_IDS = ['s1', 's2'] as const
 const TEMPLATE_IDS = ['t1', 't2'] as const
@@ -86,19 +90,19 @@ interface World {
   nextId: { value: string }
 }
 
-/** Both stores in memory, each reading the other through a closure bound after both exist. */
+/** Both stores in memory, each reading the other through the app's late-bound lookups. */
 function makeWorld(): World {
   const nextId = { value: '' }
   let templates: TemplatesStore | null = null
   let shortcuts: ShortcutsStore | null = null
+  const lookups = promptLinkLookups({ templates: () => templates, shortcuts: () => shortcuts })
   templates = createTemplatesStore({
     newId: () => nextId.value,
-    shortcutLookup: (id: string): Shortcut | null => shortcuts?.get(id) ?? null
+    shortcutLookup: lookups.shortcutLookup
   })
   shortcuts = createShortcutsStore({
     newId: () => nextId.value,
-    templatesUsing: (id: string): Template[] =>
-      templates?.list().filter((t) => t.promptShortcutId === id) ?? []
+    templatesUsing: lookups.templatesUsing
   })
   return { templates, shortcuts, nextId }
 }
@@ -204,4 +208,53 @@ describe('template prompt links stay valid through the stores (I1)', () => {
       { numRuns: 500 }
     )
   })
+
+  it('from linked templates, every shortcut edit that would break a link is refused; the rest go through', () => {
+    const seen = new Set<QualifyReason>()
+    const editArb = fc.record({
+      kind: fc.constant('shortcut_save' as const),
+      id: shortcutIdArb,
+      text: fc.constantFrom('a $1', 'a $*', '-a', ' -a', 'plain', 'b $1 $2'),
+      withRules: fc.boolean(),
+      workspaceId: workspaceArb
+    })
+    fc.assert(
+      fc.property(fc.array(editArb, { minLength: 1, maxLength: 20 }), (edits) => {
+        const world = makeWorld()
+        // s1 global with one rule, s2 scoped to w1; t1 (w1) links s1, t2 (w1) links s2.
+        for (const a of seedActions()) expect(step(world, a)).toBeNull()
+        for (const a of edits) {
+          const reason = firstBreak(world, a)
+          if (reason !== null) seen.add(reason)
+          expect(step(world, a)).toBe(reason === null ? null : SHORTCUT_ERROR.inUse)
+          expect(brokenLinks(world)).toEqual([])
+        }
+      }),
+      { numRuns: 300 }
+    )
+    expect([...seen].sort()).toEqual(['leading_dash', 'rest', 'rules', 'scope'])
+  })
 })
+
+function seedActions(): Action[] {
+  return [
+    { kind: 'shortcut_save', id: 's1', text: 'a $1', withRules: true, workspaceId: null },
+    { kind: 'shortcut_save', id: 's2', text: 'plain', withRules: false, workspaceId: 'w1' },
+    { kind: 'template_save', id: 't1', prompt: 'link', linkId: 's1', workspaceId: 'w1' },
+    { kind: 'template_save', id: 't2', prompt: 'link', linkId: 's2', workspaceId: 'w1' }
+  ]
+}
+
+/** Why the edit would break the link of a template that uses the shortcut, or null when it fits
+ *  every one. The oracle reads the templates store, never the shortcut store's own check. */
+function firstBreak(
+  world: World,
+  a: Extract<Action, { kind: 'shortcut_save' }>
+): QualifyReason | null {
+  const edited = { text: a.text, params: rulesFor(a.text, a.withRules), workspaceId: a.workspaceId }
+  for (const t of world.templates.list().filter((x) => x.promptShortcutId === a.id)) {
+    const q = qualifiesForTemplate(edited, t.workspaceId)
+    if (!q.ok) return q.reason
+  }
+  return null
+}
