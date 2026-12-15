@@ -1,0 +1,42 @@
+---
+flow: shortcut-param-rows
+checked: 2026-12-15 — new doc: the parameter rows shared by the template and shortcut forms (F8)
+covers:
+  - src/renderer/src/components/ParamRows/ParamRows.tsx
+  - src/renderer/src/components/ParamRows/paramDrafts.ts
+  - src/renderer/src/components/ShortcutsDialog/ShortcutParams.tsx
+---
+
+# Parameter rows on the shortcut form
+
+Typing in a shortcut's text keeps one parameter row per `$n`: rows already typed are kept, extra
+ones are dropped, new ones start empty. The rows are `ParamRows`, the same component the template
+form draws. On Save, rows that are all empty send `params: []`; otherwise every row becomes a rule
+(Any text is `pattern: null`, an empty Max length is 200). A half-filled set keeps Save off and
+shows a hint. Main has the last word: its refusals come back as bare codes and the form maps them
+to copy.
+
+```mermaid
+flowchart LR
+  text[text change] --> sync[syncParamRows]
+  sync --> rows[ParamRows]
+  rows --> draft[draft rows]
+  draft --> rule[rowToRule]
+  rule --> save[draftToSaveRequest]
+  save --> main[saveShortcut: main decides]
+  main --> copy[refusal copy]
+  tpl[template list] --> used[Used by templates line]
+```
+
+| node  | what it does                                                          | ref                                                                              |
+| ----- | --------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| text  | the text box (or the phrase editor) handler on the shortcut form      | `src/renderer/src/components/ShortcutsDialog/ShortcutForm.tsx:changeText`        |
+| sync  | pads or trims the rows to the number of `$n`, keeping typed rows      | `src/renderer/src/components/ParamRows/paramDrafts.ts:syncParamRows`             |
+| rows  | one line per row: label, pattern or Any text, max length, switch      | `src/renderer/src/components/ParamRows/ParamRows.tsx:ParamRows`                  |
+| draft | holds the rows as strings until Save                                  | `src/renderer/src/components/ShortcutsDialog/shortcutForm.ts:toDraft`            |
+| rule  | one row to one rule: Any text is null, an empty max is 200            | `src/renderer/src/components/ParamRows/paramDrafts.ts:rowToRule`                 |
+| save  | all rows empty is `[]`, a half-filled set is refused before sending   | `src/renderer/src/components/ShortcutsDialog/shortcutForm.ts:draftToSaveRequest` |
+| main  | the store write; refuses `shortcut_in_use`, `params_mismatch`         | `src/renderer/src/stores/shortcutsStore.ts:saveShortcut`                         |
+| copy  | the code inside Electron's wrapped message, mapped to the form's copy | `src/renderer/src/components/ShortcutsDialog/shortcutForm.ts:shortcutErrorCode`  |
+| tpl   | the renderer's template list                                          | `src/renderer/src/stores/templatesStore.ts:selectTemplates`                      |
+| used  | names the templates that take their prompt from this shortcut         | `src/renderer/src/components/ShortcutsDialog/ShortcutParams.tsx:ShortcutParams`  |
