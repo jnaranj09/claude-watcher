@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ApiTemplate } from '@shared/schemas/api'
 import {
   canLaunch,
+  canRun,
   defaultFolder,
   keptArgs,
   launchProblem,
@@ -153,5 +154,15 @@ describe('keptArgs', () => {
 
   it('gives a new row an empty value', () => {
     expect(keptArgs([p('Ticket')], ['HD-1'], [p('Ticket'), p('Extra')])).toEqual(['HD-1', ''])
+  })
+})
+
+describe('canRun', () => {
+  const form = { name: 'fix', folder: { kind: 'recent' as const, path: '/a' } }
+
+  it('refuses more values than the prompt has params, where the problem line says nothing', () => {
+    const args = ['x', 'y']
+    expect(launchProblem({ ...form, template: withParam, args })).toBeNull()
+    expect(canRun({ ...form, template: withParam, args })).toBe(false)
   })
 })

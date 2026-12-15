@@ -73,8 +73,9 @@ export function launchProblem(form: LaunchForm): string | null {
   return argProblemLine({ text: template.initialPrompt ?? '', params: template.params }, args)
 }
 
-/** The values are good: no problem line AND the expansion is accepted (a blank value in an Any
- *  text field passes the pattern but not the line, and the line is what keeps Launch greyed). */
+/** The values are good: no problem line AND the expansion is accepted. The line also refuses a
+ *  blank Any text value (main accepts one); the expansion also refuses a count of values that
+ *  differs from the params, for which the line answers null. */
 export function canRun(form: LaunchForm): boolean {
   const { template, args } = form
   if (template === null || template === NO_TEMPLATE || promptState(template) !== 'ready') {

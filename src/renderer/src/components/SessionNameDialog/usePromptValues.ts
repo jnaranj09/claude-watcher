@@ -2,7 +2,6 @@
 // them). The renderer checks the values for the hint and the greyed Create only; main decides.
 // NEVER logs a value: operator content.
 import { useState } from 'react'
-import { expandResolvedPrompt } from '../../../../shared/prompt/templateArgs'
 import { argProblemLine } from '../../../../shared/copy/promptTerms'
 import type { SessionNameDialogPrompt } from '../../lib/sessionNameDialogPrompt'
 
@@ -12,7 +11,8 @@ export interface PromptValues {
   /** design.md "once dirty": set by an edit of any value field or a refused submit. */
   dirty: boolean
   markDirty: () => void
-  /** The values when `expandResolvedPrompt` accepts them, else null (no ready prompt too). */
+  /** The values when `argProblemLine` finds no problem (so `expandResolvedPrompt` accepts them),
+   *  else null (no ready prompt too). */
   args: string[] | null
   /** The hint's line once dirty, else null. */
   problem: string | null
@@ -25,13 +25,11 @@ export function usePromptValues(prompt: SessionNameDialogPrompt | undefined): Pr
   const [dirty, setDirty] = useState(false)
   const values = params.map((_, i) => stored[i] ?? '')
   const ready = prompt?.kind === 'ready' ? prompt : null
-  // Both checks: `expandResolvedPrompt` is main's (it lets a blank Any text value through), and the
-  // hint's `argProblemLine` also calls a blank value empty. Create stays greyed while either refuses,
-  // so the hint and the button never disagree.
-  const accepted =
-    ready !== null &&
-    expandResolvedPrompt(ready, values).ok &&
-    argProblemLine(ready, values) === null
+  // One check: `argProblemLine` runs main's `expandResolvedPrompt` itself and also calls a blank
+  // Any text value empty (main lets it through). It answers null on a refused expansion only when
+  // the count of values differs from the params, and `values` is always sized to the params here.
+  // Create stays greyed while it refuses, so the hint and the button never disagree.
+  const accepted = ready !== null && argProblemLine(ready, values) === null
   return {
     values,
     setValue: (index, value) => {
