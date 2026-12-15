@@ -76,3 +76,39 @@
   gap: var(--gap-inline);
   margin-top: calc(var(--gap-actions) - var(--gap-section));
 }
+
+/* ── F8: the template prompt (preview, value fields, hint), behind a divider: a different region
+   from the name (design.md rule 7). The divider is the Popover's line (height + fill). ───────── */
+.divider {
+  flex: none;
+  height: 1px;
+  background: var(--border);
+}
+
+.prompt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-field);
+  min-width: 0;
+}
+
+/* The prompt text, read-only: a filled box in mono, wrapping. No border: a border would read as
+   an editable field (TextInput's box). */
+.preview {
+  margin: 0 0 var(--gap-inline);
+  padding: var(--inset-item-y) var(--inset-item-x);
+  border-radius: var(--rounded-md);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-mono);
+  line-height: var(--line-height-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-field);
+}

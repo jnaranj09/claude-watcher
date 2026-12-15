@@ -6,9 +6,12 @@
 // open and `busy` until main answers (action feedback, spec 2026-09-29 §2.2); a Cancel then hands
 // the result to the caller's late-result path (lib/namePromptFlow.ts).
 //
-// DELIBERATELY GENERIC (the deferred rename pass reuses this component unchanged): it takes an
-// initial value plus `onSubmit`/`onCancel` and knows NOTHING about launching, IPC, or the store.
-// The caller owns what submitting means. `title`/`confirmLabel`/`hint` are overridable so rename
+// DELIBERATELY GENERIC (rename reuses this component unchanged): it takes an initial value plus
+// `onSubmit`/`onCancel` and knows NOTHING about launching, IPC, or the store. The caller owns what
+// submitting means. F8: an optional `prompt` part (a template's initial prompt, already resolved by
+// the caller) adds the preview, one value field per parameter and Skip prompt; `onSubmit` then also
+// gets the start choice (`run` with the values, or `skip`). With no `prompt`, `onSubmit(name)` as
+// before (parts in SessionNamePrompt.tsx; spec 2026-12-14 "Renderer: desktop launch"). `title`/`confirmLabel`/`hint` are overridable so rename
 // can read "Rename session" / "Rename" without forking the component.
 //
 // Design: mirrors StopConfirm.tsx (UX-DR14 / DESIGN.md Dialogs) — centered overlay over
@@ -25,22 +28,33 @@
 //
 // NEVER logs the typed name or the cwd — both are operator content (zod-boundaries.md).
 import { useEffect, useRef, useState, type FormEvent, type JSX } from 'react'
-import { SESSION_NAME_MAX_LENGTH } from '../../../../shared/schemas/launch'
+import { SESSION_NAME_MAX_LENGTH, type LaunchPromptChoice } from '../../../../shared/schemas/launch'
+import type { ArgRule } from '../../../../shared/schemas/argRule'
 import { Button } from '../Button/Button'
 import { TextInput } from '../TextInput/TextInput'
 import { Callout } from '../Callout/Callout'
 import styles from './SessionNameDialog.module.css'
 import { leavingProps, useLeaving } from '../Presence/leaving'
 import { dialogToastKey, toast, toastStore } from '../../stores/toastStore'
+import { PromptBlock, PromptButtons } from './SessionNamePrompt'
+import { usePromptValues } from './usePromptValues'
 
 /** The refusal's toast key (spec 2026-10-26 dialog toasts): one toast, replaced by the next. */
 const ERROR_TOAST_KEY = dialogToastKey('session-name')
 
+/** F8 — a template's resolved prompt: `ready` asks for its values, `broken` offers Skip prompt
+ *  only. Absent = no prompt (today's dialog). */
+export type SessionNameDialogPrompt =
+  | { kind: 'ready'; text: string; params: ArgRule[] }
+  | { kind: 'broken' }
+
 export interface SessionNameDialogProps {
   /** The value the input starts at (the cwd basename on create; the current name on rename). */
   initialName: string
-  /** Submit handler. Receives the TRIMMED name and is only ever called with a non-empty string. */
-  onSubmit: (name: string) => void
+  /** Submit handler. Receives the TRIMMED name and is only ever called with a non-empty string.
+   *  With a `prompt`, also the start choice; with none, the name alone (the caller treats a
+   *  missing choice as `skip`). */
+  onSubmit: (name: string, choice?: LaunchPromptChoice) => void
   /** Cancel handler (Cancel button; App.tsx routes Esc here too). */
   onCancel: () => void
   /** Secondary line under the title — the picked directory on create. Omitted → not rendered. */
@@ -58,6 +72,10 @@ export interface SessionNameDialogProps {
   busy?: boolean
   /** The confirm's label while busy (`Starting…` / `Renaming…`). */
   busyLabel?: string
+  /** F8 — the template's prompt part. Absent → today's dialog. */
+  prompt?: SessionNameDialogPrompt | undefined
+  /** F8 — which start button `busy` applies to: Create (`run`, the default) or Skip prompt. */
+  busyAction?: 'run' | 'skip' | null | undefined
   /** The caller's mapped refusal copy — never a thrown message. Shown as an error TOAST, not in
    *  the dialog. The caller nulls it on every attempt (busy) and every edit, so each refusal is a
    *  null → text change and shows again even when the text repeats. */
@@ -77,9 +95,12 @@ export function SessionNameDialog({
   confirmLabel = 'Create',
   busy = false,
   busyLabel,
+  prompt,
+  busyAction,
   error = null,
   onEdit
 }: SessionNameDialogProps): JSX.Element {
+  const values = usePromptValues(prompt)
   const inputRef = useRef<HTMLInputElement | null>(null)
   // Overlay motion (spec 2026-10-04 §6): leaving = playing its exit inside <Presence>.
   const leaving = useLeaving()
@@ -122,7 +143,12 @@ export function SessionNameDialog({
     // Guard the Enter path too: a <form> submits on Enter regardless of the button's disabled
     // state in some browsers, so the emptiness check lives here as well as on the button.
     if (!canSubmit || busy) return
-    onSubmit(trimmed)
+    if (prompt === undefined) onSubmit(trimmed)
+    else if (prompt.kind === 'broken') onSubmit(trimmed, { kind: 'skip' })
+    // Create is greyed (aria-disabled), not native-disabled, so Enter lands here: refuse, and
+    // show the hint (every value field dirty).
+    else if (values.args === null) values.markDirty()
+    else onSubmit(trimmed, { kind: 'run', args: values.args })
   }
 
   // The ONE inline line: an over-long prefill (typing is capped, so only a prefill gets there).
@@ -186,21 +212,37 @@ export function SessionNameDialog({
           <Callout tone="danger" title={errorText} testId="session-name-error" />
         )}
 
+        {prompt !== undefined && <PromptBlock prompt={prompt} values={values} />}
+
         <div className={styles.actions} data-toast-clearance="">
           <Button variant="secondary" testId="session-name-cancel" onClick={onCancel}>
             Cancel
           </Button>
-          {/* `submit`: Enter in the field creates through the native <form>. Disabled while the
-              trimmed name is empty or too long — a blank name never reaches the IPC seam. */}
-          <Button
-            variant="primary"
-            type="submit"
-            testId="session-name-confirm"
-            disabled={!canSubmit}
-            busy={busy}
-          >
-            {busy && busyLabel !== undefined ? busyLabel : confirmLabel}
-          </Button>
+          {prompt === undefined ? (
+            // `submit`: Enter in the field creates through the native <form>. Disabled while the
+            // trimmed name is empty or too long — a blank name never reaches the IPC seam.
+            <Button
+              variant="primary"
+              type="submit"
+              testId="session-name-confirm"
+              disabled={!canSubmit}
+              busy={busy}
+            >
+              {busy && busyLabel !== undefined ? busyLabel : confirmLabel}
+            </Button>
+          ) : (
+            <PromptButtons
+              broken={prompt.kind === 'broken'}
+              canSubmit={canSubmit}
+              canRun={values.args !== null}
+              busy={busy ? (busyAction ?? 'run') : null}
+              busyLabel={busyLabel}
+              confirmLabel={confirmLabel}
+              onSkip={() => {
+                if (canSubmit && !busy) onSubmit(trimmed, { kind: 'skip' })
+              }}
+            />
+          )}
         </div>
       </form>
     </div>

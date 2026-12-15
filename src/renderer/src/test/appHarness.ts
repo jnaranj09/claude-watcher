@@ -138,6 +138,7 @@ export function resetBoardView(): void {
     launchedTerminals: {},
     sessionNamePrompt: null,
     sessionNamePromptBusy: false,
+    sessionNamePromptBusyAction: null,
     sessionNamePromptError: null,
     sessionsDialog: null,
     pastSessionTarget: null,

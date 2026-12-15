@@ -247,6 +247,11 @@ describe('Button — glass hook (spec 2026-10-08 C)', () => {
   ] as const)('data-glass for %o is %s', (props, expected) => {
     expect(button(render(props)).getAttribute('data-glass')).toBe(expected)
   })
+  it('an aria-disabled (greyed, still clickable) primary keeps its greyed look: no glass', () => {
+    expect(button(render({ variant: 'primary', 'aria-disabled': true }))).not.toHaveAttribute(
+      'data-glass'
+    )
+  })
 })
 
 describe('Button owns every button style', () => {
