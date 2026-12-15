@@ -7,9 +7,7 @@ import type { Template } from '../../../../shared/ipc/contract'
 import {
   TEMPLATE_NAME_MAX_LENGTH,
   MODEL_NAME_MAX_LENGTH,
-  INITIAL_PROMPT_MAX_LENGTH,
-  TEMPLATE_PARAM_LABEL_MAX_LENGTH,
-  TEMPLATE_PARAM_PATTERN_MAX_LENGTH
+  INITIAL_PROMPT_MAX_LENGTH
 } from '../../../../shared/schemas/template'
 import { removeTemplate, saveTemplate } from '../../stores/templatesStore'
 import { rulesLosingTemplate, rulesStore, rulesUsingTemplate } from '../../stores/rulesStore'
@@ -28,9 +26,9 @@ import {
   templateErrorMessage,
   toDraft,
   validateDraft,
-  type ParamDraft,
   type TemplateDraft
 } from './templateForm'
+import { ParamRows } from '../ParamRows/ParamRows'
 import { TextInput } from '../TextInput/TextInput'
 import { TextArea } from '../TextArea/TextArea'
 import { useAsyncAction } from '../../hooks/useAsyncAction'
@@ -62,10 +60,6 @@ export function TemplateForm({ template, onSaved, onRemoved }: TemplateFormProps
     setDraft((d) => ({ ...d, ...p }))
     actions.setError(null)
   }
-  /** One parameter row's field. The rows are positional (`$1` is row 0), so a row is replaced in
-   *  place — never reordered, never keyed by anything but its position. */
-  const patchParam = (i: number, p: Partial<ParamDraft>): void =>
-    patch({ params: draft.params.map((row, j) => (j === i ? { ...row, ...p } : row)) })
 
   // Action feedback (spec 2026-09-29 §2.5) — one native picker at a time; a failure says so in the
   // dialog's error toast (it was a console line only).
@@ -230,37 +224,11 @@ export function TemplateForm({ template, onSaved, onRemoved }: TemplateFormProps
       {draft.params.length > 0 && (
         <>
           <ManageDialog.Label>Parameters</ManageDialog.Label>
-          {draft.params.map((row, i) => (
-            // Keyed by INDEX on purpose: the rows ARE positional — row i is `$${i + 1}` — and
-            // they are never sorted or inserted into, only grown and trimmed at the end. The
-            // index IS the row's identity here.
-            <div key={i} className={styles.paramRow} data-testid="template-param-row">
-              <span className={styles.paramMarker}>${i + 1}</span>
-              <TextInput
-                testId={`template-param-label-${i + 1}`}
-                ariaLabel={`Parameter $${i + 1} label`}
-                placeholder="Label"
-                maxLength={TEMPLATE_PARAM_LABEL_MAX_LENGTH}
-                value={row.label}
-                onChange={(label) => patchParam(i, { label })}
-              />
-              <TextInput
-                testId={`template-param-pattern-${i + 1}`}
-                ariaLabel={`Parameter $${i + 1} pattern`}
-                placeholder="^[A-Z]+-\d+$"
-                maxLength={TEMPLATE_PARAM_PATTERN_MAX_LENGTH}
-                value={row.pattern}
-                onChange={(pattern) => patchParam(i, { pattern })}
-              />
-              <TextInput
-                testId={`template-param-max-${i + 1}`}
-                ariaLabel={`Parameter $${i + 1} max length`}
-                inputMode="numeric"
-                value={row.maxLength}
-                onChange={(maxLength) => patchParam(i, { maxLength })}
-              />
-            </div>
-          ))}
+          <ParamRows
+            rows={draft.params}
+            onChange={(params) => patch({ params })}
+            testIdPrefix="template"
+          />
           {/* The placeholder above shows `^…$` because that is how a pattern reads; the app
               anchors it either way (compileParamPattern), and an already-anchored pattern still
               compiles. */}

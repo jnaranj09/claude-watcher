@@ -1,0 +1,24 @@
+/* One row per $n: marker | label | pattern (or the "Any text" word) | max | switch. The marker is
+   text on a raised panel, so --text-secondary (design.md). */
+.row {
+  display: grid;
+  grid-template-columns: 2.5ch 1fr 1.6fr 5ch auto;
+  gap: var(--gap-inline);
+  align-items: center;
+}
+.marker {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-mono);
+  color: var(--text-secondary);
+}
+.anyText {
+  font-size: var(--font-size-meta);
+  color: var(--text-secondary);
+}
+.switchLabel {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  font-size: var(--font-size-meta);
+  color: var(--text-secondary);
+}

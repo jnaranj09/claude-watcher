@@ -34,7 +34,8 @@ describe('emptyDraft / toDraft', () => {
       name: SC.name,
       alias: SC.alias,
       text: SC.text,
-      workspaceId: null
+      workspaceId: null,
+      params: []
     })
   })
 
@@ -59,7 +60,8 @@ describe('draftToSaveRequest', () => {
       name: 'approve',
       alias: 'ap',
       text: 'yes',
-      workspaceId: null
+      workspaceId: null,
+      params: []
     })
     expect(r.ok).toBe(true)
     if (r.ok) {
@@ -79,7 +81,8 @@ describe('draftToSaveRequest', () => {
       name: 'approve',
       alias: 'ap',
       text: 'yes',
-      workspaceId: null
+      workspaceId: null,
+      params: []
     })
     expect(r.ok).toBe(true)
     if (r.ok) expect(r.req.id).toBe('sc-1')
@@ -94,7 +97,8 @@ describe('draftToSaveRequest', () => {
       name: 'approve',
       alias: 'ap',
       text: 'yes',
-      workspaceId: 'w1'
+      workspaceId: 'w1',
+      params: []
     })
     expect(r.ok).toBe(true)
     if (r.ok) expect(r.req.workspaceId).toBe('w1')
@@ -106,22 +110,38 @@ describe('draftToSaveRequest', () => {
       name: 'x',
       alias: 'HT',
       text: 'y',
-      workspaceId: null
+      workspaceId: null,
+      params: []
     })
     expect(r.ok).toBe(true)
     if (r.ok) expect(r.req.alias).toBe('ht')
   })
 
   it.each([
-    ['a blank name', { id: null, name: '  ', alias: 'ap', text: 'yes', workspaceId: null }],
-    ['a blank phrase', { id: null, name: 'x', alias: 'ap', text: '', workspaceId: null }],
-    ['a blank alias', { id: null, name: 'x', alias: '', text: 'yes', workspaceId: null }],
+    [
+      'a blank name',
+      { id: null, name: '  ', alias: 'ap', text: 'yes', workspaceId: null, params: [] }
+    ],
+    [
+      'a blank phrase',
+      { id: null, name: 'x', alias: 'ap', text: '', workspaceId: null, params: [] }
+    ],
+    [
+      'a blank alias',
+      { id: null, name: 'x', alias: '', text: 'yes', workspaceId: null, params: [] }
+    ],
     [
       'an alias with a space',
-      { id: null, name: 'x', alias: 'a b', text: 'yes', workspaceId: null }
+      { id: null, name: 'x', alias: 'a b', text: 'yes', workspaceId: null, params: [] }
     ],
-    ['a placeholder gap', { id: null, name: 'x', alias: 'ap', text: 'do $2', workspaceId: null }],
-    ['a submitting phrase', { id: null, name: 'x', alias: 'ap', text: 'yes\r', workspaceId: null }]
+    [
+      'a placeholder gap',
+      { id: null, name: 'x', alias: 'ap', text: 'do $2', workspaceId: null, params: [] }
+    ],
+    [
+      'a submitting phrase',
+      { id: null, name: 'x', alias: 'ap', text: 'yes\r', workspaceId: null, params: [] }
+    ]
   ])('rejects %s', (_label, draft) => {
     expect(draftToSaveRequest(draft).ok).toBe(false)
   })

@@ -12,6 +12,7 @@ import {
 } from '../../../../shared/schemas/shortcut'
 import { selectWorkspaces, useWorkspaces } from '../../stores/workspacesStore'
 import { saveShortcut, removeShortcut } from '../../stores/shortcutsStore'
+import { ShortcutParams } from './ShortcutParams'
 import { ManageDialog, useManageDialogContext } from '../ManageDialog/ManageDialog'
 import {
   emptyDraft,
@@ -20,6 +21,7 @@ import {
   isDraftDirty,
   shortcutDraftProblem,
   shortcutErrorCode,
+  syncShortcutRows,
   SHORTCUT_DELETE_ERROR_COPY,
   SHORTCUT_ERROR_COPY,
   type ShortcutDraft
@@ -65,6 +67,11 @@ export function ShortcutForm({ shortcut, onSaved }: ShortcutFormProps): JSX.Elem
   function change(next: ShortcutDraft): void {
     setDraft(next)
     actions.setError(null)
+  }
+
+  // The rows follow the text's `$n` (typed rows are kept, extras trimmed).
+  function changeText(text: string): void {
+    change({ ...draft, text, params: syncShortcutRows(draft.params, text) })
   }
 
   // Action feedback (spec 2026-09-29 §2.5) — one save and one delete in flight at a time: a double
@@ -138,20 +145,26 @@ export function ShortcutForm({ shortcut, onSaved }: ShortcutFormProps): JSX.Elem
         maxLength={SHORTCUT_TEXT_MAX_LENGTH}
         rows={3}
         value={draft.text}
-        onChange={(text) => change({ ...draft, text })}
+        onChange={changeText}
       />
       <span className={styles.fieldHelp}>Typed into the session, never sent.</span>
       <PlaceholderHelp testId="shortcut-placeholders" />
       {editorOpen && (
         <PhraseEditor
           value={draft.text}
-          onChange={(text) => change({ ...draft, text })}
+          onChange={changeText}
           onClose={() => {
             setEditorOpen(false)
             expandRef.current?.focus()
           }}
         />
       )}
+
+      <ShortcutParams
+        shortcut={shortcut}
+        rows={draft.params}
+        onChange={(params) => change({ ...draft, params })}
+      />
 
       {/* A <span> label: the Select is a button-and-listbox, which `for` cannot address. */}
       <ManageDialog.Label>Workspace</ManageDialog.Label>

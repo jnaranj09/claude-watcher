@@ -14,9 +14,17 @@ import {
   type PermissionMode,
   type EffortLevel,
   type Template,
-  type TemplateParam,
   type TemplateSaveRequest
 } from '../../../../shared/schemas/template'
+import {
+  PARAM_PATTERN_INVALID_COPY,
+  isRowComplete,
+  placeholderCount,
+  rowToRule,
+  syncParamRows,
+  toParamDraft,
+  type ParamDraft
+} from '../ParamRows/paramDrafts'
 import { usedByRulesCopy } from '../../stores/rulesStore'
 
 export type ModelChoice = 'default' | ModelAlias | 'custom'
@@ -24,16 +32,10 @@ export type PermissionChoice = 'default' | PermissionMode
 /** `'default'` ⇒ no `--effort` flag at all — claude keeps its own default. */
 export type EffortChoice = 'default' | EffortLevel
 
-/** One parameter row as the form holds it: every field a STRING, because that is what a text
- *  box gives back. `maxLength` becomes a number only in `validateDraft`, where a value that is
- *  not a whole number in range is refused with copy instead of silently becoming NaN. */
-export interface ParamDraft {
-  label: string
-  pattern: string
-  maxLength: string
-}
-/** What a fresh row starts at — long enough for a ticket key or a short branch name. */
-export const DEFAULT_PARAM_MAX = '50'
+// The row drafts live in ParamRows/paramDrafts.ts (the shortcut form shares them); today's
+// imports from here keep working.
+export { placeholderCount, syncParamRows }
+export type { ParamDraft }
 
 export interface TemplateDraft {
   id: string | null
@@ -84,7 +86,7 @@ const ERROR_COPY: Record<string, string> = {
   template_not_found: 'This template no longer exists.',
   template_in_use: 'A rule uses this template. Change or delete that rule first.',
   prompt_invalid: PROMPT_ERROR,
-  param_pattern_invalid: 'A parameter pattern does not compile.',
+  param_pattern_invalid: PARAM_PATTERN_INVALID_COPY,
   params_mismatch: PARAMS_ERROR,
   [STORE_WRITE_FAILED]: STORE_WRITE_FAILED_COPY
 }
@@ -116,21 +118,6 @@ export function emptyDraft(): TemplateDraft {
   }
 }
 
-/** How many parameter rows the prompt asks for. `$$` is an escaped `$` and never counts;
- *  `scanPlaceholders` already knows that, so "what is a placeholder" stays asked in ONE place. */
-export function placeholderCount(prompt: string): number {
-  return scanPlaceholders(prompt).numbers.size
-}
-
-/** The rows the prompt asks for, keeping what the operator already typed: extra rows are
- *  trimmed off the end, missing ones padded with an empty row. PURE — the form calls it on
- *  every prompt keystroke. */
-export function syncParamRows(params: ParamDraft[], count: number): ParamDraft[] {
-  const out = params.slice(0, count)
-  while (out.length < count) out.push({ label: '', pattern: '', maxLength: DEFAULT_PARAM_MAX })
-  return out
-}
-
 export function modelChoiceOf(model: string | null): { choice: ModelChoice; custom: string } {
   if (model === null) return { choice: 'default', custom: '' }
   if (isAlias(model)) return { choice: model, custom: '' }
@@ -151,11 +138,7 @@ export function toDraft(template: Template): TemplateDraft {
     initialPrompt: template.initialPrompt ?? '',
     // COPIED row by row, never aliased: the editor mutates these objects in place, and the
     // template they came from is the one the store (and the board) still renders.
-    params: template.params.map((p) => ({
-      label: p.label,
-      pattern: p.pattern ?? '',
-      maxLength: String(p.maxLength)
-    }))
+    params: template.params.map(toParamDraft)
   }
 }
 
@@ -199,27 +182,31 @@ export function validateDraft(draft: TemplateDraft): DraftValidation {
       }
     }
   }
-  const params: TemplateParam[] = []
+  const params: TemplateSaveRequest['params'] = []
   if (prompt !== null) {
     // One row per `$n`, read in prompt order so the error names the placeholder the operator
     // sees. A missing row (the prompt grew before the form re-rendered) reads as an empty one.
     const count = placeholderCount(prompt)
     for (let i = 0; i < count; i++) {
-      const row = draft.params[i] ?? { label: '', pattern: '', maxLength: '' }
+      const row = draft.params[i] ?? { label: '', pattern: '', maxLength: '', anyText: false }
       if (row.label.trim().length === 0) {
         return { ok: false, error: `Give parameter $${i + 1} a label.` }
       }
-      if (row.pattern.length === 0 || compileParamPattern(row.pattern) === null) {
+      if (!isRowComplete(row) || (!row.anyText && compileParamPattern(row.pattern) === null)) {
         return { ok: false, error: `Parameter $${i + 1}: the pattern does not compile.` }
       }
-      const max = Number(row.maxLength)
-      if (!Number.isInteger(max) || max < 1 || max > TEMPLATE_PARAM_VALUE_MAX_LENGTH) {
+      const rule = rowToRule(row)
+      if (
+        !Number.isInteger(rule.maxLength) ||
+        rule.maxLength < 1 ||
+        rule.maxLength > TEMPLATE_PARAM_VALUE_MAX_LENGTH
+      ) {
         return {
           ok: false,
           error: `Parameter $${i + 1}: max length must be 1–${TEMPLATE_PARAM_VALUE_MAX_LENGTH}.`
         }
       }
-      params.push({ label: row.label.trim(), pattern: row.pattern, maxLength: max })
+      params.push(rule)
     }
   }
   const candidate: TemplateSaveRequest = {

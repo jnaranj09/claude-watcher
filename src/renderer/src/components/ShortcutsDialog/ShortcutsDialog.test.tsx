@@ -386,7 +386,14 @@ describe('Shortcuts on the two-column standard (spec 2026-09-29 §4)', () => {
   })
 
   it('saving a new shortcut selects it (the form stays on the saved row)', async () => {
-    const saved = { id: 'sc-9', name: 'deploy', alias: 'dp', text: 'ship it', workspaceId: null }
+    const saved = {
+      id: 'sc-9',
+      name: 'deploy',
+      alias: 'dp',
+      text: 'ship it',
+      workspaceId: null,
+      params: []
+    }
     saveMock.mockImplementation(() => Promise.resolve({ saved, shortcuts: [A, saved] }))
     render()
     click(byTestId('shortcut-new'))

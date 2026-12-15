@@ -11,6 +11,22 @@ import {
   type Shortcut,
   type ShortcutSaveRequest
 } from '../../../../shared/schemas/shortcut'
+import {
+  PARAM_PATTERN_INVALID_COPY,
+  isRowComplete,
+  isRowEmpty,
+  placeholderCount,
+  rowToRule,
+  syncParamRows,
+  toParamDraft,
+  type ParamDraft
+} from '../ParamRows/paramDrafts'
+
+const PARAMS_MIXED_HINT =
+  'Give every parameter a label and a pattern (or Any text), or leave all of them empty.'
+
+/** A new shortcut row starts with an empty Max length (the placeholder says 200). */
+export const SHORTCUT_PARAM_NEW_MAX = ''
 
 export interface ShortcutDraft {
   /** null ⇒ a NEW shortcut (create); a string ⇒ an update. */
@@ -20,10 +36,17 @@ export interface ShortcutDraft {
   alias: string
   text: string
   workspaceId: string | null
+  /** One row per `$n` in the text, kept in step with it by `syncParamRows`. */
+  params: ParamDraft[]
 }
 
 export function emptyDraft(): ShortcutDraft {
-  return { id: null, name: '', alias: '', text: '', workspaceId: null }
+  return { id: null, name: '', alias: '', text: '', workspaceId: null, params: [] }
+}
+
+/** The rows a text asks for, keeping what the operator typed (see `syncParamRows`). */
+export function syncShortcutRows(rows: ParamDraft[], text: string): ParamDraft[] {
+  return syncParamRows(rows, placeholderCount(text), SHORTCUT_PARAM_NEW_MAX)
 }
 
 export function toDraft(shortcut: Shortcut): ShortcutDraft {
@@ -32,27 +55,48 @@ export function toDraft(shortcut: Shortcut): ShortcutDraft {
     name: shortcut.name,
     alias: shortcut.alias,
     text: shortcut.text,
-    workspaceId: shortcut.workspaceId
+    workspaceId: shortcut.workspaceId,
+    // A shortcut with no rules still shows one empty row per `$n`, so the form can offer them.
+    params: syncShortcutRows(shortcut.params.map(toParamDraft), shortcut.text)
   }
 }
 
 export type DraftResult = { ok: true; req: ShortcutSaveRequest } | { ok: false; error: 'invalid' }
 
+/** `[]` when every row is empty (a shortcut for the expander only), else every row as a rule. */
+function paramsOf(draft: ShortcutDraft): ShortcutSaveRequest['params'] {
+  return draft.params.every(isRowEmpty) ? [] : draft.params.map(rowToRule)
+}
+
+/** Every row empty, or every row complete; anything else is a half-filled set. */
+function paramsMixed(draft: ShortcutDraft): boolean {
+  return !draft.params.every(isRowEmpty) && !draft.params.every(isRowComplete)
+}
+
 /** Runs the SAME schema main will run, so the form can disable Save before any IPC round-trip. */
 export function draftToSaveRequest(draft: ShortcutDraft): DraftResult {
+  if (paramsMixed(draft)) return { ok: false, error: 'invalid' }
+  const params = paramsOf(draft)
   // Workspaces — workspaceId round-trips from the draft (toDraft copied it from the base
   // shortcut; a NEW draft's is null, i.e. GLOBAL, via emptyDraft). main's save() has no
   // partial-update path, so this dialog must re-send the existing scope on every edit or lose
   // it.
   const candidate =
     draft.id === null
-      ? { name: draft.name, alias: draft.alias, text: draft.text, workspaceId: draft.workspaceId }
+      ? {
+          name: draft.name,
+          alias: draft.alias,
+          text: draft.text,
+          workspaceId: draft.workspaceId,
+          params
+        }
       : {
           id: draft.id,
           name: draft.name,
           alias: draft.alias,
           text: draft.text,
-          workspaceId: draft.workspaceId
+          workspaceId: draft.workspaceId,
+          params
         }
   const parsed = ShortcutSaveSchema.safeParse(candidate)
   // NEVER surface the ZodError itself — it stringifies its input, which is operator content.
@@ -70,10 +114,12 @@ export function shortcutDraftProblem(draft: ShortcutDraft): string | null {
     name: draft.name,
     alias: draft.alias,
     text: draft.text,
-    workspaceId: draft.workspaceId
+    workspaceId: draft.workspaceId,
+    params: paramsOf(draft)
   })
-  if (parsed.success) return null
+  if (parsed.success) return paramsMixed(draft) ? PARAMS_MIXED_HINT : null
   const field = String(parsed.error.issues[0]?.path[0] ?? '')
+  if (field === 'params') return paramsMixed(draft) ? PARAMS_MIXED_HINT : PARAM_PATTERN_INVALID_COPY
   if (field === 'name')
     return `Give the shortcut a name, up to ${SHORTCUT_NAME_MAX_LENGTH} characters.`
   if (field === 'alias') {
@@ -103,13 +149,17 @@ export function isDraftDirty(draft: ShortcutDraft, shortcut: Shortcut | null): b
     draft.name !== base.name ||
     draft.alias !== base.alias ||
     draft.text !== base.text ||
-    draft.workspaceId !== base.workspaceId
+    draft.workspaceId !== base.workspaceId ||
+    JSON.stringify(draft.params) !== JSON.stringify(base.params)
   )
 }
 
 export type ShortcutErrorCode =
   | 'shortcut_alias_taken'
   | 'shortcut_not_found'
+  | 'shortcut_in_use'
+  | 'params_mismatch'
+  | 'param_pattern_invalid'
   | typeof STORE_WRITE_FAILED
   | 'unknown'
 
@@ -125,6 +175,9 @@ export function shortcutErrorCode(err: unknown): ShortcutErrorCode {
   const message = err instanceof Error ? err.message : ''
   if (message.includes('shortcut_alias_taken')) return 'shortcut_alias_taken'
   if (message.includes('shortcut_not_found')) return 'shortcut_not_found'
+  if (message.includes('shortcut_in_use')) return 'shortcut_in_use'
+  if (message.includes('params_mismatch')) return 'params_mismatch'
+  if (message.includes('param_pattern_invalid')) return 'param_pattern_invalid'
   if (message.includes(STORE_WRITE_FAILED)) return STORE_WRITE_FAILED
   return 'unknown'
 }
@@ -132,6 +185,10 @@ export function shortcutErrorCode(err: unknown): ShortcutErrorCode {
 export const SHORTCUT_ERROR_COPY: Record<ShortcutErrorCode, string> = {
   shortcut_alias_taken: 'That alias is already used by another shortcut.',
   shortcut_not_found: 'That shortcut no longer exists.',
+  shortcut_in_use:
+    'A template that uses this shortcut would no longer fit. Change that template first.',
+  params_mismatch: 'Every $n in the text needs a parameter row.',
+  param_pattern_invalid: PARAM_PATTERN_INVALID_COPY,
   [STORE_WRITE_FAILED]: STORE_WRITE_FAILED_COPY,
   unknown: 'Could not save the shortcut.'
 }
@@ -139,5 +196,6 @@ export const SHORTCUT_ERROR_COPY: Record<ShortcutErrorCode, string> = {
 /** R26 — a refused DELETE. Its own table: the save table's fallback says "save". */
 export const SHORTCUT_DELETE_ERROR_COPY: Record<ShortcutErrorCode, string> = {
   ...SHORTCUT_ERROR_COPY,
+  shortcut_in_use: 'A template uses this shortcut. Change or delete that template first.',
   unknown: 'Could not delete the shortcut.'
 }

@@ -265,8 +265,11 @@ describe('templateForm — initial prompt and params', () => {
     expect(placeholderCount('$2 then $1')).toBe(2)
   })
   it('syncParamRows pads with empty rows and trims extra ones, keeping existing values', () => {
-    const one = [{ label: 'Ticket', pattern: 'x', maxLength: '10' }]
-    expect(syncParamRows(one, 2)).toEqual([one[0], { label: '', pattern: '', maxLength: '50' }])
+    const one = [{ label: 'Ticket', pattern: 'x', maxLength: '10', anyText: false }]
+    expect(syncParamRows(one, 2)).toEqual([
+      one[0],
+      { label: '', pattern: '', maxLength: '50', anyText: false }
+    ])
     expect(syncParamRows(one, 0)).toEqual([])
   })
   it('a blank prompt saves as null with no params', () => {
@@ -277,15 +280,27 @@ describe('templateForm — initial prompt and params', () => {
   it('a prompt with $1 needs a filled row; the errors name the field', () => {
     const base = { ...emptyDraft(), name: 'n', cwd: '/w', initialPrompt: 'Do $1' }
     expect(
-      validateDraft({ ...base, params: [{ label: '', pattern: 'x', maxLength: '10' }] })
+      validateDraft({
+        ...base,
+        params: [{ label: '', pattern: 'x', maxLength: '10', anyText: false }]
+      })
     ).toEqual({ ok: false, error: 'Give parameter $1 a label.' })
     expect(
-      validateDraft({ ...base, params: [{ label: 'T', pattern: '(', maxLength: '10' }] })
+      validateDraft({
+        ...base,
+        params: [{ label: 'T', pattern: '(', maxLength: '10', anyText: false }]
+      })
     ).toEqual({ ok: false, error: 'Parameter $1: the pattern does not compile.' })
     expect(
-      validateDraft({ ...base, params: [{ label: 'T', pattern: 'x', maxLength: '0' }] })
+      validateDraft({
+        ...base,
+        params: [{ label: 'T', pattern: 'x', maxLength: '0', anyText: false }]
+      })
     ).toEqual({ ok: false, error: 'Parameter $1: max length must be 1–200.' })
-    const ok = validateDraft({ ...base, params: [{ label: 'T', pattern: 'x', maxLength: '10' }] })
+    const ok = validateDraft({
+      ...base,
+      params: [{ label: 'T', pattern: 'x', maxLength: '10', anyText: false }]
+    })
     expect(ok.ok && ok.request.params).toEqual([{ label: 'T', pattern: 'x', maxLength: 10 }])
   })
   it('a prompt starting with - or using $* is refused with copy', () => {
@@ -315,8 +330,8 @@ describe('templateForm — initial prompt and params', () => {
       error: 'The prompt uses $2 but not $1. Number the placeholders from $1 with no gaps.'
     })
     const rows = [
-      { label: 'A', pattern: 'x', maxLength: '10' },
-      { label: 'B', pattern: 'y', maxLength: '10' }
+      { label: 'A', pattern: 'x', maxLength: '10', anyText: false },
+      { label: 'B', pattern: 'y', maxLength: '10', anyText: false }
     ]
     const ok = validateDraft({ ...base, initialPrompt: 'Do $1 $2', params: rows })
     expect(ok.ok && ok.request.initialPrompt).toBe('Do $1 $2')
@@ -336,7 +351,7 @@ describe('templateForm — initial prompt and params', () => {
       favorite: false
     })
     expect(d.initialPrompt).toBe('Do $1')
-    expect(d.params).toEqual([{ label: 'T', pattern: 'x', maxLength: '10' }])
+    expect(d.params).toEqual([{ label: 'T', pattern: 'x', maxLength: '10', anyText: false }])
   })
   // Carry-over — normalize() is the dirtiness key. Leaving initialPrompt (or params) out of it
   // means editing ONLY the prompt never enables Save: a silently dead field. Dropping either
@@ -353,7 +368,10 @@ describe('templateForm — initial prompt and params', () => {
     expect(isDraftDirty(toDraft(withPrompt), withPrompt)).toBe(false)
     expect(
       isDraftDirty(
-        { ...toDraft(withPrompt), params: [{ label: 'Ticket', pattern: 'x', maxLength: '10' }] },
+        {
+          ...toDraft(withPrompt),
+          params: [{ label: 'Ticket', pattern: 'x', maxLength: '10', anyText: false }]
+        },
         withPrompt
       )
     ).toBe(true)
@@ -371,5 +389,31 @@ describe('templateForm — initial prompt and params', () => {
     if (row === undefined) throw new Error('expected one param row')
     row.label = 'edited'
     expect(template.params[0]?.label).toBe('T')
+  })
+})
+
+describe('templateForm — Any text and an empty max length', () => {
+  const base = { ...emptyDraft(), name: 'n', cwd: '/w', initialPrompt: 'Do $1' }
+  it('Any text saves pattern null, even with a pattern typed before', () => {
+    const v = validateDraft({
+      ...base,
+      params: [{ label: 'Lang', pattern: 'x', maxLength: '30', anyText: true }]
+    })
+    expect(v.ok && v.request.params).toEqual([{ label: 'Lang', pattern: null, maxLength: 30 }])
+  })
+  it('an empty max length saves 200', () => {
+    const v = validateDraft({
+      ...base,
+      params: [{ label: 'T', pattern: 'x', maxLength: '', anyText: false }]
+    })
+    expect(v.ok && v.request.params).toEqual([{ label: 'T', pattern: 'x', maxLength: 200 }])
+  })
+  it('toDraft shows a null pattern as Any text', () => {
+    const d = toDraft({
+      ...T,
+      initialPrompt: 'Do $1',
+      params: [{ label: 'T', pattern: null, maxLength: 20 }]
+    })
+    expect(d.params).toEqual([{ label: 'T', pattern: '', maxLength: '20', anyText: true }])
   })
 })
