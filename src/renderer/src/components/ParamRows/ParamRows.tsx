@@ -45,7 +45,9 @@ export function ParamRows({ rows, onChange, testIdPrefix }: ParamRowsProps): JSX
                 onChange={(label) => patch(i, { label })}
               />
               {row.anyText ? (
-                <span className={styles.anyText}>Any text</span>
+                // The Pattern cell stays, empty: the switch's own label already says Any text, and
+                // the word twice in one row read as two settings.
+                <span aria-hidden="true" />
               ) : (
                 <TextInput
                   testId={`${testIdPrefix}-param-pattern-${n}`}

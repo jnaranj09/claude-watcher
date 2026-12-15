@@ -83,6 +83,9 @@
   flex: none;
   height: 1px;
   background: var(--border);
+  /* A divider keeps 8px each side (design.md): the panel's gap is the section gap, so pull both
+     neighbours in by the difference. */
+  margin-block: calc(var(--gap-inline) - var(--gap-section));
 }
 
 .prompt {
@@ -91,14 +94,20 @@
   gap: var(--gap-field);
   min-width: 0;
 }
+/* The block's first label sits right under the divider: no section gap on top of the divider's. */
+.prompt > :first-child {
+  margin-top: 0;
+}
 
-/* The prompt text, read-only: a filled box in mono, wrapping. No border: a border would read as
-   an editable field (TextInput's box). */
+/* The prompt text, read-only: a filled well in mono, wrapping (the Goals sheet's well fill,
+   `--bg-inset`, which differs from the panel's raised fill in every bundled theme). No border: a
+   border would read as an editable field (TextInput's box). No bottom margin: preview → the first
+   value's label is the same field → field step as between the values. */
 .preview {
-  margin: 0 0 var(--gap-inline);
+  margin: 0;
   padding: var(--inset-item-y) var(--inset-item-x);
   border-radius: var(--rounded-md);
-  background: var(--bg-surface);
+  background: var(--bg-inset);
   color: var(--text-primary);
   font-family: var(--font-mono);
   font-size: var(--font-size-mono);
