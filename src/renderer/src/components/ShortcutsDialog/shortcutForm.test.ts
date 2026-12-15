@@ -14,7 +14,8 @@ const SC = {
   alias: 'oa',
   text: 'I explicitly approve',
   workspaceId: null,
-  favorite: false
+  favorite: false,
+  params: []
 }
 
 // NOTE: the chordFromEvent / chordProblem tables that used to live here moved to
@@ -66,7 +67,8 @@ describe('draftToSaveRequest', () => {
         name: 'approve',
         alias: 'ap',
         text: 'yes',
-        workspaceId: null
+        workspaceId: null,
+        params: []
       })
     }
   })

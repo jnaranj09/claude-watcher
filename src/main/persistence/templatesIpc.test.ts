@@ -10,6 +10,7 @@ const ROW = {
   effort: null,
   workspaceId: null,
   initialPrompt: null,
+  promptShortcutId: null,
   params: []
 }
 

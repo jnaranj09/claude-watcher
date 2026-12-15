@@ -20,8 +20,14 @@ function fakeBlobStore(initial?: unknown): ShortcutsBlobStore & {
   }
 }
 
-const A = { name: 'approve', alias: 'ap', text: 'I explicitly approve', workspaceId: null }
-const B = { name: 'go on', alias: 'go', text: 'continue', workspaceId: null }
+const A = {
+  name: 'approve',
+  alias: 'ap',
+  text: 'I explicitly approve',
+  workspaceId: null,
+  params: []
+}
+const B = { name: 'go on', alias: 'go', text: 'continue', workspaceId: null, params: [] }
 
 function idSeq(): () => string {
   let n = 0
@@ -115,7 +121,8 @@ describe('createShortcutsStore', () => {
         alias: 'oa',
         text: 'I explicitly approve',
         workspaceId: null,
-        favorite: false
+        favorite: false,
+        params: []
       }
     ])
     expect(blob.written[0]?.version).toBe(3)
@@ -153,9 +160,9 @@ describe('createShortcutsStore', () => {
   it('removeByWorkspace deletes only that workspace rows and returns the count', () => {
     const blob = fakeBlobStore()
     const store = createShortcutsStore({ blobStore: blob, newId: idSeq() })
-    store.save({ name: 'glob', alias: 'gl', text: 'global', workspaceId: null })
-    store.save({ name: 'one', alias: 'on', text: 'one', workspaceId: 'w1' })
-    store.save({ name: 'two', alias: 'tw', text: 'two', workspaceId: 'w2' })
+    store.save({ name: 'glob', alias: 'gl', text: 'global', workspaceId: null, params: [] })
+    store.save({ name: 'one', alias: 'on', text: 'one', workspaceId: 'w1', params: [] })
+    store.save({ name: 'two', alias: 'tw', text: 'two', workspaceId: 'w2', params: [] })
     const before = blob.written.length
     expect(store.removeByWorkspace('w1')).toBe(1)
     expect(store.list().map((s) => s.name)).toEqual(['glob', 'two'])

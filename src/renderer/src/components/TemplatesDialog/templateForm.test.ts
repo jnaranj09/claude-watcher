@@ -24,6 +24,7 @@ const T: Template = {
   effort: 'high',
   workspaceId: null,
   initialPrompt: null,
+  promptShortcutId: null,
   params: [],
   favorite: false
 }
@@ -84,6 +85,7 @@ describe('validateDraft', () => {
         effort: 'high',
         workspaceId: null,
         initialPrompt: null,
+        promptShortcutId: null,
         params: []
       }
     })
@@ -118,6 +120,7 @@ describe('validateDraft', () => {
         effort: null,
         workspaceId: null,
         initialPrompt: null,
+        promptShortcutId: null,
         params: []
       }
     })
@@ -328,6 +331,7 @@ describe('templateForm — initial prompt and params', () => {
       effort: null,
       workspaceId: null,
       initialPrompt: 'Do $1',
+      promptShortcutId: null,
       params: [{ label: 'T', pattern: 'x', maxLength: 10 }],
       favorite: false
     })

@@ -120,6 +120,7 @@ export function createShortcutsStore(options: ShortcutsStoreOptions = {}): Short
       alias: input.alias,
       text: input.text,
       workspaceId: input.workspaceId,
+      params: input.params,
       // Not in the save arg: a form Save keeps the pin; only setFavorite changes it.
       favorite: previous?.favorite ?? false
     }

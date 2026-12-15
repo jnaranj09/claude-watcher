@@ -14,7 +14,7 @@ import {
 import { EXPANDED_TEXT_MAX_LENGTH } from '../../../shared/prompt/expand'
 
 function sc(alias: string, text: string, name = alias): Shortcut {
-  return { id: `id-${alias}`, name, alias, text, workspaceId: null, favorite: false }
+  return { id: `id-${alias}`, name, alias, text, workspaceId: null, favorite: false, params: [] }
 }
 
 const HT = sc('ht', 'work on help desk ticket $1', 'help desk')

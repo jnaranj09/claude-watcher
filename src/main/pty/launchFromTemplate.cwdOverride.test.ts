@@ -13,6 +13,7 @@ function storeWith(): ReturnType<typeof createTemplatesStore> {
     permissionMode: null,
     effort: null,
     workspaceId: null,
+    promptShortcutId: null,
     initialPrompt: null,
     params: []
   })

@@ -20,6 +20,7 @@ const T1: Template = {
   effort: 'high',
   workspaceId: null,
   initialPrompt: null,
+  promptShortcutId: null,
   params: [],
   favorite: false
 }
@@ -80,11 +81,11 @@ describe('TemplatesDialog', () => {
     click(q(r, '[data-testid="template-new"]'))
     click(q(r, '[data-testid="template-browse"]'))
     await flush()
-    expect(q(r, '[data-testid="template-cwd"]').textContent).toBe('/home/op/blog')
+    expect(q(r, '[data-testid="template-cwd"]')).toHaveTextContent('/home/op/blog')
     pickDirectory.mockResolvedValueOnce(null)
     click(q(r, '[data-testid="template-browse"]'))
     await flush()
-    expect(q(r, '[data-testid="template-cwd"]').textContent).toBe('/home/op/blog')
+    expect(q(r, '[data-testid="template-cwd"]')).toHaveTextContent('/home/op/blog')
   })
   it('a valid new draft saves through window.templates.save with the custom model and mode', async () => {
     const { r } = render()
@@ -106,6 +107,7 @@ describe('TemplatesDialog', () => {
       effort: null,
       workspaceId: null,
       initialPrompt: null,
+      promptShortcutId: null,
       params: []
     })
     expect(r.container.querySelectorAll('[data-testid="template-row"]')).toHaveLength(2)
@@ -133,6 +135,7 @@ describe('TemplatesDialog', () => {
       effort: 'high',
       workspaceId: null,
       initialPrompt: null,
+      promptShortcutId: null,
       params: []
     })
   })
@@ -153,6 +156,7 @@ describe('TemplatesDialog', () => {
       effort: 'xhigh',
       workspaceId: null,
       initialPrompt: null,
+      promptShortcutId: null,
       params: []
     })
   })
@@ -170,7 +174,7 @@ describe('TemplatesDialog', () => {
     const del = q<HTMLButtonElement>(r, '[data-testid="template-delete"]')
     click(del)
     expect(remove).not.toHaveBeenCalled()
-    expect(q(r, '[data-testid="template-delete"]').textContent).toBe('Confirm delete')
+    expect(q(r, '[data-testid="template-delete"]')).toHaveTextContent('Confirm delete')
     click(q(r, '[data-testid="template-delete"]'))
     await flush()
     expect(remove).toHaveBeenCalledWith('a')
@@ -182,7 +186,7 @@ describe('TemplatesDialog', () => {
     click(q(r, '[data-testid="template-new"]'))
     expect(r.container.querySelector('[data-testid="template-hint"]')).toBeNull() // pristine
     type(q(r, '[data-testid="template-name"]'), 'blog')
-    expect(q(r, '[data-testid="template-hint"]').textContent).toBe('Pick a folder.')
+    expect(q(r, '[data-testid="template-hint"]')).toHaveTextContent('Pick a folder.')
     click(q(r, '[data-testid="template-browse"]'))
     await flush()
     expect(r.container.querySelector('[data-testid="template-hint"]')).toBeNull()
@@ -192,7 +196,7 @@ describe('TemplatesDialog', () => {
     const { r, onClose } = render()
     click(q(r, '[data-template-id="a"]'))
     click(q(r, '[data-testid="template-delete"]'))
-    expect(q(r, '[data-testid="template-delete"]').textContent).toBe('Confirm delete')
+    expect(q(r, '[data-testid="template-delete"]')).toHaveTextContent('Confirm delete')
     act(() => {
       q(r, '[data-testid="template-delete"]').dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
@@ -200,7 +204,7 @@ describe('TemplatesDialog', () => {
     })
     expect(r.container.querySelector('[data-testid="sessions-overlay"]')).toBeTruthy()
     expect(onClose).not.toHaveBeenCalled()
-    expect(q(r, '[data-testid="template-delete"]').textContent).toBe('Delete')
+    expect(q(r, '[data-testid="template-delete"]')).toHaveTextContent('Delete')
     // Disarmed now — a SECOND Escape falls through to the dialog and closes it.
     act(() => {
       q(r, '[data-testid="template-delete"]').dispatchEvent(
@@ -211,9 +215,7 @@ describe('TemplatesDialog', () => {
   })
   it('the rail search is the inline field, like every rail search (spec 2026-10-02)', () => {
     const { r } = render()
-    expect(q(r, '[data-testid="template-search"]').classList.contains(inputStyles.inline!)).toBe(
-      true
-    )
+    expect(q(r, '[data-testid="template-search"]')).toHaveClass(inputStyles.inline!)
   })
   it('search filters the list; ✕ and Escape call onClose', () => {
     const { r, onClose } = render()
@@ -253,6 +255,7 @@ describe('TemplatesDialog', () => {
       effort: null,
       workspaceId: 'w1',
       initialPrompt: null,
+      promptShortcutId: null,
       params: []
     })
   })
@@ -271,6 +274,7 @@ describe('TemplatesDialog', () => {
             effort: null,
             workspaceId: 'gone',
             initialPrompt: null,
+            promptShortcutId: null,
             params: [],
             favorite: false
           }
@@ -282,7 +286,7 @@ describe('TemplatesDialog', () => {
     // The list has no scope sections any more — a row whose workspace is gone stays REACHABLE
     // instead: visible under `All templates` (the fallback here, since no workspace matches the
     // active id) and selectable from its own `(no workspace)` entry in the header dropdown.
-    expect(q(r, '[data-testid="template-row"]').textContent).toContain('Orphan')
+    expect(q(r, '[data-testid="template-row"]')).toHaveTextContent(/Orphan/)
     expect(optionValues(r.container, 'template-scope-filter')).toContain('orphans')
   })
 
@@ -386,7 +390,7 @@ describe('TemplatesDialog', () => {
       setter?.call(prompt, 'Do $1 $3')
       prompt.dispatchEvent(new Event('input', { bubbles: true }))
     })
-    expect(q(r, '[data-testid="template-hint"]').textContent).toBe(
+    expect(q(r, '[data-testid="template-hint"]')).toHaveTextContent(
       'The prompt uses $3 but not $2. Number the placeholders from $1 with no gaps.'
     )
     expect(q<HTMLButtonElement>(r, '[data-testid="template-save"]').disabled).toBe(true)
@@ -425,7 +429,7 @@ describe('TemplatesDialog', () => {
 describe('nothing open → placeholder (spec 2026-09-29)', () => {
   it('opens on the placeholder, with no form field rendered', () => {
     const { r } = render()
-    expect(q(r, '[data-testid="template-placeholder"]').textContent).toBe(
+    expect(q(r, '[data-testid="template-placeholder"]')).toHaveTextContent(
       'Select a template on the left, or create a new one.'
     )
     expect(r.container.querySelector('[data-testid="template-name"]')).toBeNull()

@@ -33,6 +33,8 @@ export function validateArgs(
     // told "something in `args`" and has to guess which value. `expand`'s check stays as the
     // backstop; it also serves the renderer's expander box, which never runs `validateArgs`.
     if (/\p{Cc}/u.test(value)) return { ok: false, path: `args.${i}` }
+    // Interim (Task 5 deletes this function): a null pattern is "any text", only the length cap applies.
+    if (param.pattern === null) continue
     const re = compileParamPattern(param.pattern)
     // A pattern that does not compile refuses EVERY value. The template schema already rejects
     // such a pattern on save, so this is the fail-closed backstop for a file edited by hand.

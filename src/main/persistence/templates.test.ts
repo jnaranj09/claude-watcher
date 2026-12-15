@@ -11,6 +11,7 @@ const ROW = {
   effort: null,
   workspaceId: null,
   initialPrompt: null,
+  promptShortcutId: null,
   params: []
 }
 
@@ -101,6 +102,7 @@ describe('createTemplatesStore — load', () => {
         effort: null,
         workspaceId: null,
         initialPrompt: null,
+        promptShortcutId: null,
         params: [],
         favorite: false
       }

@@ -8,7 +8,7 @@ import { ExpanderBox } from './ExpanderBox'
 import type { Shortcut } from '../../../../shared/schemas/shortcut'
 
 function sc(alias: string, text: string, name = alias): Shortcut {
-  return { id: `id-${alias}`, name, alias, text, workspaceId: null, favorite: false }
+  return { id: `id-${alias}`, name, alias, text, workspaceId: null, favorite: false, params: [] }
 }
 const LIST = [sc('ht', 'work on help desk ticket $1', 'help desk'), sc('dp', 'deploy $1 to $2')]
 
@@ -66,7 +66,7 @@ function highlighted(): string | null {
 describe('ExpanderBox', () => {
   it('focuses the input on open and lists every shortcut', () => {
     render()
-    expect(document.activeElement).toBe(input())
+    expect(input()).toHaveFocus()
     expect(optionAliases()).toEqual(['ht', 'dp'])
     expect(highlighted()).toBe('expander-option-ht')
   })
@@ -237,7 +237,7 @@ describe('ExpanderBox', () => {
     const e = press('Tab')
     expect(e.defaultPrevented).toBe(true)
     expect(input().value).toBe('dp 12')
-    expect(document.activeElement).toBe(input())
+    expect(input()).toHaveFocus()
     expect(onClose).not.toHaveBeenCalled()
   })
 

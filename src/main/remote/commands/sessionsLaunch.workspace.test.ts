@@ -16,6 +16,7 @@ const GLOBAL: Template = {
   permissionMode: null,
   effort: null,
   workspaceId: null,
+  promptShortcutId: null,
   initialPrompt: null,
   params: [],
   favorite: false

@@ -19,6 +19,7 @@ const tpl = (id: string, workspaceId: string | null): Template => ({
   permissionMode: null,
   effort: null,
   workspaceId,
+  promptShortcutId: null,
   initialPrompt: null,
   params: [],
   favorite: false
@@ -70,14 +71,16 @@ describe('GET /v1/templates', () => {
       model: 'opus',
       permissionMode: 'plan',
       effort: 'high',
+      promptShortcutId: null,
       initialPrompt: 'Work on $1',
       params: [{ label: 'Ticket', pattern: '[A-Z]+-\\d+', maxLength: 10 }],
       favorite: true
     }
     const reply = await get('/v1/templates?scope=ws2', [full])
-    // Favorites are app-only: the API never sends the pin.
+    // Favorites are app-only: the API never sends the pin. `promptShortcutId` joins the wire in
+    // Task 5 (spec: wire v6); until then it stays app-only too.
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { favorite: _favorite, ...wire } = full
+    const { favorite: _favorite, promptShortcutId: _link, ...wire } = full
     expect(JSON.parse(reply.text)).toEqual([wire])
   })
 

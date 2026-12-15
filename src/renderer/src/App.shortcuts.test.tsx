@@ -18,7 +18,8 @@ const SC: Shortcut = {
   alias: 'ap',
   text: 'I explicitly approve',
   workspaceId: null,
-  favorite: false
+  favorite: false,
+  params: []
 }
 
 let pickDirectory: ReturnType<typeof vi.fn>

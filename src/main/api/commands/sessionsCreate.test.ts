@@ -25,6 +25,7 @@ const T: Template = {
   permissionMode: null,
   effort: 'low',
   workspaceId: null,
+  promptShortcutId: null,
   initialPrompt: 'Work on $1 for $2',
   params: [
     { label: 'Ticket', pattern: '[A-Z]+-\\d+', maxLength: 10 },

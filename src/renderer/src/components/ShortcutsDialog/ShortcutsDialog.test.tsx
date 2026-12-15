@@ -26,7 +26,8 @@ const A = {
   alias: 'ap',
   text: 'I explicitly approve',
   workspaceId: null,
-  favorite: false
+  favorite: false,
+  params: []
 }
 
 let saveMock: ReturnType<typeof vi.fn>
@@ -115,7 +116,8 @@ describe('ShortcutsDialog', () => {
       name: 'help desk',
       alias: 'ht',
       text: 'work on help desk ticket $1',
-      workspaceId: null
+      workspaceId: null,
+      params: []
     })
   })
 
@@ -200,9 +202,9 @@ describe('ShortcutsDialog', () => {
 
   it('says what a shortcut does, and that nothing is sent for you', () => {
     render()
-    expect(document.body.textContent).toContain('You press Enter to send.')
+    expect(document.body).toHaveTextContent(/You press Enter to send\./)
     click(byTestId('shortcut-new'))
-    expect(document.body.textContent).toContain('Typed into the session, never sent.')
+    expect(document.body).toHaveTextContent(/Typed into the session, never sent\./)
   })
 
   // --- Task 11: scope control + orphan grouping (mirrors TemplatesDialog.test.tsx) -----------
@@ -228,7 +230,8 @@ describe('ShortcutsDialog', () => {
       name: 'approve',
       alias: 'ap',
       text: 'I explicitly approve',
-      workspaceId: 'w1'
+      workspaceId: 'w1',
+      params: []
     })
   })
 
@@ -243,7 +246,8 @@ describe('ShortcutsDialog', () => {
             alias: 'oz',
             text: 'z',
             workspaceId: 'gone',
-            favorite: false
+            favorite: false,
+            params: []
           }
         ],
         loaded: true
@@ -448,7 +452,7 @@ describe('Multi-line phrase and the phrase editor', () => {
     const editor = byTestId('phrase-editor')
     expect(editor).not.toBeNull()
     const big = byTestId('phrase-editor-text') as HTMLTextAreaElement
-    expect(document.activeElement).toBe(big)
+    expect(big).toHaveFocus()
     expect(big.value).toBe('I explicitly approve')
     expect(editor?.querySelector('[data-testid="phrase-editor-placeholders"]')).not.toBeNull()
     type(big, 'line one\nline two')
@@ -457,7 +461,7 @@ describe('Multi-line phrase and the phrase editor', () => {
     expect((byTestId('shortcut-text-input') as HTMLTextAreaElement).value).toBe(
       'line one\nline two'
     )
-    expect(document.activeElement).toBe(byTestId('shortcut-text-expand'))
+    expect(byTestId('shortcut-text-expand')).toHaveFocus()
   })
 
   it('Escape closes only the editor, never the dialog', () => {

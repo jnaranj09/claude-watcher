@@ -141,6 +141,7 @@ export function createTemplatesStore(options: TemplatesStoreOptions = {}): Templ
       workspaceId: input.workspaceId,
       initialPrompt: input.initialPrompt,
       params: input.params,
+      promptShortcutId: input.promptShortcutId,
       // Not in the save arg: a form Save keeps the pin; only setFavorite changes it.
       favorite: previous?.favorite ?? false
     }

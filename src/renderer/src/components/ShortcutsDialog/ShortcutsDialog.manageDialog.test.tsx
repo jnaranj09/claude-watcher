@@ -24,7 +24,8 @@ const A = {
   alias: 'ap',
   text: 'I explicitly approve',
   workspaceId: null,
-  favorite: false
+  favorite: false,
+  params: []
 }
 const B = {
   id: 'sc-2',
@@ -32,7 +33,8 @@ const B = {
   alias: 'dn',
   text: 'I explicitly deny',
   workspaceId: null,
-  favorite: false
+  favorite: false,
+  params: []
 }
 
 let cleanup: (() => void) | undefined

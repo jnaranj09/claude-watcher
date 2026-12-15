@@ -28,6 +28,7 @@ const TPL: Template = {
   effort: 'high',
   workspaceId: 'w1',
   initialPrompt: null,
+  promptShortcutId: null,
   params: [],
   favorite: false
 }

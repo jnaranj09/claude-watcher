@@ -29,7 +29,8 @@ const GLOBAL: Shortcut = {
   alias: 'ga',
   text: 'g',
   workspaceId: null,
-  favorite: false
+  favorite: false,
+  params: []
 }
 const OWN: Shortcut = {
   id: 'own',
@@ -37,7 +38,8 @@ const OWN: Shortcut = {
   alias: 'ow',
   text: 'o',
   workspaceId: 'w1',
-  favorite: false
+  favorite: false,
+  params: []
 }
 const ORPHAN: Shortcut = {
   id: 'orphan',
@@ -45,7 +47,8 @@ const ORPHAN: Shortcut = {
   alias: 'or',
   text: 's',
   workspaceId: 'gone',
-  favorite: false
+  favorite: false,
+  params: []
 }
 
 let cleanup: (() => void) | undefined
@@ -168,7 +171,7 @@ describe('ShortcutsDialog scope filter', () => {
   it('says the workspace has no shortcuts when the scope is empty', () => {
     seed([GLOBAL])
     const r = render()
-    expect(q(r, '[data-testid="shortcuts-empty-scope"]').textContent).toBe(
+    expect(q(r, '[data-testid="shortcuts-empty-scope"]')).toHaveTextContent(
       'No shortcuts in this workspace'
     )
     expect(r.container.querySelector('[data-testid="shortcuts-empty"]')).toBeNull()
@@ -179,7 +182,7 @@ describe('ShortcutsDialog scope filter', () => {
     seed([OWN])
     const r = render()
     chooseOption(r.container, FILTER, 'global')
-    expect(q(r, '[data-testid="shortcuts-empty-scope"]').textContent).toBe('No global shortcuts')
+    expect(q(r, '[data-testid="shortcuts-empty-scope"]')).toHaveTextContent('No global shortcuts')
   })
 
   // Editing the scope's only row keeps it in the rail — the scope is not empty.
@@ -207,7 +210,7 @@ describe('a save that moves the row follows it (Review Focus 5)', () => {
       await Promise.resolve()
     })
     expect(selectedValue(r.container, FILTER)).toBe('global')
-    expect(q(r, '[data-testid="shortcut-row-own"]').getAttribute('data-selected')).toBe('true')
+    expect(q(r, '[data-testid="shortcut-row-own"]')).toHaveAttribute('data-selected', 'true')
   })
 })
 

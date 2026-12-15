@@ -153,7 +153,7 @@ export function toDraft(template: Template): TemplateDraft {
     // template they came from is the one the store (and the board) still renders.
     params: template.params.map((p) => ({
       label: p.label,
-      pattern: p.pattern,
+      pattern: p.pattern ?? '',
       maxLength: String(p.maxLength)
     }))
   }
@@ -236,7 +236,9 @@ export function validateDraft(draft: TemplateDraft): DraftValidation {
     // Programmatic API — built above from the prompt and its rows. Same no-partial-update
     // reasoning as workspaceId: main's save() replaces the whole row, so these always ship.
     initialPrompt: prompt,
-    params
+    params,
+    // Interim: Task 8 adds the prompt-source choice to the draft.
+    promptShortcutId: null
   }
   const parsed = TemplateSaveSchema.safeParse(candidate)
   if (parsed.success) return { ok: true, request: parsed.data }

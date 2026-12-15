@@ -12,6 +12,7 @@ describe('resolveTemplateLaunch — template id + name → LaunchRequest', () =>
       permissionMode: 'acceptEdits',
       effort: 'max',
       workspaceId: null,
+      promptShortcutId: null,
       initialPrompt: null,
       params: []
     })
@@ -34,6 +35,7 @@ describe('resolveTemplateLaunch — template id + name → LaunchRequest', () =>
       permissionMode: null,
       effort: null,
       workspaceId: null,
+      promptShortcutId: null,
       initialPrompt: null,
       params: []
     })

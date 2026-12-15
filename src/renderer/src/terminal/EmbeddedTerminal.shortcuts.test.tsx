@@ -61,7 +61,8 @@ const APPROVE = {
   alias: 'ap',
   text: 'I explicitly approve $1',
   workspaceId: null,
-  favorite: false
+  favorite: false,
+  params: []
 }
 
 beforeEach(() => {
@@ -149,7 +150,7 @@ describe('EmbeddedTerminal shortcut expander', () => {
     expect(e.preventDefault).toHaveBeenCalled()
     expect(e.stopPropagation).toHaveBeenCalled()
     expect(byTestId('expander-box')).not.toBeNull()
-    expect(document.activeElement).toBe(byTestId('expander-input'))
+    expect(byTestId('expander-input')).toHaveFocus()
   })
 
   it('follows a changed expanderKey without recreating the terminal', () => {

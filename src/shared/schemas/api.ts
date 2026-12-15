@@ -218,7 +218,7 @@ export const ApiWorkspaceListSchema = z.array(ApiWorkspaceSchema)
 /** One `$n` placeholder of a template, as stored: the caller needs `pattern` and `maxLength` to
  *  build `args` the create will accept (the pattern is anchored by the server, not here). */
 export const ApiTemplateParamSchema = z
-  .object({ label: z.string(), pattern: z.string(), maxLength: z.number().int() })
+  .object({ label: z.string(), pattern: z.string().nullable(), maxLength: z.number().int() })
   .strict()
 
 /**
