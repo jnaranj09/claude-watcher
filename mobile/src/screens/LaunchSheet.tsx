@@ -131,7 +131,10 @@ export function LaunchSheet({ visible, onClose, onLaunched }: LaunchSheetProps):
     if (real === null) return
     const fresh = found.find((t) => t.id === real.id)
     if (fresh === undefined) {
-      setTemplate(NO_TEMPLATE)
+      // Never fall back to `No template`: the next Launch would start a plain claude, not what the
+      // operator picked. No choice greys Launch and Skip prompt until they pick one. The name and
+      // folder stay as they are.
+      setTemplate(null)
       setArgs([])
       return
     }

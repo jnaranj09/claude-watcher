@@ -168,4 +168,25 @@ describe('LaunchSheet prompt values', () => {
       ['$2 Tongue', '']
     ])
   })
+
+  it('a template that vanished on reload leaves no choice: Launch is off and no plain launch goes', async () => {
+    let lists = 0
+    const request = vi.fn((command: string) => {
+      if (command === 'templates.list') {
+        lists += 1
+        return Promise.resolve(lists === 1 ? [prompted] : [])
+      }
+      if (command === 'sessions.launch') return Promise.reject(new RpcError('prompt_changed', 409))
+      return Promise.resolve({ folders: [] })
+    })
+    const tree = await open([], request)
+    await type(tree, 'Session name', 'x')
+    await type(tree, '$1 Ticket', 'HD-42')
+    await type(tree, '$2 Language', 'fr')
+    await press(tree, 'Launch')
+    expect(selected(tree)).toEqual([])
+    expect(disabled(tree, 'Launch')).toBe(true)
+    await press(tree, 'Launch')
+    expect(request.mock.calls.filter(([c]) => c === 'sessions.launch')).toHaveLength(1)
+  })
 })
