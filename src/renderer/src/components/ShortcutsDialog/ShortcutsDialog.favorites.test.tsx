@@ -94,8 +94,8 @@ describe('ShortcutsDialog — favorites', () => {
   })
   it('every row shows its pin, pressed or not', () => {
     const r = render()
-    expect(q(r, '[data-testid="shortcut-favorite-a"]')).toHaveAttribute('aria-pressed', 'false')
-    expect(q(r, '[data-testid="shortcut-favorite-b"]')).toHaveAttribute('aria-pressed', 'true')
+    expect(q(r, '[data-testid="shortcut-favorite-a"]').getAttribute('aria-pressed')).toBe('false')
+    expect(q(r, '[data-testid="shortcut-favorite-b"]').getAttribute('aria-pressed')).toBe('true')
   })
   it('the pin toggles through the bridge and the row moves up', async () => {
     const r = render()
@@ -119,6 +119,6 @@ describe('ShortcutsDialog — favorites', () => {
       kind: 'error',
       title: STORE_WRITE_FAILED_COPY
     })
-    expect(q(r, '[data-testid="shortcut-favorite-a"]')).toHaveAttribute('aria-pressed', 'false')
+    expect(q(r, '[data-testid="shortcut-favorite-a"]').getAttribute('aria-pressed')).toBe('false')
   })
 })

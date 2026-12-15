@@ -97,8 +97,8 @@ describe('TemplatesDialog — favorites', () => {
   })
   it('every row shows its pin, pressed or not', () => {
     const r = render()
-    expect(q(r, '[data-testid="template-favorite-a"]')).toHaveAttribute('aria-pressed', 'false')
-    expect(q(r, '[data-testid="template-favorite-b"]')).toHaveAttribute('aria-pressed', 'true')
+    expect(q(r, '[data-testid="template-favorite-a"]').getAttribute('aria-pressed')).toBe('false')
+    expect(q(r, '[data-testid="template-favorite-b"]').getAttribute('aria-pressed')).toBe('true')
   })
   it('the pin toggles through the bridge and the row moves up', async () => {
     const r = render()
@@ -118,6 +118,6 @@ describe('TemplatesDialog — favorites', () => {
     const r = render()
     await press(q(r, '[data-testid="template-favorite-a"]'))
     expect(dialogToast('sessions')).toMatchObject({ kind: 'error', title: STORE_WRITE_FAILED_COPY })
-    expect(q(r, '[data-testid="template-favorite-a"]')).toHaveAttribute('aria-pressed', 'false')
+    expect(q(r, '[data-testid="template-favorite-a"]').getAttribute('aria-pressed')).toBe('false')
   })
 })

@@ -202,9 +202,9 @@ describe('ShortcutsDialog', () => {
 
   it('says what a shortcut does, and that nothing is sent for you', () => {
     render()
-    expect(document.body).toHaveTextContent(/You press Enter to send\./)
+    expect(document.body.textContent).toContain('You press Enter to send.')
     click(byTestId('shortcut-new'))
-    expect(document.body).toHaveTextContent(/Typed into the session, never sent\./)
+    expect(document.body.textContent).toContain('Typed into the session, never sent.')
   })
 
   // --- Task 11: scope control + orphan grouping (mirrors TemplatesDialog.test.tsx) -----------
@@ -452,7 +452,7 @@ describe('Multi-line phrase and the phrase editor', () => {
     const editor = byTestId('phrase-editor')
     expect(editor).not.toBeNull()
     const big = byTestId('phrase-editor-text') as HTMLTextAreaElement
-    expect(big).toHaveFocus()
+    expect(document.activeElement).toBe(big)
     expect(big.value).toBe('I explicitly approve')
     expect(editor?.querySelector('[data-testid="phrase-editor-placeholders"]')).not.toBeNull()
     type(big, 'line one\nline two')
@@ -461,7 +461,7 @@ describe('Multi-line phrase and the phrase editor', () => {
     expect((byTestId('shortcut-text-input') as HTMLTextAreaElement).value).toBe(
       'line one\nline two'
     )
-    expect(byTestId('shortcut-text-expand')).toHaveFocus()
+    expect(document.activeElement).toBe(byTestId('shortcut-text-expand'))
   })
 
   it('Escape closes only the editor, never the dialog', () => {

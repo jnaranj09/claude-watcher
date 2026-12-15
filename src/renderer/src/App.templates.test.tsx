@@ -81,7 +81,7 @@ describe('App — session templates', () => {
       initialName: 'work api',
       templateId: 'tpl-a'
     })
-    expect(q(r, '[data-testid="session-name-hint"]')).toHaveTextContent('/home/op/api')
+    expect(q(r, '[data-testid="session-name-hint"]').textContent).toBe('/home/op/api')
     expect(pickDirectory).not.toHaveBeenCalled()
   })
 
@@ -125,7 +125,7 @@ describe('App — session templates', () => {
     click(q(r, '[data-testid="header-new-session"]'))
     click(qDoc('[data-testid="menu-manage"]'))
     // An aria-modal dialog must take focus on mount (a11y) — the list search input does.
-    expect(q(r, '[data-testid="template-search"]')).toHaveFocus()
+    expect(document.activeElement).toBe(q(r, '[data-testid="template-search"]'))
     // Blur it so the keydown reaches window from the page BODY, not from inside the dialog
     // (the dialog's own onKeyDown never sees it) — this is the path that used to leak.
     act(() => {

@@ -150,7 +150,7 @@ describe('EmbeddedTerminal shortcut expander', () => {
     expect(e.preventDefault).toHaveBeenCalled()
     expect(e.stopPropagation).toHaveBeenCalled()
     expect(byTestId('expander-box')).not.toBeNull()
-    expect(byTestId('expander-input')).toHaveFocus()
+    expect(document.activeElement).toBe(byTestId('expander-input'))
   })
 
   it('follows a changed expanderKey without recreating the terminal', () => {

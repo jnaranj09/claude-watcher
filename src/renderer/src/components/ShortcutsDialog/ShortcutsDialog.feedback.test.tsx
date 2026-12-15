@@ -82,7 +82,7 @@ describe('ShortcutsDialog — busy Save and Delete', () => {
         el('shortcut-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
       })
     submit()
-    expect(el('shortcut-save')).toHaveAttribute('aria-busy', 'true')
+    expect(el('shortcut-save').getAttribute('aria-busy')).toBe('true')
     submit()
     expect(save).toHaveBeenCalledTimes(1)
     pending.resolve({ saved: { ...A, id: 'sc-2', name: 'hello', alias: 'hi' }, shortcuts: [A] })
@@ -94,7 +94,7 @@ describe('ShortcutsDialog — busy Save and Delete', () => {
     act(() => el('shortcut-select-sc-1').click())
     act(() => el<HTMLButtonElement>('shortcut-delete').click()) // arm
     act(() => el<HTMLButtonElement>('shortcut-delete').click()) // confirm
-    expect(el('shortcut-delete')).toHaveAttribute('aria-busy', 'true')
+    expect(el('shortcut-delete').getAttribute('aria-busy')).toBe('true')
     act(() => el<HTMLButtonElement>('shortcut-delete').click())
     expect(remove).toHaveBeenCalledTimes(1)
     pending.resolve([])

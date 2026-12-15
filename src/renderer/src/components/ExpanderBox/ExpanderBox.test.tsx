@@ -66,7 +66,7 @@ function highlighted(): string | null {
 describe('ExpanderBox', () => {
   it('focuses the input on open and lists every shortcut', () => {
     render()
-    expect(input()).toHaveFocus()
+    expect(document.activeElement).toBe(input())
     expect(optionAliases()).toEqual(['ht', 'dp'])
     expect(highlighted()).toBe('expander-option-ht')
   })
@@ -237,7 +237,7 @@ describe('ExpanderBox', () => {
     const e = press('Tab')
     expect(e.defaultPrevented).toBe(true)
     expect(input().value).toBe('dp 12')
-    expect(input()).toHaveFocus()
+    expect(document.activeElement).toBe(input())
     expect(onClose).not.toHaveBeenCalled()
   })
 

@@ -54,7 +54,7 @@ describe('NewSessionButton', () => {
     expect(menu()).toBeNull()
     act(() => button(r).click())
     expect(menu()).not.toBeNull()
-    expect(button(r)).toHaveAttribute('aria-expanded', 'true')
+    expect(button(r).getAttribute('aria-expanded')).toBe('true')
     expect(document.querySelectorAll('[data-testid="menu-template"]')).toHaveLength(1)
     act(() => button(r).click())
     expect(menu()).toBeNull()
@@ -85,7 +85,7 @@ describe('NewSessionButton', () => {
     cleanup = r.unmount
     expect(r.container.querySelector('[data-testid="header-new-session"]')).toBeNull()
     const btn = r.container.querySelector('[data-testid="new-session"]') as HTMLButtonElement
-    expect(btn).toHaveTextContent(/\+ New session/)
+    expect(btn.textContent).toContain('+ New session')
     act(() => btn.click())
     expect(menu()).not.toBeNull()
   })
@@ -101,7 +101,7 @@ describe('NewSessionButton', () => {
       menu()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     })
     expect(menu()).toBeNull()
-    expect(button(r)).toHaveFocus()
+    expect(document.activeElement).toBe(button(r))
   })
 
   // Task 11 review Finding 3 — the ONE test that pins this component to
@@ -162,7 +162,7 @@ describe('NewSessionButton — dead variant (portaled placement)', () => {
     expect(r.container.contains(portaled)).toBe(false)
     // …and it is the real menu, fed from the templates store.
     expect(document.querySelectorAll('[data-testid="menu-template"]')).toHaveLength(1)
-    expect(deadButton(r)).toHaveAttribute('aria-expanded', 'true')
+    expect(deadButton(r).getAttribute('aria-expanded')).toBe('true')
   })
 
   it('a mousedown INSIDE the portaled menu does NOT close it (containment covers the portal)', () => {
@@ -191,7 +191,7 @@ describe('NewSessionButton — dead variant (portaled placement)', () => {
       bodyMenu()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     })
     expect(bodyMenu()).toBeNull()
-    expect(deadButton(r)).toHaveFocus()
+    expect(document.activeElement).toBe(deadButton(r))
   })
 
   it('the three seams fire and close the menu', () => {

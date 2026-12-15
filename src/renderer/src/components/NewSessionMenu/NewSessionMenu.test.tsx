@@ -85,7 +85,7 @@ describe('filterTemplates', () => {
 describe('NewSessionMenu', () => {
   it('renders folder row, search (focused), one row per template with name/path/flags, manage row', () => {
     const { r } = render()
-    expect(q(r, '[data-testid="menu-search"]')).toHaveFocus()
+    expect(document.activeElement).toBe(q(r, '[data-testid="menu-search"]'))
     const rows = document.querySelectorAll('[data-testid="menu-template"]')
     expect(rows).toHaveLength(2)
     expect(rows[0]?.textContent).toContain('work api')
@@ -105,11 +105,11 @@ describe('NewSessionMenu', () => {
     type(q(r, '[data-testid="menu-search"]'), 'zzz')
     key(q(r, '[data-testid="menu-search"]'), 'Enter')
     expect(onPickTemplate).not.toHaveBeenCalled()
-    expect(q(r, '[data-testid="menu-empty"]')).toHaveTextContent('No matches')
+    expect(q(r, '[data-testid="menu-empty"]').textContent).toBe('No matches')
   })
   it('no templates ⇒ "No templates yet"', () => {
     const { r } = render([])
-    expect(q(r, '[data-testid="menu-empty"]')).toHaveTextContent('No templates yet')
+    expect(q(r, '[data-testid="menu-empty"]').textContent).toBe('No templates yet')
   })
   it('Pick a folder carries a decorative (aria-hidden) folder icon and keeps its label', () => {
     const { r } = render()
@@ -117,7 +117,7 @@ describe('NewSessionMenu', () => {
     const icon = item.querySelector('svg')
     expect(icon).not.toBeNull()
     expect(icon?.getAttribute('aria-hidden')).toBe('true')
-    expect(item).toHaveTextContent('Pick a folder')
+    expect(item.textContent).toBe('Pick a folder')
   })
   it('clicking a row / folder / manage fires the matching callback', () => {
     const { r, onPickTemplate, onPickFolder, onManage } = render()
@@ -131,22 +131,22 @@ describe('NewSessionMenu', () => {
   it('Escape anywhere closes; ArrowDown/ArrowUp walk the items', () => {
     const { r, onClose } = render()
     key(q(r, '[data-testid="menu-search"]'), 'ArrowDown')
-    expect(q(r, '[data-template-id="a"]')).toHaveFocus()
+    expect(document.activeElement).toBe(q(r, '[data-template-id="a"]'))
     key(q(r, '[data-template-id="a"]'), 'ArrowDown')
-    expect(q(r, '[data-template-id="b"]')).toHaveFocus()
+    expect(document.activeElement).toBe(q(r, '[data-template-id="b"]'))
     key(q(r, '[data-template-id="b"]'), 'ArrowUp')
-    expect(q(r, '[data-template-id="a"]')).toHaveFocus()
+    expect(document.activeElement).toBe(q(r, '[data-template-id="a"]'))
     key(q(r, '[data-template-id="a"]'), 'Escape')
     expect(onClose).toHaveBeenCalledTimes(1)
   })
   it('draws with Popover and keeps roving rows', () => {
     const { r } = render()
     const root = q(r, '[data-testid="new-session-menu"]')
-    expect(root).toHaveAttribute('data-popover')
-    expect(root).toHaveAttribute('role', 'dialog')
+    expect(root.hasAttribute('data-popover')).toBe(true)
+    expect(root.getAttribute('role')).toBe('dialog')
     const tpl = q(r, '[data-testid="menu-template"]')
-    expect(tpl).toHaveAttribute('data-popover-item')
-    expect(tpl).toHaveAttribute('data-menu-item')
+    expect(tpl.hasAttribute('data-popover-item')).toBe(true)
+    expect(tpl.hasAttribute('data-menu-item')).toBe(true)
     expect(r.container.querySelectorAll('[data-popover-divider]').length).toBe(2)
   })
   it('keeps the placement rules in the stylesheet', () => {
@@ -199,7 +199,7 @@ describe('NewSessionMenu — favorites', () => {
     ]
     act(() => first?.focus())
     key(first as Element, 'ArrowDown')
-    expect(second).toHaveFocus()
+    expect(document.activeElement).toBe(second)
   })
   // Hidden by OPACITY, never `visibility`/`display`: a hidden pin cannot take focus, so Tab
   // could not reach it and the focus restore after a re-sort (FavoriteToggle) would fail.
@@ -282,14 +282,14 @@ describe('NewSessionMenu — arrow keys from a pin', () => {
     const pin = q<HTMLButtonElement>(r, '[data-testid="menu-favorite-a"]')
     act(() => pin.focus())
     key(pin, 'ArrowDown')
-    expect(q(r, '[data-template-id="b"]')).toHaveFocus()
+    expect(document.activeElement).toBe(q(r, '[data-template-id="b"]'))
   })
   it('ArrowUp from a pin moves to the row above', () => {
     const { r } = render([T1, T2])
     const pin = q<HTMLButtonElement>(r, '[data-testid="menu-favorite-b"]')
     act(() => pin.focus())
     key(pin, 'ArrowUp')
-    expect(q(r, '[data-template-id="a"]')).toHaveFocus()
+    expect(document.activeElement).toBe(q(r, '[data-template-id="a"]'))
   })
 })
 
@@ -297,9 +297,9 @@ describe('NewSessionMenu — public theme hooks', () => {
   it('exposes the template parts and the end rows to themes', () => {
     const { r } = render([T1])
     expect(q(r, '[data-menu-pick-folder]')).toBeTruthy()
-    expect(q(r, '[data-menu-manage]')).toHaveTextContent(/Manage templates/)
-    expect(q(r, '[data-template-id] [data-template-name]')).toHaveTextContent('work api')
-    expect(q(r, '[data-template-id] [data-template-path]')).toHaveTextContent('/home/op/api')
-    expect(q(r, '[data-template-id] [data-template-flags]')).toHaveTextContent(/opus/)
+    expect(q(r, '[data-menu-manage]').textContent).toContain('Manage templates')
+    expect(q(r, '[data-template-id] [data-template-name]').textContent).toBe('work api')
+    expect(q(r, '[data-template-id] [data-template-path]').textContent).toBe('/home/op/api')
+    expect(q(r, '[data-template-id] [data-template-flags]').textContent).toContain('opus')
   })
 })
