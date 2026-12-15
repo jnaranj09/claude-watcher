@@ -409,13 +409,4 @@ describe('launchSession — the initial prompt runs on the first spawn only (G9)
     expect(first?.initialPrompt).toBe('do HT-1')
     expect(reopen?.initialPrompt).toBeNull()
   })
-
-  it('a case-(b) first spawn (no terminal manager at launch) still gets the prompt', () => {
-    const seen: (string | null)[] = []
-    const svc = serviceSeeingPrompts(seen)
-    svc.launch({ cwd: '/w', name: 'n', initialPrompt: 'do HT-1' })
-    // Nothing spawned at launch: the first mint is terminal:open's case (b), via the same mintSpawn.
-    expect(svc.mintSpawn('t-1')?.initialPrompt).toBe('do HT-1')
-    expect(seen).toEqual(['do HT-1'])
-  })
 })

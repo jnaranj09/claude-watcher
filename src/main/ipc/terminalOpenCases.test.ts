@@ -100,6 +100,17 @@ describe('terminal:open (b) a dead session terminal with its launch recipe', () 
     expect(r.spawns).toEqual([]) // the hub spawned it, not the plain-shell path
   })
 
+  it('a launch spawned nothing (no terminal manager yet): the first open gets the initial prompt, a later respawn gets none', () => {
+    const r = rig()
+    const { terminalId } = r.launch.launch({ cwd: CWD, name: 'n', initialPrompt: 'do HT-1' })
+    // No mint at launch: the window's first open is the first spawn (case b).
+    expect(r.open(terminalId)).toBe('attach')
+    expect(r.hubSpawns[0]?.initialPrompt).toBe('do HT-1')
+    r.live.delete(terminalId) // claude exited; the pane opens again
+    expect(r.open(terminalId)).toBe('attach')
+    expect(r.hubSpawns[1]?.initialPrompt).toBeNull()
+  })
+
   it('a respawn the hub could not spawn is spawn_failed', () => {
     const r = rig({ spawnMinted: false })
     const { terminalId } = r.launch.launch({ cwd: CWD, name: 'n' })

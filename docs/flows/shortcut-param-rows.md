@@ -1,11 +1,12 @@
 ---
 flow: shortcut-param-rows
-checked: 2026-12-15 — ParamRows: an Any text row leaves the pattern cell empty (the switch names it); earlier, covers the shared argRule schema; new doc: the parameter rows shared by the template and shortcut forms (F8)
+checked: 2026-12-15 — covers promptLinkLookups (main's check of which templates link the shortcut); earlier, ParamRows: an Any text row leaves the pattern cell empty (the switch names it); earlier, covers the shared argRule schema; new doc: the parameter rows shared by the template and shortcut forms (F8)
 covers:
   - src/renderer/src/components/ParamRows/ParamRows.tsx
   - src/renderer/src/components/ParamRows/paramDrafts.ts
   - src/renderer/src/components/ShortcutsDialog/ShortcutParams.tsx
   - src/shared/schemas/argRule.ts
+  - src/main/persistence/promptLinkLookups.ts
 ---
 
 # Parameter rows on the shortcut form
@@ -25,6 +26,7 @@ flowchart LR
   draft --> rule[rowToRule]
   rule --> save[draftToSaveRequest]
   save --> main[saveShortcut: main decides]
+  main --> using[templates linked to it]
   main --> copy[refusal copy]
   tpl[template list] --> used[Used by templates line]
 ```
@@ -38,6 +40,7 @@ flowchart LR
 | rule  | one row to one rule: Any text is null, an empty max is 200                | `src/renderer/src/components/ParamRows/paramDrafts.ts:rowToRule`                 |
 | save  | all rows empty is `[]`, a half-filled set is refused before sending       | `src/renderer/src/components/ShortcutsDialog/shortcutForm.ts:draftToSaveRequest` |
 | main  | the store write; refuses `shortcut_in_use`, `params_mismatch`             | `src/renderer/src/stores/shortcutsStore.ts:saveShortcut`                         |
+| using | main's lookup of the templates whose prompt links this shortcut           | `src/main/persistence/promptLinkLookups.ts:promptLinkLookups`                    |
 | copy  | the code inside Electron's wrapped message, mapped to the form's copy     | `src/renderer/src/components/ShortcutsDialog/shortcutForm.ts:shortcutErrorCode`  |
 | tpl   | the renderer's template list                                              | `src/renderer/src/stores/templatesStore.ts:selectTemplates`                      |
 | used  | names the templates that take their prompt from this shortcut             | `src/renderer/src/components/ShortcutsDialog/ShortcutParams.tsx:ShortcutParams`  |
