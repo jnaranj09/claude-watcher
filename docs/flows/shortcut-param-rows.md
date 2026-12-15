@@ -1,10 +1,11 @@
 ---
 flow: shortcut-param-rows
-checked: 2026-12-15 — new doc: the parameter rows shared by the template and shortcut forms (F8)
+checked: 2026-12-15 — covers the shared argRule schema; new doc: the parameter rows shared by the template and shortcut forms (F8)
 covers:
   - src/renderer/src/components/ParamRows/ParamRows.tsx
   - src/renderer/src/components/ParamRows/paramDrafts.ts
   - src/renderer/src/components/ShortcutsDialog/ShortcutParams.tsx
+  - src/shared/schemas/argRule.ts
 ---
 
 # Parameter rows on the shortcut form
