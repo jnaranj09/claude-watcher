@@ -1,7 +1,9 @@
 // The launch sheet's form (spec CUJ 4): a template (or `No template`, a plain claude in the folder,
-// like the desktop's folder pick), a name, a folder, and the template's `$n` arguments. Pure: which
+// like the desktop's folder pick), a name, a folder, the values of the template's prompt. Pure: which
 // templates the shown workspace offers, what is valid, and the `sessions.launch` body it makes.
 // Main re-checks everything; this only keeps an empty form from being sent.
+import { argProblemLine } from '@shared/copy/promptTerms'
+import { expandResolvedPrompt } from '@shared/prompt/templateArgs'
 import type { ApiTemplate } from '@shared/schemas/api'
 import { SESSION_NAME_MAX_LENGTH } from '@shared/schemas/launch'
 import type { Folder, LaunchRequest } from './remoteData'
@@ -44,21 +46,69 @@ export function defaultFolder(template: ApiTemplate, recent: readonly string[]):
     : { kind: 'typed', path: template.cwd }
 }
 
-export function canLaunch(form: LaunchForm): boolean {
-  const { template, name, folder, args } = form
-  if (template === null || folder === null) return false
-  if (name.trim() === '' || folder.path.trim() === '') return false
-  if (template === NO_TEMPLATE) return true
-  // A template with no prompt takes no arguments; one with a prompt needs every `$n` filled.
-  return (
-    template.params.length === 0 ||
-    (args.length === template.params.length && args.every((a) => a.trim() !== ''))
-  )
+/** What a template's prompt is: asked for (`ready`), missing (`broken`: the shortcut is gone or no
+ *  longer fits), or none. A plain launch has no prompt either. */
+export type PromptState = 'ready' | 'broken' | 'none'
+
+export function promptState(template: TemplateChoice | null): PromptState {
+  if (template === null || template === NO_TEMPLATE) return 'none'
+  if (template.promptBroken) return 'broken'
+  return template.initialPrompt === null ? 'none' : 'ready'
 }
 
-export function toRequest(form: LaunchForm): LaunchRequest | null {
+/** The parameters the sheet asks values for: only a ready prompt has any. */
+export function askedParams(template: TemplateChoice | null): ApiTemplate['params'] {
+  return template !== null && template !== NO_TEMPLATE && promptState(template) === 'ready'
+    ? template.params
+    : []
+}
+
+/** The first problem with the values, as the shared sentence, or null. `null` is also the answer
+ *  for no prompt or a broken one: it does not say Launch is possible, `canRun` does. */
+export function launchProblem(form: LaunchForm): string | null {
+  const { template, args } = form
+  if (template === null || template === NO_TEMPLATE || promptState(template) !== 'ready') {
+    return null
+  }
+  return argProblemLine({ text: template.initialPrompt ?? '', params: template.params }, args)
+}
+
+/** The values are good: no problem line AND the expansion is accepted (a blank value in an Any
+ *  text field passes the pattern but not the line, and the line is what keeps Launch greyed). */
+export function canRun(form: LaunchForm): boolean {
+  const { template, args } = form
+  if (template === null || template === NO_TEMPLATE || promptState(template) !== 'ready') {
+    return false
+  }
+  const resolved = { text: template.initialPrompt ?? '', params: template.params }
+  return expandResolvedPrompt(resolved, args).ok && argProblemLine(resolved, args) === null
+}
+
+/** A name and a folder are set (the part of the form every launch needs). */
+function hasTarget(form: LaunchForm): boolean {
+  const { template, name, folder } = form
+  return template !== null && folder !== null && name.trim() !== '' && folder.path.trim() !== ''
+}
+
+/** Launch: runs the prompt when the template has a ready one, else starts without. */
+export function canLaunch(form: LaunchForm): boolean {
+  if (!hasTarget(form)) return false
+  return promptState(form.template) === 'ready'
+    ? canRun(form)
+    : promptState(form.template) !== 'broken'
+}
+
+/** Skip prompt: any template or none, with a name and a folder. */
+export function canSkip(form: LaunchForm): boolean {
+  return hasTarget(form)
+}
+
+/** The `sessions.launch` body. A template launch sends its `promptVersion` on both kinds; a plain
+ *  launch sends `{ kind: 'skip' }`. `run` needs a ready prompt with good values. */
+export function toRequest(form: LaunchForm, action: 'run' | 'skip'): LaunchRequest | null {
   const { template, folder } = form
-  if (!canLaunch(form) || template === null || folder === null) return null
+  if (!hasTarget(form) || template === null || folder === null) return null
+  if (action === 'run' && !canRun(form)) return null
   const where: Folder =
     folder.kind === 'recent' ? { recent: folder.path } : { typed: folder.path.trim() }
   const base = {
@@ -66,10 +116,23 @@ export function toRequest(form: LaunchForm): LaunchRequest | null {
     folder: where,
     ...(form.workspaceId !== undefined ? { workspaceId: form.workspaceId } : {})
   }
-  if (template === NO_TEMPLATE) return { ...base, args: [] }
+  if (template === NO_TEMPLATE) return { ...base, prompt: { kind: 'skip' } }
+  const promptVersion = template.promptVersion
   return {
     templateId: template.id,
     ...base,
-    args: template.params.length === 0 ? [] : form.args
+    prompt:
+      action === 'run'
+        ? { kind: 'run', args: form.args, promptVersion }
+        : { kind: 'skip', promptVersion }
   }
+}
+
+/** After a reload: a value stays when its `$n label` is unchanged, else it is cleared. */
+export function keptArgs(
+  oldParams: ApiTemplate['params'],
+  oldArgs: readonly string[],
+  newParams: ApiTemplate['params']
+): string[] {
+  return newParams.map((p, i) => (oldParams[i]?.label === p.label ? (oldArgs[i] ?? '') : ''))
 }

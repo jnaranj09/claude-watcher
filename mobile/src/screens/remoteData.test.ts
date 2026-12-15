@@ -34,7 +34,9 @@ describe('the read commands', () => {
       effort: null,
       workspaceId: null,
       initialPrompt: null,
-      params: []
+      params: [],
+      promptBroken: false,
+      promptVersion: '0123456789abcdef'
     }
     expect(await loadTemplates(requester([template]))).toEqual([template])
   })
@@ -49,17 +51,17 @@ describe('the read commands', () => {
 })
 
 describe('the write commands', () => {
-  it('launch sends the template, name, folder and args as the body, and returns the terminal id', async () => {
+  it('launch sends the template, name, folder and prompt as the body, and returns the terminal id', async () => {
     const client = requester({ terminalId: 'term-9' })
     const id = await launchSession(client, {
       templateId: 't1',
       name: 'fix',
       folder: { recent: '/a' },
-      args: []
+      prompt: { kind: 'skip' }
     })
     expect(id).toBe('term-9')
     expect(client.request).toHaveBeenCalledWith('sessions.launch', {
-      body: { templateId: 't1', name: 'fix', folder: { recent: '/a' }, args: [] }
+      body: { templateId: 't1', name: 'fix', folder: { recent: '/a' }, prompt: { kind: 'skip' } }
     })
   })
 
@@ -69,7 +71,7 @@ describe('the write commands', () => {
         templateId: 't',
         name: 'n',
         folder: { typed: '/x' },
-        args: []
+        prompt: { kind: 'skip' }
       })
     ).rejects.toBeInstanceOf(BadAnswerError)
   })

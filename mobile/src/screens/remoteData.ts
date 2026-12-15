@@ -58,7 +58,10 @@ export interface LaunchRequest {
   workspaceId?: string
   name: string
   folder: Folder
-  args: string[]
+  /** A template launch sends its `promptVersion` on both kinds; a plain launch sends `skip` alone. */
+  prompt:
+    | { kind: 'run'; args: string[]; promptVersion: string }
+    | { kind: 'skip'; promptVersion?: string }
 }
 
 /** Starts a session; resolves with the new terminal's id (the phone opens it). */
