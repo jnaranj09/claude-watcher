@@ -53,7 +53,7 @@ export interface TemplateDraft {
   /** Workspaces — round-trips the template's scope through the draft UNCHANGED, so `toDraft` →
    *  `validateDraft` does not silently reset an existing scope to GLOBAL on every edit. */
   workspaceId: string | null
-  /** Programmatic API — the prompt an API launch starts claude with. `''` (not null) is "no
+  /** The prompt a template launch (HTTP, phone, desktop) starts claude with. `''` (not null) is "no
    *  prompt": a textarea's value is always a string, and `validateDraft` is the ONE place that
    *  turns a blank one back into null. */
   initialPrompt: string

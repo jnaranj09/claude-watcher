@@ -57,7 +57,7 @@ export const ModelNameSchema = z
  *  SessionRenameSchema in launch.ts. */
 export const TemplateIdSchema = z.string().min(1)
 
-/** Programmatic API — the human-written prompt an API launch starts claude with. */
+/** The human-written prompt a template launch (HTTP, phone, desktop) starts claude with. */
 export const INITIAL_PROMPT_MAX_LENGTH = 2000
 // The arg-rule limits and `compileParamPattern` live in `argRule.ts`; re-exported under their old
 // names so today's imports keep working.

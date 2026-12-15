@@ -229,8 +229,9 @@ export function TemplateForm({ template, onSaved, onRemoved }: TemplateFormProps
         testId="template-scope"
       />
 
-      {/* Programmatic API — the prompt an API launch starts claude with. A template WITHOUT one
-          still launches from the board; it just cannot be launched over the API. Each `$n` the
+      {/* The prompt a template launch (HTTP, phone, desktop) starts claude with. A template
+          WITHOUT one still launches from the board and the phone (with no prompt); only the HTTP
+          create refuses it (`template_has_no_prompt`). Each `$n` the
           prompt uses grows its own row below, and the rows follow the prompt on every keystroke
           (syncParamRows), so a placeholder can never be left without a rule. */}
       <ManageDialog.Label>Initial prompt</ManageDialog.Label>
