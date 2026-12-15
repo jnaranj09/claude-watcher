@@ -92,6 +92,19 @@ describe('SessionNameDialog — a ready prompt', () => {
     expect(onSubmit).toHaveBeenCalledWith('helpdesk', { kind: 'run', args: ['HD-4211', 'Spanish'] })
   })
 
+  it('a blank Any text value keeps Create greyed; Enter sends nothing and shows the empty hint', async () => {
+    const user = userEvent.setup()
+    const { onSubmit } = setup({ prompt: READY })
+    await user.type(byTestId('session-name-arg-0'), 'HD-4211')
+    await user.type(byTestId('session-name-arg-1'), '   ')
+    expect(byTestId('session-name-confirm')).toHaveAttribute('aria-disabled', 'true')
+    await user.type(byTestId('session-name-arg-1'), '{Enter}')
+    expect(onSubmit).not.toHaveBeenCalled()
+    expect(hint()).toHaveTextContent(
+      '$2 Language is empty. Fill every value, or press Skip prompt.'
+    )
+  })
+
   it('Skip prompt sends skip and is type="button"', async () => {
     const user = userEvent.setup()
     const { onSubmit } = setup({ prompt: READY })

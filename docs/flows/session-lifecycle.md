@@ -1,6 +1,6 @@
 ---
 flow: session-lifecycle
-checked: 2026-12-15 — boardStore: the name prompt also records which start button is busy (Create or Skip prompt), view-state only; earlier, Reopen: mintSpawn passes the initial prompt on the first spawn only, the first-open dead-pane rule stays (new reason: never start a new claude unseen); earlier, preload: launchFromTemplate takes a request object (template id, name, run or skip prompt choice); main plans the prompt in launchFromTemplateIpc.ts before the version gate; the lifecycle is unchanged
+checked: 2026-12-15 — boardStore: selector comments only (the busy-button selector gets its own); earlier, boardStore: the name prompt also records which start button is busy (Create or Skip prompt), view-state only; earlier, Reopen: mintSpawn passes the initial prompt on the first spawn only, the first-open dead-pane rule stays (new reason: never start a new claude unseen); earlier, preload: launchFromTemplate takes a request object (template id, name, run or skip prompt choice); main plans the prompt in launchFromTemplateIpc.ts before the version gate; the lifecycle is unchanged
 covers:
   - src/main/hub/sessionHub.ts
   - src/main/pty/launchSession.ts

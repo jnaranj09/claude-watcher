@@ -29,7 +29,7 @@
 // NEVER logs the typed name or the cwd — both are operator content (zod-boundaries.md).
 import { useEffect, useRef, useState, type FormEvent, type JSX } from 'react'
 import { SESSION_NAME_MAX_LENGTH, type LaunchPromptChoice } from '../../../../shared/schemas/launch'
-import type { ArgRule } from '../../../../shared/schemas/argRule'
+import type { SessionNameDialogPrompt } from '../../lib/sessionNameDialogPrompt'
 import { Button } from '../Button/Button'
 import { TextInput } from '../TextInput/TextInput'
 import { Callout } from '../Callout/Callout'
@@ -41,12 +41,6 @@ import { usePromptValues } from './usePromptValues'
 
 /** The refusal's toast key (spec 2026-10-26 dialog toasts): one toast, replaced by the next. */
 const ERROR_TOAST_KEY = dialogToastKey('session-name')
-
-/** F8 — a template's resolved prompt: `ready` asks for its values, `broken` offers Skip prompt
- *  only. Absent = no prompt (today's dialog). */
-export type SessionNameDialogPrompt =
-  | { kind: 'ready'; text: string; params: ArgRule[] }
-  | { kind: 'broken' }
 
 export interface SessionNameDialogProps {
   /** The value the input starts at (the cwd basename on create; the current name on rename). */

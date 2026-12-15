@@ -1388,10 +1388,10 @@ export const selectSessionNamePrompt = (state: BoardState): SessionNamePromptPay
 /** Action feedback — the name prompt's invoke is in flight (primitive). */
 export const selectSessionNamePromptBusy = (state: BoardState): boolean =>
   state.sessionNamePromptBusy
-/** Action feedback — the name prompt's mapped refusal copy, or null (primitive). */
+/** F8 — which start button the in-flight launch came from, or null (primitive). */
 export const selectSessionNamePromptBusyAction = (state: BoardState): 'run' | 'skip' | null =>
   state.sessionNamePromptBusyAction
-
+/** Action feedback — the name prompt's mapped refusal copy, or null (primitive). */
 export const selectSessionNamePromptError = (state: BoardState): string | null =>
   state.sessionNamePromptError
 

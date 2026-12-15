@@ -23,7 +23,7 @@ import type { Template } from '../../../shared/schemas/template'
 import type { Shortcut } from '../../../shared/schemas/shortcut'
 import { resolveTemplatePrompt } from '../../../shared/prompt/templatePrompt'
 import { PROMPT_TERMS } from '../../../shared/copy/promptTerms'
-import type { SessionNameDialogPrompt } from '../components/SessionNameDialog/SessionNameDialog'
+import type { SessionNameDialogPrompt } from './sessionNameDialogPrompt'
 
 export const LAUNCH_GUARD_MS = 15_000
 

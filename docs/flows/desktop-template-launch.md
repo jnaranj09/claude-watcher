@@ -1,11 +1,12 @@
 ---
 flow: desktop-template-launch
-checked: 2026-12-15 — new doc: the name dialog asks for a template prompt's values, with Skip prompt and a broken state (F8)
+checked: 2026-12-15 — the dialog prompt type moved to lib/sessionNameDialogPrompt.ts; a blank Any text value keeps Create greyed (the hint and the button agree); earlier, new doc: the name dialog asks for a template prompt's values, with Skip prompt and a broken state (F8)
 covers:
   - src/renderer/src/components/SessionNameDialog/SessionNameDialog.tsx
   - src/renderer/src/components/SessionNameDialog/SessionNamePrompt.tsx
   - src/renderer/src/components/SessionNameDialog/usePromptValues.ts
   - src/renderer/src/lib/namePromptFlow.ts
+  - src/renderer/src/lib/sessionNameDialogPrompt.ts
 ---
 
 # Desktop launch from a template with a prompt

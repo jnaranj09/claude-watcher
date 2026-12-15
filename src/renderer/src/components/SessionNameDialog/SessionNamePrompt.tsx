@@ -9,7 +9,7 @@ import { Button } from '../Button/Button'
 import { Callout } from '../Callout/Callout'
 import { ManageDialog } from '../ManageDialog/ManageDialog'
 import { TextInput } from '../TextInput/TextInput'
-import type { SessionNameDialogPrompt } from './SessionNameDialog'
+import type { SessionNameDialogPrompt } from '../../lib/sessionNameDialogPrompt'
 import styles from './SessionNameDialog.module.css'
 import type { PromptValues } from './usePromptValues'
 

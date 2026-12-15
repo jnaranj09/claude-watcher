@@ -4,7 +4,7 @@
 import { useState } from 'react'
 import { expandResolvedPrompt } from '../../../../shared/prompt/templateArgs'
 import { argProblemLine } from '../../../../shared/copy/promptTerms'
-import type { SessionNameDialogPrompt } from './SessionNameDialog'
+import type { SessionNameDialogPrompt } from '../../lib/sessionNameDialogPrompt'
 
 export interface PromptValues {
   values: string[]
@@ -25,7 +25,13 @@ export function usePromptValues(prompt: SessionNameDialogPrompt | undefined): Pr
   const [dirty, setDirty] = useState(false)
   const values = params.map((_, i) => stored[i] ?? '')
   const ready = prompt?.kind === 'ready' ? prompt : null
-  const accepted = ready !== null && expandResolvedPrompt(ready, values).ok
+  // Both checks: `expandResolvedPrompt` is main's (it lets a blank Any text value through), and the
+  // hint's `argProblemLine` also calls a blank value empty. Create stays greyed while either refuses,
+  // so the hint and the button never disagree.
+  const accepted =
+    ready !== null &&
+    expandResolvedPrompt(ready, values).ok &&
+    argProblemLine(ready, values) === null
   return {
     values,
     setValue: (index, value) => {
