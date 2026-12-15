@@ -1,6 +1,8 @@
-// Attention reminders — the ONE place the reminder timing math lives. Pure; imported by main
-// (the scheduler, src/main/kde/attentionReminders.ts) and by the renderer (the Settings helper
-// line), so the popups and the line that describes them cannot disagree.
+// Attention reminders — the ONE place the reminder timing math and the reminder's wait words
+// live. Pure; imported by main (the scheduler, src/main/kde/attentionReminders.ts; the desktop
+// popup, src/main/kde/notifications.ts), by the renderer (the Settings helper line) and, through
+// src/shared/copy/remoteTerms.ts, by the phone app, so the popups, the phone reminder and the
+// line that describes them cannot disagree. Keep it free of electron and Node imports.
 //
 // Reminder k (1-based) waits first × 2^(k−1) minutes after reminder k−1 (reminder 0 = the moment
 // the session became blocked). So reminder k lands first × (2^k − 1) minutes into the wait: with
@@ -19,4 +21,12 @@ export function reminderOffsetsMinutes(count: number, firstDelayMinutes: number)
   const offsets: number[] = []
   for (let k = 1; k <= count; k++) offsets.push(firstDelayMinutes * (2 ** k - 1))
   return offsets
+}
+
+/** The reminder's wait words, the ONE owner of them and of their rounding (whole minutes):
+ *  ` · waiting 6 min`. The desktop popup (`kde/notifications.ts` `buildReminderContent`) and the
+ *  phone reminder body (`copy/remoteTerms.ts` `reminderBody`) both append it, so the two screens
+ *  say the same thing for the same wait (spec 2026-12-15-phone-reminders-design.md I5). */
+export function reminderWaitSuffix(waitedMs: number): string {
+  return ` · waiting ${Math.round(waitedMs / MINUTE_MS)} min`
 }

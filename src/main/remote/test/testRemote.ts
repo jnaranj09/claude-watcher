@@ -25,6 +25,7 @@ export function makeFakeHub(over: Partial<FakeHub> = {}): FakeHub {
     remoteSessions: () => [],
     onBoardEvent: () => () => undefined,
     onRaised: () => () => undefined,
+    onReminded: () => () => undefined,
     setRemoteViewer: () => undefined,
     terminalIdFor: () => null,
     sessionIdForTerminal: () => null,

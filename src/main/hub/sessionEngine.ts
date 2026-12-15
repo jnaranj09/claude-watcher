@@ -175,7 +175,7 @@ export interface SessionEngineDeps {
   /** The attached window, or null: every push to the renderer goes through it (hub/windowView.ts). */
   window: () => WindowPort | null
   /** UX-13 — the operator is looking at this session on the desktop (the hub's
-   *  `isViewingSession`). Gates the desktop POPUP and the reminders. */
+   *  `isViewingSession`). Gates the desktop POPUP and the desktop reminders, never the phone's. */
   isViewing: (sessionId: string) => boolean
   /** The operator is looking at this session on the desktop OR the phone (the hub's
    *  `isViewedAnywhere`, spec 2026-11-25 §1). Gates only the desktop alert SOUND. */
@@ -242,6 +242,16 @@ export interface SessionEngineDeps {
   }
 }
 
+/** One desktop reminder, as the phone feed gets it (spec 2026-12-15-phone-reminders-design.md):
+ *  the session's name, its pending tool and how long it has waited. Never its path or the tool's
+ *  detail: the phone shows only what its first alert shows. Main-internal, not an IPC type. */
+export interface PhoneReminder {
+  id: string
+  sessionName: string
+  pendingToolName?: string
+  waitedMs: number
+}
+
 /** The parts the engine built, for the hub (hub/sessionHub.ts) to hand out. */
 export interface SessionEngine {
   board: LaunchBoardSeam
@@ -251,10 +261,12 @@ export interface SessionEngine {
   rulesEngine: RulesEngine
   /** The remote server's feeds (spec 2026-11-25 §7): every board event the window also gets
    *  (`session.updated` / `session.removed`, enriched, launched sessions only), and every launched
-   *  session's `attention.raised` (no viewing rule here: the phone applies its own). A throwing
-   *  subscriber is contained. Each returns its unsubscribe. */
+   *  session's `attention.raised` and every desktop reminder of it (`onReminded`; no viewing rule
+   *  here: the phone applies its own). A throwing subscriber is contained. Each returns its
+   *  unsubscribe. */
   onBoardEvent(cb: (payload: WatchEventsPayload) => void): () => void
   onRaised(cb: (event: AttentionRaisedEvent) => void): () => void
+  onReminded(cb: (event: PhoneReminder) => void): () => void
   /** A window was attached: send it the cold-load-complete signal (Story 5.3). */
   windowAttached(): void
   /** Stop timers, the tray, the API subscribers, the hook listener and the transcript tails.
@@ -380,6 +392,16 @@ export function createSessionEngine(deps: SessionEngineDeps): SessionEngine {
       isViewing,
       notifier,
       send: (payload) => windowSink.send(CH.attentionReminder, payload),
+      // The phone's reminder feed: name, tool and wait only (never the path or the tool detail).
+      toPhone: (session, { waitedMs }) =>
+        fanOut(remindedListeners, {
+          id: session.id,
+          sessionName: session.sessionName,
+          waitedMs,
+          ...(session.pendingToolName !== undefined
+            ? { pendingToolName: session.pendingToolName }
+            : {})
+        }),
       isDestroyed: windowSink.isDestroyed,
       // never-log-the-parsed-value: id + code only.
       log: (message) => console.error(message)
@@ -427,6 +449,7 @@ export function createSessionEngine(deps: SessionEngineDeps): SessionEngine {
   // contained by code only: one bad phone socket must never break the board.
   const boardListeners = new Set<(payload: WatchEventsPayload) => void>()
   const raisedListeners = new Set<(event: AttentionRaisedEvent) => void>()
+  const remindedListeners = new Set<(event: PhoneReminder) => void>()
   function fanOut<T>(listeners: ReadonlySet<(value: T) => void>, value: T): void {
     for (const listener of [...listeners]) {
       try {
@@ -1127,6 +1150,10 @@ export function createSessionEngine(deps: SessionEngineDeps): SessionEngine {
     onRaised: (cb) => {
       raisedListeners.add(cb)
       return () => void raisedListeners.delete(cb)
+    },
+    onReminded: (cb) => {
+      remindedListeners.add(cb)
+      return () => void remindedListeners.delete(cb)
     },
     windowAttached: () => {
       setTimeout(emitEngineStarted, 0)
