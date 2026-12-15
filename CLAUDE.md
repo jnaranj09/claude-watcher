@@ -116,7 +116,7 @@ Memory, transcript and prompt text and model output are sensitive. Auto memory: 
   `CH.attentionActivate` → `lib/openFromNotification.ts` (switch workspace, then `activateCard`;
   modal open → select only, re-checked after the switch). A session event never raises the window.
   Notifier holds shown popups (cap 50, R21).
-- `Template`/`Shortcut`: `workspaceId` `.nullable().default(null)` (null = global); `favorite`
+- `Template`/`Shortcut`: a template links a shortcut by `promptShortcutId` (resolved at each launch; the shortcut's `params` rules carry the values' limits; no version bump); `workspaceId` `.nullable().default(null)` (null = global); `favorite`
   `.default(false)`, set only by `CH.*SetFavorite`. `TEMPLATES_FILE_VERSION = 1`,
   `SHORTCUTS_FILE_VERSION = 3` (v2→v3: `parseShortcutsFile`). **Unmigrated bump wipes the store.**
 - `PastSession.workspaceId` required; cascade deletes records. Record naming a missing workspace is
@@ -134,7 +134,7 @@ Memory, transcript and prompt text and model output are sensitive. Auto memory: 
 Read `.claude/rules/api.md`. Core: second listener `127.0.0.1:9281`, off by default, bearer token
 in userData; every action is one `defineCommand` in `api/commands/` (router + OpenAPI generated
 from `apiCommands`); wire session is state-only `.strict()`; a create never takes the view and
-never takes caller prose; `/clear` ends an SSE stream with `session.rebound`. The phone's commands are their own list, `remoteCommands` (`remote/commands/`, same `defineCommand`), run over the `rpc` frame (`remote/remoteSession.ts`); `apiCommands` is unchanged; a launch folder is a `folders.recent` entry or a typed path main checks (T-P8); a launch lands in the workspace the phone shows, and with no template it starts a plain claude (T-P9); `past.list` / `past.open` list and reopen past sessions by record id only (main resolves folder and workspace) and never change the desktop's view; `sessions.tag` / `past.tag` turn one tag on or off per call through `ApiContext.tagToggle` (no command reaches the tags store, T-P14). Sensor: `tests/main/remoteMirrors.guard.test.ts`.
+never takes caller prose; `/clear` ends an SSE stream with `session.rebound`. The phone's commands are their own list, `remoteCommands` (`remote/commands/`, same `defineCommand`), run over the `rpc` frame (`remote/remoteSession.ts`); `apiCommands` is unchanged; a launch folder is a `folders.recent` entry or a typed path main checks (T-P8); a launch lands in the workspace the phone shows, and with no template it starts a plain claude (T-P9); a template launch sends a `prompt` run/skip choice with the `promptVersion` the phone showed (changed prompt: 409 `prompt_changed`; protocol 6); `past.list` / `past.open` list and reopen past sessions by record id only (main resolves folder and workspace) and never change the desktop's view; `sessions.tag` / `past.tag` turn one tag on or off per call through `ApiContext.tagToggle` (no command reaches the tags store, T-P14). Sensor: `tests/main/remoteMirrors.guard.test.ts`.
 
 ## Custom themes (`src/main/themes/`)
 
