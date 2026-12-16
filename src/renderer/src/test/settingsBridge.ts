@@ -30,6 +30,7 @@ export function mergedSettings(patch: SettingsPatch): Settings {
     shellPaneRatio: patch.shellPaneRatio ?? DEFAULT_SETTINGS.shellPaneRatio,
     terminalScheme: patch.terminalScheme ?? DEFAULT_SETTINGS.terminalScheme,
     terminalMenuTrigger: patch.terminalMenuTrigger ?? DEFAULT_SETTINGS.terminalMenuTrigger,
+    terminalLineHeight: patch.terminalLineHeight ?? DEFAULT_SETTINGS.terminalLineHeight,
     includeGlobal: patch.includeGlobal ?? DEFAULT_SETTINGS.includeGlobal,
     railCollapsed: patch.railCollapsed ?? DEFAULT_SETTINGS.railCollapsed,
     showAllTagsByWorkspace: patch.showAllTagsByWorkspace ?? DEFAULT_SETTINGS.showAllTagsByWorkspace,

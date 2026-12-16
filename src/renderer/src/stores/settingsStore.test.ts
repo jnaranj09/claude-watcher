@@ -55,6 +55,7 @@ describe('createSettingsStore — view-state projection (AC-3/5)', () => {
       shellPaneRatio: 0.3,
       terminalScheme: 'light',
       terminalMenuTrigger: 'ctrl-right-click',
+      terminalLineHeight: 1,
       includeGlobal: true,
       railCollapsed: false,
       showAllTagsByWorkspace: {},
