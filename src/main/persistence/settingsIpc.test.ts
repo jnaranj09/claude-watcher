@@ -51,6 +51,7 @@ describe('settings IPC handler logic — get/set round-trip + parse-and-throw (A
       shellPaneRatio: 0.3,
       terminalScheme: 'theme',
       terminalMenuTrigger: 'right-click',
+      terminalLineHeight: 1,
       includeGlobal: true,
       railCollapsed: false,
       showAllTagsByWorkspace: {},
