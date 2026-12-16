@@ -51,7 +51,7 @@
   min-width: 0;
 }
 
-.fontSizeValue {
+.rangeValue {
   color: var(--text-secondary);
   font-size: 13px;
   min-width: 3ch;

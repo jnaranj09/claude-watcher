@@ -636,68 +636,32 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }): JSX.Elemen
               )}
               {category === 'terminal' && (
                 <>
-                  {/* Control 4 — TERMINAL FONT-SIZE (a labeled range + readout; keyboard-operable). */}
-                  <div className={styles.row}>
-                    <label className={styles.label} htmlFor="settings-terminal-font-size">
-                      Terminal font size
-                    </label>
-                    <div className={styles.controlGroup}>
-                      <input
-                        id="settings-terminal-font-size"
-                        type="range"
-                        data-testid="settings-font-size"
-                        min={TERMINAL_FONT_SIZE_MIN}
-                        max={TERMINAL_FONT_SIZE_MAX}
-                        step={1}
-                        value={terminalFontSize}
-                        onChange={(e) => {
-                          const next = Number(e.target.value)
-                          if (Number.isFinite(next)) {
-                            void persistSetting(
-                              { terminalFontSize: next },
-                              'the terminal font size'
-                            )
-                          }
-                        }}
-                      />
-                      <span className={styles.fontSizeValue} data-testid="settings-font-size-value">
-                        {terminalFontSize}px
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Terminal line height (row spacing): the same labeled range + readout. */}
-                  <div className={styles.row}>
-                    <label className={styles.label} htmlFor="settings-terminal-line-height">
-                      Terminal line height
-                    </label>
-                    <div className={styles.controlGroup}>
-                      <input
-                        id="settings-terminal-line-height"
-                        type="range"
-                        data-testid="settings-line-height"
-                        min={TERMINAL_LINE_HEIGHT_MIN}
-                        max={TERMINAL_LINE_HEIGHT_MAX}
-                        step={TERMINAL_LINE_HEIGHT_STEP}
-                        value={terminalLineHeight}
-                        onChange={(e) => {
-                          const next = Number(e.target.value)
-                          if (Number.isFinite(next)) {
-                            void persistSetting(
-                              { terminalLineHeight: next },
-                              'the terminal line height'
-                            )
-                          }
-                        }}
-                      />
-                      <span
-                        className={styles.fontSizeValue}
-                        data-testid="settings-line-height-value"
-                      >
-                        {terminalLineHeight.toFixed(1)}×
-                      </span>
-                    </div>
-                  </div>
+                  <RangeRow
+                    id="settings-terminal-font-size"
+                    testId="settings-font-size"
+                    label="Terminal font size"
+                    min={TERMINAL_FONT_SIZE_MIN}
+                    max={TERMINAL_FONT_SIZE_MAX}
+                    step={1}
+                    value={terminalFontSize}
+                    readout={`${terminalFontSize}px`}
+                    onChange={(next) =>
+                      void persistSetting({ terminalFontSize: next }, 'the terminal font size')
+                    }
+                  />
+                  <RangeRow
+                    id="settings-terminal-line-height"
+                    testId="settings-line-height"
+                    label="Terminal line height"
+                    min={TERMINAL_LINE_HEIGHT_MIN}
+                    max={TERMINAL_LINE_HEIGHT_MAX}
+                    step={TERMINAL_LINE_HEIGHT_STEP}
+                    value={terminalLineHeight}
+                    readout={`${terminalLineHeight.toFixed(1)}×`}
+                    onChange={(next) =>
+                      void persistSetting({ terminalLineHeight: next }, 'the terminal line height')
+                    }
+                  />
 
                   <div className={styles.row}>
                     <span className={styles.label}>Copy/paste menu opens with</span>
@@ -1006,6 +970,45 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }): JSX.Elemen
 }
 
 /** The Phone category's body: its own function so the panel's branch count stays under its CRAP pin. */
+/** A labeled range + its readout (keyboard-operable). `onChange` gets only a finite number. */
+function RangeRow(props: {
+  id: string
+  testId: string
+  label: string
+  min: number
+  max: number
+  step: number
+  value: number
+  readout: string
+  onChange: (next: number) => void
+}): JSX.Element {
+  return (
+    <div className={styles.row}>
+      <label className={styles.label} htmlFor={props.id}>
+        {props.label}
+      </label>
+      <div className={styles.controlGroup}>
+        <input
+          id={props.id}
+          type="range"
+          data-testid={props.testId}
+          min={props.min}
+          max={props.max}
+          step={props.step}
+          value={props.value}
+          onChange={(e) => {
+            const next = Number(e.target.value)
+            if (Number.isFinite(next)) props.onChange(next)
+          }}
+        />
+        <span className={styles.rangeValue} data-testid={`${props.testId}-value`}>
+          {props.readout}
+        </span>
+      </div>
+    </div>
+  )
+}
+
 function PhonePane({ category }: { category: string }): JSX.Element | null {
   return category === 'phone' ? <PhoneSettings /> : null
 }
