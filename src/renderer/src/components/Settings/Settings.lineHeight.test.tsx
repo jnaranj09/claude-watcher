@@ -3,7 +3,7 @@ import { describe, it, expect, afterEach } from 'vitest'
 import { act } from 'react'
 import { SettingsPanel } from './Settings'
 import { settingsStore } from '../../stores/settingsStore'
-import { renderComponent } from '../../test/renderComponent'
+import { q, renderComponent } from '../../test/renderComponent'
 import { stubSettings } from '../../test/settingsBridge'
 import { openCategory, resetSettingsPanel, stubThemes } from '../../test/settingsPanelHarness'
 
@@ -31,21 +31,18 @@ describe('SettingsPanel — terminal line height', () => {
     cleanup = r.unmount
     openCategory(r, 'terminal')
 
-    const label = r.container.querySelector('label[for="settings-terminal-line-height"]')
-    expect(label?.textContent).toBe('Terminal line height')
-    const range = r.container.querySelector<HTMLInputElement>(
-      '[data-testid="settings-line-height"]'
+    expect(q(r, 'label[for="settings-terminal-line-height"]')).toHaveTextContent(
+      'Terminal line height'
     )
-    expect(range?.id).toBe('settings-terminal-line-height')
-    expect(range?.type).toBe('range')
-    expect([range?.min, range?.max, range?.step]).toEqual(['1', '2', '0.1'])
-    expect(
-      r.container.querySelector('[data-testid="settings-line-height-value"]')?.textContent
-    ).toBe('1.0×')
-    const ranges = [...r.container.querySelectorAll('input[type="range"]')].map((el) => el.id)
-    expect(ranges.indexOf('settings-terminal-line-height')).toBe(
-      ranges.indexOf('settings-terminal-font-size') + 1
-    )
+    const range = q<HTMLInputElement>(r, '[data-testid="settings-line-height"]')
+    expect(range.id).toBe('settings-terminal-line-height')
+    expect(range.type).toBe('range')
+    expect([range.min, range.max, range.step]).toEqual(['1', '2', '0.1'])
+    expect(q(r, '[data-testid="settings-line-height-value"]')).toHaveTextContent('1.0×')
+    const fontSize = q(r, '[data-testid="settings-font-size"]')
+    // Its row is the one right after the font size row (input → control group → row).
+    const rowOf = (el: Element): Element | null | undefined => el.parentElement?.parentElement
+    expect(rowOf(range)?.previousElementSibling).toBe(rowOf(fontSize))
   })
 
   it('moving it saves terminalLineHeight and the readout follows', () => {
@@ -55,14 +52,9 @@ describe('SettingsPanel — terminal line height', () => {
     cleanup = r.unmount
     openCategory(r, 'terminal')
 
-    const range = r.container.querySelector(
-      '[data-testid="settings-line-height"]'
-    ) as HTMLInputElement
-    setReactRange(range, '1.3')
+    setReactRange(q<HTMLInputElement>(r, '[data-testid="settings-line-height"]'), '1.3')
     expect(stub.setCalls).toContainEqual({ terminalLineHeight: 1.3 })
     act(() => settingsStore.getState().applyPatch({ terminalLineHeight: 1.3 }))
-    expect(
-      r.container.querySelector('[data-testid="settings-line-height-value"]')?.textContent
-    ).toBe('1.3×')
+    expect(q(r, '[data-testid="settings-line-height-value"]')).toHaveTextContent('1.3×')
   })
 })
