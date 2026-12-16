@@ -13,7 +13,7 @@
 //       hand-authored ANSI palette, NOT SmokeCockpit's hardcoded `{background,foreground}`.
 //   (3) `fontSize` from the Story-2.4 persisted `terminalFontSize` (selectTerminalFontSize) —
 //       operator-adjustable; a change re-applies to the LIVE terminal (set options.fontSize +
-//       re-fit()), never recreates it.
+//       re-fit()), never recreates it. `lineHeight` (`terminalLineHeight`) follows the same path.
 //   (4) bytes ride the transferred MessagePort (window.terminal.open's `port` arg), NOT
 //       window.pty: `term.onData → port.postMessage({type:'input'})` (keystrokes) and
 //       `port.onmessage → term.write(data, ackCallback)` (output + the renderer-ACK that drives
@@ -55,6 +55,7 @@ import { useTheme, selectThemeTerminal, selectThemeColorScheme } from '../stores
 import {
   useSettings,
   selectTerminalFontSize,
+  selectTerminalLineHeight,
   selectTerminalScheme,
   selectExpanderKey,
   selectShellPaneRatio,
@@ -235,6 +236,9 @@ export function EmbeddedTerminal({
   // useRef(fontSize) captures the INITIAL value at mount (what the create effect reads); the
   // live font-size effect below keeps it current on every change. Never written during render.
   const fontSizeRef = useRef(fontSize)
+  // The operator's line height (row spacing): the same ref + live-effect path as the font size.
+  const lineHeight = useSettings(selectTerminalLineHeight)
+  const lineHeightRef = useRef(lineHeight)
 
   // Custom themes — the applied theme's terminal keys, via a NARROW selector (the object is the
   // same reference until the next push). Read through a REF at creation so the theme is NOT a
@@ -337,6 +341,7 @@ export function EmbeddedTerminal({
       // Read the INITIAL font size via the ref so fontSize is not a recreate dependency (a live
       // change re-applies in the second effect, never recreates — F3).
       fontSize: fontSizeRef.current,
+      lineHeight: lineHeightRef.current,
       // ONE theme source (UX-DR2): the token default with the applied custom theme on top.
       theme: xtermThemeFor(themeTerminalRef.current, terminalSchemeRef.current, { transparent }),
       // A light terminal gets a contrast floor: claude's dark theme draws light 24-bit colours
@@ -659,21 +664,24 @@ export function EmbeddedTerminal({
       fitRef.current = null
     }
     // terminalId + openNonce are the ONLY recreate keys (the dead-pane fallback re-open bumps
-    // openNonce). fontSize is applied live in the second effect, never here — so it is
-    // intentionally not a dependency.
+    // openNonce). fontSize and lineHeight are applied live in the effect below, never here — so
+    // they are intentionally not dependencies.
   }, [terminalId, openNonce])
 
-  // --- Apply a LIVE font-size change WITHOUT recreating the terminal (F3/F5). ---------------
-  // A settings change sets term.options.fontSize then re-fits (which re-sends dims to main).
+  // --- Apply a LIVE font-size or line-height change WITHOUT recreating the terminal (F3/F5). ---
+  // A settings change sets term.options.fontSize / lineHeight then re-fits (which re-sends dims
+  // to main: a taller row means fewer rows).
   useEffect(() => {
-    // Keep the ref current so a later create (a re-open) starts at the live size.
+    // Keep the refs current so a later create (a re-open) starts at the live values.
     fontSizeRef.current = fontSize
+    lineHeightRef.current = lineHeight
     const term = termRef.current
     const fit = fitRef.current
     if (!term || !fit) return
     term.options.fontSize = fontSize
+    term.options.lineHeight = lineHeight
     doFitRef.current?.()
-  }, [fontSize, terminalId])
+  }, [fontSize, lineHeight, terminalId])
 
   // --- Apply a LIVE theme change WITHOUT recreating the terminal (custom themes). ------------
   useEffect(() => {

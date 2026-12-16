@@ -56,6 +56,7 @@ describe('SettingsSchema — versioned, our-shape, fail-closed (AC-4/5/6)', () =
       shellPaneRatio: 0.3,
       terminalScheme: 'theme',
       terminalMenuTrigger: 'right-click',
+      terminalLineHeight: 1,
       includeGlobal: true,
       railCollapsed: false,
       showAllTagsByWorkspace: {},

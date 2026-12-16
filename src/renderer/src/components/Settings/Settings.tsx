@@ -20,6 +20,7 @@ import {
   selectMemoryModel,
   selectMemoryRecallEnabled,
   selectTerminalFontSize,
+  selectTerminalLineHeight,
   selectReminderCount,
   selectReminderFirstDelayMinutes,
   selectApiEnabled,
@@ -34,6 +35,9 @@ import {
 import {
   TERMINAL_FONT_SIZE_MIN,
   TERMINAL_FONT_SIZE_MAX,
+  TERMINAL_LINE_HEIGHT_MIN,
+  TERMINAL_LINE_HEIGHT_MAX,
+  TERMINAL_LINE_HEIGHT_STEP,
   REMINDER_COUNT_MAX,
   REMINDER_FIRST_DELAY_OPTIONS,
   API_PORT_MIN,
@@ -142,6 +146,7 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }): JSX.Elemen
   const soundEnabled = useSettings(selectSoundEnabled)
   const notificationsEnabled = useSettings(selectNotificationsEnabled)
   const terminalFontSize = useSettings(selectTerminalFontSize)
+  const terminalLineHeight = useSettings(selectTerminalLineHeight)
   const memoryEnabled = useSettings(selectMemoryEnabled)
   const claudeAutoMemory = useSettings(selectClaudeAutoMemory)
   const memoryCheckpoint = useSettings(selectMemoryCheckpoint)
@@ -657,6 +662,39 @@ export function SettingsPanel({ onClose }: { onClose?: () => void }): JSX.Elemen
                       />
                       <span className={styles.fontSizeValue} data-testid="settings-font-size-value">
                         {terminalFontSize}px
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Terminal line height (row spacing): the same labeled range + readout. */}
+                  <div className={styles.row}>
+                    <label className={styles.label} htmlFor="settings-terminal-line-height">
+                      Terminal line height
+                    </label>
+                    <div className={styles.controlGroup}>
+                      <input
+                        id="settings-terminal-line-height"
+                        type="range"
+                        data-testid="settings-line-height"
+                        min={TERMINAL_LINE_HEIGHT_MIN}
+                        max={TERMINAL_LINE_HEIGHT_MAX}
+                        step={TERMINAL_LINE_HEIGHT_STEP}
+                        value={terminalLineHeight}
+                        onChange={(e) => {
+                          const next = Number(e.target.value)
+                          if (Number.isFinite(next)) {
+                            void persistSetting(
+                              { terminalLineHeight: next },
+                              'the terminal line height'
+                            )
+                          }
+                        }}
+                      />
+                      <span
+                        className={styles.fontSizeValue}
+                        data-testid="settings-line-height-value"
+                      >
+                        {terminalLineHeight.toFixed(1)}×
                       </span>
                     </div>
                   </div>
