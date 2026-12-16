@@ -51,10 +51,11 @@
   min-width: 0;
 }
 
-.fontSizeValue {
+/* One width for every range readout ("32px", "1.6×"), so the sliders above each other line up. */
+.rangeValue {
   color: var(--text-secondary);
   font-size: 13px;
-  min-width: 3ch;
+  min-width: 5ch;
   text-align: right;
 }
 

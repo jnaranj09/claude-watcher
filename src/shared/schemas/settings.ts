@@ -36,6 +36,18 @@ export const TERMINAL_FONT_SIZE_MAX = 32
 /** Default terminal font-size (px) — a comfortable legible default (EXPERIENCE.md:135). */
 export const DEFAULT_TERMINAL_FONT_SIZE = 14
 
+/** Terminal line height (row spacing), as xterm's `lineHeight` multiplier. 1.0 is xterm's own
+ *  default (the look before this setting existed). The Settings slider moves in steps of
+ *  `TERMINAL_LINE_HEIGHT_STEP`; a stored value outside [MIN, MAX] fails closed like the font size. */
+export const TERMINAL_LINE_HEIGHT_MIN = 1
+export const TERMINAL_LINE_HEIGHT_MAX = 2
+export const TERMINAL_LINE_HEIGHT_STEP = 0.1
+export const DEFAULT_TERMINAL_LINE_HEIGHT = 1
+const TerminalLineHeightSchema = z
+  .number()
+  .min(TERMINAL_LINE_HEIGHT_MIN)
+  .max(TERMINAL_LINE_HEIGHT_MAX)
+
 /** Attention reminders (spec 2026-09-10). How many times a session still blocked on a permission
  *  prompt or a question is re-notified after the first alert. 0 = off (no separate toggle). */
 export const REMINDER_COUNT_MAX = 5
@@ -197,6 +209,9 @@ export const SettingsSchema = z.object({
   terminalScheme: TerminalSchemeSchema.default(DEFAULT_TERMINAL_SCHEME),
   // Terminal Copy/Paste menu click. Additive on v1, same `.default()` reasoning as above.
   terminalMenuTrigger: TerminalMenuTriggerSchema.default(DEFAULT_TERMINAL_MENU_TRIGGER),
+  // Terminal line height. Additive on v1, same `.default()` reasoning as above: an older file
+  // keeps xterm's default row spacing.
+  terminalLineHeight: TerminalLineHeightSchema.default(DEFAULT_TERMINAL_LINE_HEIGHT),
   // Include global (spec 2026-10-03 H): in a workspace view of Templates / Shortcuts / Tags /
   // Rules / Memory, also list the global rows. ONE remembered choice shared by every list that offers it.
   // Additive on v1, same `.default()` reasoning as above; on by default — "what applies to me here".
@@ -254,6 +269,7 @@ export const SettingsPatchSchema = z
     shellPaneRatio: ShellPaneRatioSchema,
     terminalScheme: TerminalSchemeSchema,
     terminalMenuTrigger: TerminalMenuTriggerSchema,
+    terminalLineHeight: TerminalLineHeightSchema,
     includeGlobal: z.boolean(),
     railCollapsed: z.boolean(),
     showAllTagsByWorkspace: ShowAllTagsByWorkspaceSchema,
@@ -288,6 +304,7 @@ export const DEFAULT_SETTINGS: Settings = {
   shellPaneRatio: DEFAULT_SHELL_PANE_RATIO,
   terminalScheme: DEFAULT_TERMINAL_SCHEME,
   terminalMenuTrigger: DEFAULT_TERMINAL_MENU_TRIGGER,
+  terminalLineHeight: DEFAULT_TERMINAL_LINE_HEIGHT,
   includeGlobal: true,
   railCollapsed: false,
   showAllTagsByWorkspace: {},
