@@ -41,6 +41,9 @@ interface ChatStore {
   /** Asks for the newest page: pulls in Chat mode, else only marks the view `stale`. */
   ask(key: string): void
   setMode(key: string, mode: ChatMode): void
+  /** The session left (no card for the terminal): a pending `stale` or `dirty` is dropped, so
+   *  nothing more is pulled for it (M1 "left"). */
+  markLeft(key: string): void
   /** `Show more`: the page before the held `earlier`. */
   showMore(key: string): void
   close(key: string): void
@@ -87,7 +90,11 @@ export const useChatStore = create<ChatStore>((set, get) => {
       (page) => {
         const held = current(key, link.id)
         if (held === undefined) return
-        newestSettled(key, link.id, { ...mergeNewest(held, page), phase: 'shown', failure: null })
+        const merged = mergeNewest(held, page)
+        // A replace moves the held cursor: a Show more in flight is dropped when it settles.
+        const earlierReset: Partial<ChatEntry> =
+          merged.earlier === held.earlier ? {} : { earlierPhase: 'idle', earlierFailure: null }
+        newestSettled(key, link.id, { ...merged, ...earlierReset, phase: 'shown', failure: null })
       },
       (error: unknown) => {
         const held = current(key, link.id)
@@ -105,8 +112,16 @@ export const useChatStore = create<ChatStore>((set, get) => {
     else pullNewest(key)
   }
 
-  function earlierFailed(key: string, id: object, error: unknown): void {
+  /** The entry while the Show more asked with `asked` still counts: same session, same held
+   *  cursor (M2: once M1 replaces all, a pending earlier settle is dropped). */
+  function earlierCurrent(key: string, id: object, asked: Held): ChatEntry | undefined {
     const entry = current(key, id)
+    const same = entry?.sessionId === asked.sessionId && entry.earlier === asked.earlier
+    return same ? entry : undefined
+  }
+
+  function earlierFailed(key: string, id: object, asked: Held, error: unknown): void {
+    const entry = earlierCurrent(key, id, asked)
     if (entry === undefined) return
     if (error instanceof RpcError && error.code === 'cursor_stale') {
       // A dead cursor is never offered again; the newest page decides what is held (E3).
@@ -150,6 +165,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       patch(key, { mode })
       if (mode === 'chat' && entry.stale) pullNewest(key)
     },
+    markLeft: (key) => patch(key, { stale: false, dirty: false }),
     showMore: (key) => {
       const entry = get().entries[key]
       const link = links.get(key)
@@ -159,11 +175,11 @@ export const useChatStore = create<ChatStore>((set, get) => {
       patch(key, { earlierPhase: 'loading', earlierFailure: null })
       loadChatPage(link.client, entry.target, cursor).then(
         (page) => {
-          const held = current(key, link.id)
+          const held = earlierCurrent(key, link.id, entry)
           if (held === undefined) return
           patch(key, { ...mergeEarlier(held, page, cursor), earlierPhase: 'idle' })
         },
-        (error: unknown) => earlierFailed(key, link.id, error)
+        (error: unknown) => earlierFailed(key, link.id, entry, error)
       )
     },
     close: (key) => {
