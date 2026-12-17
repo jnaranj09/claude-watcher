@@ -1,5 +1,5 @@
-// Where the phone is: the session list, one session's terminal, the Past sessions screen, one Past session read as a chat, or the
-// share screen with the files another app shared (mockup E). View-state only.
+// Where the phone is: the session list, one session's terminal, the Past sessions screen, one Past
+// session read as a chat, or the share screen with the files another app shared (mockup E). View-state only.
 // `claudewatcher://terminal/<terminalId>` (what an alert's tap opens) goes to the terminal.
 // Each terminal keeps its Chat or Terminal mode for the app's life (not saved; spec 2026-12-16
 // "Phone" Mode, D26): opening it again, from the list or an alert, shows the kept mode.

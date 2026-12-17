@@ -1,8 +1,8 @@
 // A Past session read in the Chat view (spec 2026-12-16 "Phone" Past read; D21, D22, R9): the top
 // bar names the record and its end time, the body is `ChatView` of `{ kind: 'past', id }`, and
-// `Open` resumes the record on the desktop through the Past screen's own path (`openPastSession`,
-// its refusal lines, `already_open` to the live card's terminal). A past target is read once when
-// the screen opens: no live updates. Back goes to the Past sessions list.
+// `Open` (in the top bar) resumes the record on the desktop through the Past screen's own path
+// (`openPastSession`, its refusal lines, `already_open` to the live card's terminal). A past target
+// is read once when the screen opens: no live updates. Back goes to the Past sessions list.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { View } from 'react-native'
 import type { ChatTarget } from '@shared/remote/chat'
@@ -22,7 +22,6 @@ import { Banner } from '../ui/Banner'
 import { Button } from '../ui/Button'
 import { TopBar } from '../ui/TopBar'
 import { useColors } from '../ui/theme'
-import { space } from '../ui/tokens'
 import { chatKey, useChatStore } from './chatStore'
 import { ChatView } from './ChatView'
 
@@ -82,14 +81,14 @@ export function PastChatScreen({
         title={title}
         subtitle={WORDS.pastSessionEnded(relativeEnded(endedAt, now))}
         leading={{ icon: backPng, label: WORDS.backToSessions, onPress: openPast }}
+        trailingNode={
+          <Button label={WORDS.open} variant="tonal" busy={opening.busy} onPress={open} />
+        }
       />
       <ConnectionBanner />
       {refusal !== null ? <Banner tone="error" lines={[refusal]} /> : null}
       <View style={{ flex: 1 }}>
         <ChatView target={target} />
-      </View>
-      <View style={{ padding: space.lg, alignItems: 'center' }}>
-        <Button label={WORDS.open} variant="tonal" busy={opening.busy} onPress={open} />
       </View>
     </View>
   )
