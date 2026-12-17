@@ -110,8 +110,8 @@ control; a screen composes them and lays them out with `View`.
     TalkBack), so its `view`, and so the desktop pty size, never changes by a mode switch.
   - While Chat shows, input is blocked at `send` (`TerminalScreen`), and switching to Chat closes
     the compose box's keyboard and sends the terminal page a `blur` (`TerminalView` `covered`), so
-    no key reaches the pty. Allow and Deny do not show in Chat; the status row's `Terminal` button
-    hands the operator back to the terminal. Sensor: `mobile/src/chat/ChatView.readOnly.test.tsx`.
+    no key reaches the pty. Allow and Deny do not show in Chat; on a Needs-you row only, the status
+    row's `Terminal` button hands the operator back to the terminal. Sensor: `mobile/src/chat/ChatView.readOnly.test.tsx`.
   - The status row reads the card of the terminal's last session (`selectByTerminal`) through
     `sessionStatusLine`, the helper the screen's subtitle reads, so a `/clear` never shows two
     sessions. While the desktop does not answer, it shows the grey line with no live mark.

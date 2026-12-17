@@ -505,7 +505,7 @@ Landed walks today:
   holds an empty arm, and `audio/attentionSound.ts` and `terminal/EmbeddedTerminal.tsx` each hold
   a comment-only one; its migration step gives the empty arm a `code=` log (or a comment and a
   list entry) and logs or lists the comment-only arms.
-  Quiet drops are also listed elsewhere: the quiet rows of `zod-boundaries.md` and the two
+  Quiet drops are also listed elsewhere: the quiet rows of `zod-boundaries.md` and the quiet
   transcript readers: the tail, `hooks/transcriptSignal.ts`, drops a line that fails
   `TranscriptEntrySchema` with no log, and memory's reader, `memory/extract/transcriptReader.ts`,
   drops a line that is not JSON or fails `TranscriptEntrySchema` with no log, both because the
