@@ -11,14 +11,18 @@ import { Text } from '../ui/Text'
 export interface LinkSheetProps {
   url: URL
   onClose: () => void
+  /** The line to show when no app takes the URL (`Could not open the link.`); the sheet is closed. */
+  onFailed: (line: string) => void
 }
 
-export function LinkSheet({ url, onClose }: LinkSheetProps): React.JSX.Element {
+export function LinkSheet({ url, onClose, onFailed }: LinkSheetProps): React.JSX.Element {
   const open = (): void => {
     onClose()
     Linking.openURL(url.href).catch(() => {
-      // No app took the URL: the sheet is already closed, and the URL is never logged.
+      // No app took the URL: the sheet is already closed, so the view's Banner says so. The URL is
+      // never logged.
       console.warn('[claude-watcher][chat] code=chat_link_open_failed')
+      onFailed(WORDS.linkOpenFailed)
     })
   }
   return (

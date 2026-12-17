@@ -234,6 +234,8 @@ export const REMOTE_TERMS = {
   copyTooLarge: 'Too long to copy from the phone.',
   /** The link sheet's action; the sheet shows the parsed host and URL. */
   openLink: 'Open link',
+  /** No app on the phone took the link's URL (`Linking.openURL` rejected). */
+  linkOpenFailed: 'Could not open the link.',
   /** The Past row's Read button (TalkBack), same shape as `Tags: <name>`. */
   readSession: (name: string): string => `Read: ${name}`,
   /** The past chat's top bar subtitle; `ended` is the Past row's own date text. */

@@ -3,8 +3,8 @@
 // `blocksCut`, and its Copy), a tool fold (names only, never output) or a marker line.
 //
 // An answer's Copy copies `raw`, or, when `cut`, the whole text from `chat.item` (at most
-// `CHAT_COPY_MAX`, main refuses more with `too_large`). A failed copy's line goes to
-// `onCopyFailed` (the view's Banner). The link sheet lives here, mounted only while a link is
+// `CHAT_COPY_MAX`, main refuses more with `too_large`). A failed copy's line, and a link no app
+// opened, go to `onCopyFailed` (the view's Banner). The link sheet lives here, mounted only while a link is
 // picked.
 import { useState } from 'react'
 import { View } from 'react-native'
@@ -54,7 +54,9 @@ function AnswerView({ item, target, onCopyFailed }: ChatItemViewProps & { item: 
           onFailed={onCopyFailed}
         />
       </View>
-      {link !== null ? <LinkSheet url={link} onClose={() => setLink(null)} /> : null}
+      {link !== null ? (
+        <LinkSheet url={link} onClose={() => setLink(null)} onFailed={onCopyFailed} />
+      ) : null}
     </View>
   )
 }

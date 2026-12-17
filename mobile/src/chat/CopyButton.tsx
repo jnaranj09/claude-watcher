@@ -1,7 +1,8 @@
 // Copy on one chat message or code block (spec 2026-12-16 "Phone" Copy, machine M3; I1, I14).
 // `getText` returns the text to copy byte for byte: a string held on the phone, or a promise (a cut
-// message's `chat.item`), during which the button is busy. After a copy the label is `✓ Copied`
-// for `COPIED_MS`, then `Copy`; no haptic (D46). A refusal, a timeout or a clipboard failure hands
+// message's `chat.item`). The button is busy, and takes no press, from the tap until the copy ends.
+// After a copy the label is `✓ Copied` (TalkBack: `Copied`) for `COPIED_MS`, then `Copy`; no
+// haptic (D46). A refusal, a timeout or a clipboard failure hands
 // its one line to `onFailed` (the view's Banner) and the button goes back to `Copy`. Once the
 // button is gone (its item left the list), a late answer is dropped: nothing is copied or shown.
 //
@@ -23,14 +24,15 @@ export const COPIED_MS = 2000
 
 export interface CopyButtonProps {
   getText: () => string | Promise<string>
-  /** The TalkBack name. */
+  /** The TalkBack name while it offers a copy; after a copy it is `Copied`, as the label says. */
   label: string
   /** The line to show for a failed copy (`Too long to copy from the phone.` or `Could not copy.`). */
   onFailed: (line: string) => void
   testID?: string
 }
 
-type Phase = 'idle' | 'fetching' | 'copied'
+/** M3's Fetching, held for a held-text copy too (the clipboard write is async). */
+type Phase = 'idle' | 'copying' | 'copied'
 
 /** The line for a failed copy: `too_large` has its own, everything else is `Could not copy.`. */
 function failureLine(error: unknown): string {
@@ -48,6 +50,8 @@ export function CopyButton({
   const c = useColors()
   const [phase, setPhase] = useState<Phase>('idle')
   const alive = useRef(true)
+  /** A copy runs: a second tap before the first re-render must not start another. */
+  const running = useRef(false)
   useEffect(() => {
     alive.current = true
     return () => {
@@ -62,10 +66,10 @@ export function CopyButton({
   }, [phase])
 
   const copy = async (): Promise<void> => {
+    running.current = true
+    setPhase('copying')
     try {
-      const held = getText()
-      if (typeof held !== 'string') setPhase('fetching')
-      const text = await held
+      const text = await getText()
       if (!alive.current) return
       if (!(await Clipboard.setStringAsync(text))) throw new Error('copy_refused')
       if (!alive.current) return
@@ -78,18 +82,20 @@ export function CopyButton({
       )
       setPhase('idle')
       onFailed(failureLine(error))
+    } finally {
+      running.current = false
     }
   }
 
-  const busy = phase === 'fetching'
+  const busy = phase === 'copying'
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={phase === 'copied' ? WORDS.copied : label}
       accessibilityState={{ disabled: busy, busy }}
       disabled={busy}
       onPress={() => {
-        if (phase === 'idle') void copy()
+        if (phase === 'idle' && !running.current) void copy()
       }}
       testID={testID}
       style={({ pressed }) => ({
