@@ -18,6 +18,7 @@ import { releasePickedCopy } from './src/connection/files'
 import { loadSaved, savedDisk, writeSaved } from './src/connection/savedFiles'
 import { useConnectionStore } from './src/connection/state'
 import { clearPairing, loadPairing } from './src/connection/tokenStore'
+import { bindChat } from './src/chat/chatBinding'
 import { bindBoard } from './src/screens/boardBinding'
 import { ClientProvider } from './src/screens/ClientContext'
 import { setCopyReleaser } from './src/screens/composeModel'
@@ -71,6 +72,7 @@ export function App(): React.JSX.Element {
     // A file another app shared: on start, and below each time the app is back in the foreground.
     void takeShares(filesNative)
     const unbind = bindBoard(client)
+    const unbindChat = bindChat(client)
     void loadPairing().then((pairing) => {
       if (pairing === null) client.disconnect()
       else {
@@ -96,6 +98,7 @@ export function App(): React.JSX.Element {
       disposed = true
       stopPersist()
       unbind()
+      unbindChat()
       unwatchShare()
       appState.remove()
       link.remove()
