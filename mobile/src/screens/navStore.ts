@@ -1,4 +1,4 @@
-// Where the phone is: the session list, one session's terminal, the Past sessions screen, or the
+// Where the phone is: the session list, one session's terminal, the Past sessions screen, one Past session read as a chat, or the
 // share screen with the files another app shared (mockup E). View-state only.
 // `claudewatcher://terminal/<terminalId>` (what an alert's tap opens) goes to the terminal.
 // Each terminal keeps its Chat or Terminal mode for the app's life (not saved; spec 2026-12-16
@@ -11,6 +11,7 @@ export type Route =
   | { name: 'list' }
   | { name: 'terminal'; terminalId: string }
   | { name: 'past' }
+  | { name: 'pastChat'; id: string; title: string; endedAt: number }
   | { name: 'share'; files: SharedFile[] }
 
 /** A terminal never switched shows its terminal (the default until F18). */
@@ -26,6 +27,8 @@ interface NavStore {
   open(terminalId: string): void
   /** The Past sessions screen; `back()` returns to the list. */
   past(): void
+  /** One Past session read in the Chat view; `past()` returns to the list. */
+  pastChat(id: string, title: string, endedAt: number): void
   back(): void
   /** Shows the share screen; a share that arrives while it shows adds its files. */
   share(files: SharedFile[]): void
@@ -43,6 +46,7 @@ export const useNavStore = create<NavStore>((set, get) => ({
   modeFor: (terminalId) => get().modes[terminalId] ?? DEFAULT_MODE,
   open: (terminalId) => set({ route: { name: 'terminal', terminalId } }),
   past: () => set({ route: { name: 'past' } }),
+  pastChat: (id, title, endedAt) => set({ route: { name: 'pastChat', id, title, endedAt } }),
   back: () => set({ route: { name: 'list' } }),
   share: (files) =>
     set((s) => {

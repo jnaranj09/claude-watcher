@@ -1,6 +1,6 @@
 ---
 flow: phone-tags
-checked: 2026-12-17 — the `past.changed` window moved out of remoteSession into `coalescer.ts` (keyed, same timing; node coalesce); earlier, tagToggleContext added (the tag write binding, moved out of index.ts; node bind); TagChip reads its × TalkBack name from removeTagFilterLabel; tagWriteAnswer takes TagWriteRefusal from schemas/tag.ts; covers gain the phone tag stores, checklist, sheet, CheckRow, TagChip, tag colours and changeEmitter
+checked: 2026-12-17 — PastChatScreen (a Past row's Read button; reads the record in the Chat view, no tag or push path touched; covers gains it); earlier, the `past.changed` window moved out of remoteSession into `coalescer.ts` (keyed, same timing; node coalesce); earlier, tagToggleContext added (the tag write binding, moved out of index.ts; node bind); TagChip reads its × TalkBack name from removeTagFilterLabel; tagWriteAnswer takes TagWriteRefusal from schemas/tag.ts; covers gain the phone tag stores, checklist, sheet, CheckRow, TagChip, tag colours and changeEmitter
 covers:
   - src/main/remote/coalescer.ts
   - src/main/remote/commands/sessionsTag.ts
@@ -12,6 +12,7 @@ covers:
   - mobile/src/screens/pastStore.ts
   - mobile/src/screens/TagChecklist.tsx
   - mobile/src/screens/PastTagsSheet.tsx
+  - mobile/src/chat/PastChatScreen.tsx
   - mobile/src/ui/CheckRow.tsx
   - mobile/src/ui/TagChip.tsx
   - mobile/src/ui/tagColors.ts

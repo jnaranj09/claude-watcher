@@ -23,6 +23,7 @@ import { bindBoard } from './src/screens/boardBinding'
 import { ClientProvider } from './src/screens/ClientContext'
 import { setCopyReleaser } from './src/screens/composeModel'
 import { hydrateSaved, persistSaved, setFilesNative } from './src/screens/offersStore'
+import { PastChatScreen } from './src/chat/PastChatScreen'
 import { PairingScreen } from './src/screens/PairingScreen'
 import { PastSessionsScreen } from './src/screens/PastSessionsScreen'
 import { SessionListScreen } from './src/screens/SessionListScreen'
@@ -119,6 +120,8 @@ export function App(): React.JSX.Element {
     screen = <TerminalScreen key={route.terminalId} terminalId={route.terminalId} />
   else if (route.name === 'share') screen = <ShareScreen files={route.files} />
   else if (route.name === 'past') screen = <PastSessionsScreen />
+  else if (route.name === 'pastChat')
+    screen = <PastChatScreen id={route.id} title={route.title} endedAt={route.endedAt} />
   else screen = <SessionListScreen />
 
   // Each screen is one keyed `Animated.View` (D7). The first screen does not animate in; a later one
