@@ -7,11 +7,12 @@
 //   line claude is still writing, or the tail of a line a forged offset cuts) are never handed over.
 // - A line over `lineMax` bytes is never held: its bytes are dropped as they come, the reader skips
 //   to its start and reports `{ offset, oversize: true }`.
-// - At most `readMax` bytes in all. When the budget ends inside an oversize line, that line is still
-//   reported, at the lowest offset read (its start is at or before it; the adapter stops at an
-//   oversize line either way). When it ends inside a normal line, the lines just end: the page
-//   service gives the adapter a smaller budget, so the adapter stops on its own budget first
-//   (`chatPage.ts`).
+// - At most `readMax` bytes in all, the skipped unterminated tail included. When the budget ends
+//   inside an oversize line, that line is still reported, at the lowest offset read (its start is
+//   at or before it; the adapter stops at an oversize line either way). When it ends inside a
+//   normal line, the lines just end. The page service sizes the adapter's budget so that, except
+//   for a newest page whose unterminated tail is several MiB, the adapter stops on its own budget
+//   first (the exact guarantee: `chatPage.ts`, "Read budget").
 // - A read that returns fewer bytes than asked (the file shrank under it) ends the lines.
 import { open, stat } from 'node:fs/promises'
 import type { ChatLine } from './chatAdapter'

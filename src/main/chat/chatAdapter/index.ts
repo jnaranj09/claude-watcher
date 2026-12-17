@@ -88,7 +88,8 @@ interface State {
   started: boolean
   /** Bytes of lines seen this page. */
   consumed: number
-  /** The start offset of the line seen last (the exclusive end of the next one). */
+  /** The start offset of the line seen last (the exclusive end of the next one); seeded with
+   *  `start.from` when given. */
   prevStart: number | null
   /** Picked items, newest first. */
   picked: LineItem[]
@@ -270,17 +271,21 @@ function lexAll(picked: readonly LineItem[], opts: PageOpts): ChatItem[] {
   })
 }
 
-/** One page of the current branch from `lines` (newest first); `start.uuid` null = the newest line. */
+/** One page of the current branch from `lines` (newest first); `start.uuid` null = the newest line.
+ *  `start.from`: the offset the reader started at. Given, the first line's size runs up to it, so
+ *  bytes the reader read past that line's end (an unterminated tail it skipped) count against
+ *  `readMax` the way the reader counted them. Absent, the first line is taken to end at its
+ *  newline. */
 export async function buildPage(
   lines: AsyncIterable<ChatLine>,
-  start: { uuid: string | null },
+  start: { uuid: string | null; from?: number },
   opts: PageOpts
 ): Promise<AdapterPage> {
   const st: State = {
     want: start.uuid,
     started: false,
     consumed: 0,
-    prevStart: null,
+    prevStart: start.from ?? null,
     picked: [],
     bytes: PAGE_ENVELOPE_BYTES,
     fold: null,

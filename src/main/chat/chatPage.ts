@@ -9,9 +9,15 @@
 // that also holds text, R8), the same offset grammar: no line STARTS at that offset carrying that
 // uuid → `item_stale`; not an answer → `invalid_request`; over `CHAT_COPY_MAX` → `too_large`.
 //
-// Read budget: the reader may read `CHAT_PAGE_READ_MAX` bytes; the adapter gets that minus one
-// line and one chunk, so it always stops on its own budget (a non-null `earlier`) before the reader
-// could run dry inside a line it needs (`chatReader.ts`).
+// Read budget: the reader may read `CHAT_PAGE_READ_MAX` bytes; the adapter gets that minus
+// `CHAT_LINE_MAX` and `CHAT_CHUNK_BYTES`, and is told where the reader started (`from`), so it charges
+// every byte from there down to each line's start, an unterminated tail included, as the reader
+// does. To hand over the next line the reader needs at most what the adapter already accepted, plus
+// one line and its newline, rounded up to whole chunks: within the reader's budget, because that
+// budget is a whole number of chunks. So the adapter stops on its own budget (a non-null `earlier`)
+// before the reader runs dry, on every cursor page and on every newest page whose unterminated tail
+// plus newest line fit in the adapter's budget. Accepted residual: a tail of several MiB still being
+// written can leave the newest page with `gap: true, earlier: null` (or no lines at all).
 //
 // Caches: the read cache (LRU `CHAT_READ_CACHE_MAX`, keyed by path, size, mtime and cursor)
 // answers a repeated pull without reading; a page the lex budget left partly plain is not cached,
@@ -62,6 +68,20 @@ export interface ChatServiceDeps {
   lexCache: LexCache
   log(line: string): void
   readCacheMax?: number
+  /** The reader's limits; the caps by default (a test passes small ones). */
+  limits?: ReadLimits
+}
+
+export interface ReadLimits {
+  chunk: number
+  lineMax: number
+  readMax: number
+}
+
+const CAPS: ReadLimits = {
+  chunk: CHAT_CHUNK_BYTES,
+  lineMax: CHAT_LINE_MAX,
+  readMax: CHAT_PAGE_READ_MAX
 }
 
 export interface ChatService {
@@ -78,7 +98,7 @@ const MISSING: ChatRefusal = { ok: false, status: 409, code: 'transcript_missing
 const INTERNAL: ChatRefusal = { ok: false, status: 500, code: 'internal' }
 
 /** The adapter's read budget: the reader's, less the most one line and one chunk can overrun. */
-const ADAPTER_READ_MAX = CHAT_PAGE_READ_MAX - CHAT_LINE_MAX - CHAT_CHUNK_BYTES
+const adapterReadMax = (l: ReadLimits): number => l.readMax - l.lineMax - l.chunk
 
 const OFFSET = /^[0-9]{1,16}$/
 
@@ -148,34 +168,35 @@ function uuidOfLine(line: string): string | null {
 }
 
 /** The line that starts at `offset` (it must follow a newline or open the file), at most
- *  `CHAT_LINE_MAX` bytes; `stale` when no complete line starts there, `oversize` past the cap. */
+ *  `lineMax` bytes; `stale` when no complete line starts there, `oversize` past the cap. */
 async function readLineAt(
   fs: ChatFs,
-  path: string,
-  offset: number,
-  size: number
+  at: { path: string; offset: number; size: number },
+  limits: ReadLimits
 ): Promise<{ text: string } | 'stale' | 'oversize'> {
+  const { path, offset, size } = at
   if (offset >= size) return 'stale'
   if (offset > 0 && (await fs.read(path, offset - 1, 1))[0] !== 0x0a) return 'stale'
   const pieces: Buffer[] = []
-  let at = offset
-  while (at < size && at - offset <= CHAT_LINE_MAX) {
-    const buf = await fs.read(path, at, Math.min(CHAT_CHUNK_BYTES, size - at))
+  let pos = offset
+  while (pos < size && pos - offset <= limits.lineMax) {
+    const buf = await fs.read(path, pos, Math.min(limits.chunk, size - pos))
     if (buf.length === 0) return 'stale'
     const nl = buf.indexOf(0x0a)
-    if (nl >= 0 && at - offset + nl <= CHAT_LINE_MAX) {
+    if (nl >= 0 && pos - offset + nl <= limits.lineMax) {
       pieces.push(buf.subarray(0, nl))
       return { text: Buffer.concat(pieces).toString('utf8') }
     }
     pieces.push(buf)
-    at += buf.length
+    pos += buf.length
   }
-  return at - offset > CHAT_LINE_MAX ? 'oversize' : 'stale'
+  return pos - offset > limits.lineMax ? 'oversize' : 'stale'
 }
 
 export function createChatService(deps: ChatServiceDeps): ChatService {
   const { source, fs, log } = deps
   const reads = createLru<string, ChatPage>(deps.readCacheMax ?? CHAT_READ_CACHE_MAX)
+  const limits = deps.limits ?? CAPS
 
   /** A read failure: ENOENT drops the cached path and answers no file; else `internal`. */
   function readFailed(e: unknown, sessionId: string): ChatRefusal {
@@ -193,16 +214,12 @@ export function createChatService(deps: ChatServiceDeps): ChatService {
     start: { offset: number; uuid: string | null }
   ): Promise<AdapterPage> {
     let lexFailed = 0
-    const lines = readBackward(fs, path, start.offset, {
-      chunk: CHAT_CHUNK_BYTES,
-      lineMax: CHAT_LINE_MAX,
-      readMax: CHAT_PAGE_READ_MAX
-    })
+    const lines = readBackward(fs, path, start.offset, limits)
     const page = await buildPage(
       lines,
-      { uuid: start.uuid },
+      { uuid: start.uuid, from: start.offset },
       {
-        readMax: ADAPTER_READ_MAX,
+        readMax: adapterReadMax(limits),
         pageBytesMax: CHAT_PAGE_BYTES_MAX,
         seams: { lexer: deps.lexer, clock: deps.clock, lexCache: deps.lexCache },
         onSkipped: (n) => log(`${chatLogLine('chat_lines_skipped', sessionId)} count=${n}`),
@@ -243,7 +260,7 @@ export function createChatService(deps: ChatServiceDeps): ChatService {
     id: { offset: number; uuid: string; fold: boolean }
   ): Promise<ChatItemOutcome> {
     const size = await fs.size(path)
-    const line = await readLineAt(fs, path, id.offset, size)
+    const line = await readLineAt(fs, { path, offset: id.offset, size }, limits)
     if (line === 'stale') return ITEM_STALE
     if (line === 'oversize') return TOO_LARGE
     if (uuidOfLine(line.text) !== id.uuid) return ITEM_STALE

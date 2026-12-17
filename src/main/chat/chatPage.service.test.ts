@@ -2,7 +2,8 @@
 // `chatPage.ts`, `chatReader.ts`, M4): the read cache answers a repeated pull without reading, but
 // never keeps a page the lex budget left partly plain; a read that gets ENOENT drops the cached
 // path; an item id must name a line START; the reader never hands over an unterminated last line
-// and reports an oversize line at its start; `nodeChatFs` reads a real file.
+// and reports an oversize line at its start; `nodeChatFs` reads a real file; the newest page counts
+// an unterminated tail against the read budget, so a large tail never turns into a false gap.
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,7 +12,7 @@ import { CHAT_PAGE_LEX_MS, type ChatItem } from '../../shared/remote/chat'
 import type { TranscriptLocation } from '../pty/claudeTranscript'
 import { createLexCache } from './chatAdapter'
 import { Lexer } from './chatAdapter/marked'
-import { createChatService } from './chatPage'
+import { createChatService, type ReadLimits } from './chatPage'
 import { nodeChatFs, readBackward, type ChatFs } from './chatReader'
 import { createChatSource } from './chatSource'
 import {
@@ -30,7 +31,7 @@ const pathFor = (id: string): string => `/cfg/projects/-work/${id}.jsonl`
 function rig(
   id: string,
   files: Map<string, Buffer>,
-  opts: { clock?: () => number; fs?: ChatFs } = {}
+  opts: { clock?: () => number; fs?: ChatFs; limits?: ReadLimits } = {}
 ): { service: ReturnType<typeof createChatService>; located: string[] } {
   const located: string[] = []
   const source = createChatSource({
@@ -50,7 +51,8 @@ function rig(
     lexer: (src: string) => new Lexer().lex(src),
     clock: opts.clock ?? (() => 0),
     lexCache: createLexCache(),
-    log: () => undefined
+    log: () => undefined,
+    ...(opts.limits === undefined ? {} : { limits: opts.limits })
   })
   return { service, located }
 }
@@ -122,6 +124,32 @@ describe('a read that gets ENOENT', () => {
     gone = false
     expect(await service.page({ kind: 'past', id })).toMatchObject({ ok: true })
     expect(located).toHaveLength(2)
+  })
+})
+
+describe('the newest page with an unterminated tail', () => {
+  it('lines near the line cap plus a large unterminated tail still answer earlier, not a gap', async () => {
+    // Small limits: the adapter's budget is 4096 - 1024 - 64 = 3008 bytes.
+    const limits = { chunk: 64, lineMax: 1024, readMax: 4096 }
+    const id = nextUuid()
+    const overhead =
+      assistantText('a'.repeat(10), { parentUuid: nextUuid(), sessionId: id }).line.length - 10
+    const text = 'a'.repeat(1000 - overhead) // each answer line is 1000 bytes, under lineMax
+    const lines = chain(
+      (p) => user('go', { parentUuid: p, sessionId: id }),
+      ...Array.from(
+        { length: 10 },
+        () => (p: string | null) => assistantText(text, { parentUuid: p, sessionId: id })
+      )
+    )
+    // A line claude is still writing: 600 bytes with no newline yet.
+    const file = transcriptOf(lines) + 'x'.repeat(600)
+    const files = new Map([[pathFor(id), Buffer.from(file)]])
+    const { service } = rig(id, files, { limits })
+    const out = await service.page({ kind: 'past', id })
+    expect(out).toMatchObject({ ok: true, body: { gap: false } })
+    expect((out as { body: { earlier: string | null } }).body.earlier).not.toBeNull()
+    expect(answersOf(out).length).toBeGreaterThan(0)
   })
 })
 
