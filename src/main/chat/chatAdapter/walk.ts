@@ -34,6 +34,8 @@ function stepOf(entry: TranscriptEntry): WalkStep {
     return logical === null ? { kind: 'broken' } : { kind: 'parent', uuid: logical }
   }
   if (entry.parentUuid === null) return { kind: 'start' }
+  // A missing `parentUuid` key (or one that is not a uuid) ends the walk as a gap on purpose:
+  // only an explicit null is the conversation's start (fail closed).
   const parent = uuidOf(entry.parentUuid)
   return parent === null ? { kind: 'broken' } : { kind: 'parent', uuid: parent }
 }

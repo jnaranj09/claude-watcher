@@ -10,6 +10,8 @@
 // - a line the walk cannot read (oversize: its uuid is unknown, so the walk cannot tell whether it
 //   is on the branch), a parent not in the lines, or no start line within the read budget →
 //   `gap: true`;
+// - a given `start.uuid` that no line carries before the lines run out → `stale: true` (also
+//   `gap: true`; the caller refuses it as `cursor_stale`, never shows it as a page);
 // - the read budget (`readMax`) or the page's byte cap → `earlier` = resume point
 //   `{ offset, uuid }`: the walk goes on at `uuid`, reading lines that END at or before `offset`
 //   (an exclusive end). Each page reads at least one line, so `earlier` always falls.
@@ -60,6 +62,10 @@ export interface AdapterPage {
   items: ChatItem[]
   earlier: Earlier | null
   gap: boolean
+  /** True only when `start.uuid` was given and no line carried it before the lines ran out (the
+   *  cursor names a line not in the file: Task 5's `cursor_stale`). False on a budget stop, an
+   *  oversize line before the start, and a found start whose parent is missing (those are pages). */
+  stale: boolean
 }
 
 /** Room kept for the page's own fields (`sessionId`, `earlier`, `gap`) around the items. */
@@ -78,6 +84,8 @@ interface Fold {
 interface State {
   /** The uuid the walk looks for next; null until the start line is found. */
   want: string | null
+  /** True once a line on the walk was found (the start line). */
+  started: boolean
   /** Bytes of lines seen this page. */
   consumed: number
   /** The start offset of the line seen last (the exclusive end of the next one). */
@@ -89,7 +97,7 @@ interface State {
   skipped: number
 }
 
-type Stop = { earlier: Earlier | null; gap: boolean }
+type Stop = { earlier: Earlier | null; gap: boolean; stale?: boolean }
 
 const jsonBytes = (v: unknown): number => Buffer.byteLength(JSON.stringify(v), 'utf8')
 
@@ -206,6 +214,7 @@ function onLine(st: State, line: ChatLine, end: number, pageBytesMax: number): S
   if (st.want === null && (parsed.uuid === null || parsed.sidechain)) return null
   if (parsed.uuid === null || (st.want !== null && parsed.uuid !== st.want)) return null
   st.want = parsed.uuid
+  st.started = true
   return onWalk(st, parsed, { offset: line.offset, end, uuid: parsed.uuid }, pageBytesMax)
 }
 
@@ -221,9 +230,10 @@ async function walkLines(lines: AsyncIterable<ChatLine>, st: State, opts: PageOp
     const stop = onLine(st, line, end, opts.pageBytesMax)
     if (stop !== null) return stop
   }
-  // The lines ran out: with nothing found, an empty conversation; else a parent not in the file.
+  // The lines ran out: with nothing found, an empty conversation; a given start never found, a
+  // stale cursor; else a parent not in the file.
   flushFold(st)
-  return { earlier: null, gap: st.want !== null }
+  return { earlier: null, gap: st.want !== null, stale: st.want !== null && !st.started }
 }
 
 /** Lex the picked answers, newest first, under the page's lex budget (E17). */
@@ -261,6 +271,7 @@ export async function buildPage(
 ): Promise<AdapterPage> {
   const st: State = {
     want: start.uuid,
+    started: false,
     consumed: 0,
     prevStart: null,
     picked: [],
@@ -270,5 +281,10 @@ export async function buildPage(
   }
   const stop = await walkLines(lines, st, opts)
   if (st.skipped > 0) opts.onSkipped(st.skipped)
-  return { items: lexAll(st.picked, opts).reverse(), earlier: stop.earlier, gap: stop.gap }
+  return {
+    items: lexAll(st.picked, opts).reverse(),
+    earlier: stop.earlier,
+    gap: stop.gap,
+    stale: stop.stale === true
+  }
 }
