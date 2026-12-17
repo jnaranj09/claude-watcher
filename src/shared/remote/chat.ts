@@ -30,15 +30,13 @@ export const CHAT_CHUNK_BYTES = 64 * KIB
 export const CHAT_BLOCK_DEPTH_MAX = 8
 /** Blocks per item. */
 export const CHAT_BLOCKS_MAX = 400
-/** One answer's serialized `blocks` (R7); over it the item falls back to one paragraph.
- *  @public Used by the chat adapter (F17 Task 4); until then knip sees no consumer. */
+/** One answer's serialized `blocks` (R7); over it the item falls back to one paragraph. */
 export const CHAT_BLOCKS_JSON_MAX = 32 * KIB
 /** Read handles kept open. */
 export const CHAT_READ_CACHE_MAX = 8
 /** Resolved transcript paths kept. */
 export const CHAT_PATH_CACHE_MAX = 200
-/** Bumped when the adapter's lexing output changes, so cached blocks are dropped.
- *  @public Used by the chat adapter (F17 Task 4); until then knip sees no consumer. */
+/** Bumped when the adapter's lexing output changes, so cached blocks are dropped. */
 export const CHAT_ADAPTER_VERSION = 1
 /** The `chat.changed` window per socket and terminal; equals `PAST_CHANGED_WINDOW_MS` (sensor:
  *  `remoteSession.chatChanged.test.ts`). */

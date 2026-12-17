@@ -1,7 +1,7 @@
 // The claude TRANSCRIPT-LINE adapter — the second external Zod boundary of the app.
 //
 // Claude Code appends one JSON object per line to the session transcript named by every
-// hook payload's `transcript_path`. The app reads that file for two things:
+// hook payload's `transcript_path`. The app reads that file for three things:
 //
 //   1. THE TURN WAS INTERRUPTED (PROBE-VERIFIED on claude 2.1.250, 2026-08-27). Pressing
 //      Esc emits NO hook at all — not `Stop`, not `Notification`, nothing, not even after
@@ -9,10 +9,14 @@
 //      instant it happens (`hooks/transcriptSignal.ts`).
 //   2. SAVING MEMORY FROM A SESSION (memory phase 2): the conversation itself — prompts,
 //      tool calls and tool results — read past the bytes already saved.
+//   3. THE PHONE CHAT VIEW (F17, `src/main/chat/chatAdapter/`): the current branch of the
+//      conversation as chat items, walked backward through `parentUuid` (across a compaction
+//      through the boundary's `logicalParentUuid`). That reader COUNTS what it skips and logs
+//      only the count (`code=chat_lines_skipped count=<n>`), never a value.
 //
 // FAIL-CLOSED, DROP-QUIETLY. A transcript holds many entry types the app does not care
-// about, so an unparseable or uninteresting line is simply DROPPED — it yields no signal
-// and never poisons the session. That is the fail-closed posture for this boundary: the
+// about, so an unparseable or uninteresting line is simply DROPPED (the chat view counts
+// its drops, item 3) — it yields no signal and never poisons the session. That is the fail-closed posture for this boundary: the
 // worst case is a missed signal, never a wrong one, and never a crash.
 //
 // NEVER-LOG-THE-VALUE, EMPHATICALLY. This file is the most sensitive input in the app: a
@@ -24,14 +28,14 @@ import { z } from 'zod'
 
 /**
  * One transcript line: the fields the interrupt watcher reads, plus the keys saving memory from
- * a session reads (memory phase 2).
+ * a session reads (memory phase 2) and the keys the chat view's walk reads (F17).
  *
  * `message.content` is POLYMORPHIC — a plain string for simple messages, an array of
  * parts (`{ type, text }`) for structured ones. Both observed live; accept both and do
  * NOT narrow to one. `.passthrough()` throughout so claude's many other fields ride along
  * untouched and a new entry type never fails the line.
  *
- * The memory keys are LOOSE on purpose (`z.unknown().optional()`): no new key can fail a line,
+ * The memory and chat keys are LOOSE on purpose (`z.unknown().optional()`): no new key can fail a line,
  * so the interrupt watcher never loses one to them. Their reader narrows each key where it reads
  * it, and skips a part or line whose key has another type there, never here.
  */
@@ -60,6 +64,10 @@ export const TranscriptEntrySchema = z
     isCompactSummary: LooseKey,
     promptSource: LooseKey,
     toolUseResult: LooseKey,
+    parentUuid: LooseKey,
+    logicalParentUuid: LooseKey,
+    subtype: LooseKey,
+    isApiErrorMessage: LooseKey,
     message: z
       .object({
         content: z.union([z.string(), z.array(ContentPartSchema)]).optional()
