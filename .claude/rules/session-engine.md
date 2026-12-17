@@ -42,13 +42,17 @@ session truth (`state.md`); every input is parsed at one boundary (`zod-boundari
   (`hub.onRaised`) and every desktop reminder of it (`hub.onReminded`: name, tool and wait only,
   fed before the desktop viewing gate; spec 2026-12-15). The two alert feeds (`onRaised`,
   `onReminded`) have no viewing rule: the phone skips only the terminal it views, and sends both
-  as the same `alert` frame. The desktop alert
+  as the same `alert` frame. The phone's Chat view gets a fourth feed, `hub.onTranscriptGrow`
+  (a session's transcript tail read bytes, or found bytes at attach; never content), and a
+  yes/no, `hub.transcriptGrown(id)` (cleared on that id's `session.removed`, so a `/clear` keeps
+  the new id's); each socket turns it into `chat.changed` per terminal (spec 2026-12-16). The desktop alert
   SOUND (the raise pushed to the window) is silent while the phone views that session
   (`isViewedAnywhere`); the desktop POPUP keeps the desktop rule (`isViewingSession`). A subscriber
   that throws is contained (`code=feed_subscriber_threw`). Alerts are not queued for a phone that is
   offline: its `state.snapshot` after `welcome` shows what is in Needs you. Sensor:
   `src/main/hub/soundGate.test.ts`, `src/main/hub/remoteFeed.test.ts`,
-  `src/main/hub/remoteFeed.reminders.test.ts`, `src/main/hub/remoteFeed.viewing.test.ts`.
+  `src/main/hub/remoteFeed.reminders.test.ts`, `src/main/hub/remoteFeed.viewing.test.ts`,
+  `src/main/chat/transcriptGrow.wiring.test.ts`, `src/main/remote/remoteSession.chatChanged.test.ts`.
 
 - **Min claude 2.1.245, checked at launch** (`pty/claudeVersion.ts`, `MIN_CLAUDE_VERSION` in
   `src/shared/launch/`). Spawn passes `--session-id`, `-n`, `--settings`; an older claude rejects
