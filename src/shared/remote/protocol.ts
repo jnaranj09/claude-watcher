@@ -17,7 +17,7 @@ import { TagSchema } from '../schemas/tag'
  * the desktop's own `protocolVersion` and `appVersion`, so the phone can tell which side is older
  * and which app to update.
  */
-export const PROTOCOL_VERSION = 6
+export const PROTOCOL_VERSION = 7
 
 /** The most tags one `tags` frame carries (the store has no cap): main sends the first ones in the
  *  phone's draw order (global first, then each workspace's, catalog order) and logs the cut. */
@@ -62,12 +62,16 @@ export const REMOTE_ERROR_CODES = [
   'tag_not_found',
   'tag_out_of_scope',
   'store_write_failed',
+  // Chat view (spec 2026-12-16): a stale cursor or item id, a copy text over the cap.
+  'cursor_stale',
+  'item_stale',
+  'too_large',
   'internal'
 ] as const
 export type RemoteErrorCode = (typeof REMOTE_ERROR_CODES)[number]
 const CodeSchema = z.enum(REMOTE_ERROR_CODES)
 
-const TerminalIdSchema = z.string().min(1).max(200)
+export const TerminalIdSchema = z.string().min(1).max(200)
 /** The most a single `input` frame may carry (a paste). */
 export const INPUT_MAX = 256 * 1024
 /** Same bounds as `CH.terminalResize` (`schemas/terminal.ts`): a view outside them is a bad frame. */
@@ -236,6 +240,9 @@ export const MainFrameSchema = z.union([
   z.object({ type: z.literal('tags'), tags: z.array(TagSchema).max(TAGS_FRAME_MAX) }).strict(),
   // The Past store's listed records changed: the phone lists again. No payload (names and folders
   // are operator text); coalesced per socket in main.
-  z.object({ type: z.literal('past.changed') }).strict()
+  z.object({ type: z.literal('past.changed') }).strict(),
+  // A live session's transcript grew (spec 2026-12-16): no payload but the terminal; the phone
+  // pulls the newest chat page. Coalesced per socket and terminal in main.
+  z.object({ type: z.literal('chat.changed'), terminalId: TerminalIdSchema }).strict()
 ])
 export type MainFrame = z.infer<typeof MainFrameSchema>
