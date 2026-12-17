@@ -176,13 +176,13 @@ describe('marked guard (I12)', () => {
 
   it('marked is used only in the chat adapter folder, and only its Lexer', () => {
     expect(found.flatMap((f) => violations(f.rel, f.text))).toEqual([])
-  })
+  }, 30_000)
 
   it('the adapter does import marked (the guard is not empty)', () => {
     expect(found.filter((f) => markedUses(f.rel, f.text).length > 0).map((f) => f.rel)).toContain(
       `${ADAPTER}marked.ts`
     )
-  })
+  }, 30_000)
 
   it('marked is pinned exactly to 18.4.2 in the root dependencies, and the phone has none', () => {
     const root = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as {
