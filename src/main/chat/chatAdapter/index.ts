@@ -236,13 +236,20 @@ async function walkLines(lines: AsyncIterable<ChatLine>, st: State, opts: PageOp
   return { earlier: null, gap: st.want !== null, stale: st.want !== null && !st.started }
 }
 
+/** The lex cache's key for an answer: a new adapter version never reads an old entry. The page
+ *  service reads it too, to tell a page whose answers were all lexed (cacheable) from one the lex
+ *  budget left partly plain (`chatPage.ts`). */
+export function lexKeyOf(itemId: string): string {
+  return `${CHAT_ADAPTER_VERSION}:${itemId}`
+}
+
 /** Lex the picked answers, newest first, under the page's lex budget (E17). */
 function lexAll(picked: readonly LineItem[], opts: PageOpts): ChatItem[] {
   const { lexer, clock, lexCache } = opts.seams
   let spent = 0
   return picked.map((p): ChatItem => {
     if (p.kind === 'ready') return p.item
-    const key = `${CHAT_ADAPTER_VERSION}:${p.id}`
+    const key = lexKeyOf(p.id)
     let lexed: LexResult | undefined = lexCache.get(key)
     if (lexed === undefined && spent >= CHAT_PAGE_LEX_MS) {
       lexed = { blocks: plainBlocks(cutText(p.raw, CHAT_LEX_MAX).text), blocksCut: true }
