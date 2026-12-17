@@ -1,7 +1,10 @@
 // Where the phone is: the session list, one session's terminal, the Past sessions screen, or the
 // share screen with the files another app shared (mockup E). View-state only.
 // `claudewatcher://terminal/<terminalId>` (what an alert's tap opens) goes to the terminal.
+// Each terminal keeps its Chat or Terminal mode for the app's life (not saved; spec 2026-12-16
+// "Phone" Mode, D26): opening it again, from the list or an alert, shows the kept mode.
 import { create } from 'zustand'
+import type { ChatMode } from '../chat/chatStore'
 import type { SharedFile } from '../connection/filesNative'
 
 export type Route =
@@ -10,8 +13,16 @@ export type Route =
   | { name: 'past' }
   | { name: 'share'; files: SharedFile[] }
 
+/** A terminal never switched shows its terminal (the default until F18). */
+const DEFAULT_MODE: ChatMode = 'terminal'
+
 interface NavStore {
   route: Route
+  /** The mode each terminal was last switched to; a terminal not here is in `DEFAULT_MODE`. */
+  modes: Record<string, ChatMode>
+  /** Idempotent: setting the mode a terminal already has changes nothing. */
+  setMode(terminalId: string, mode: ChatMode): void
+  modeFor(terminalId: string): ChatMode
   open(terminalId: string): void
   /** The Past sessions screen; `back()` returns to the list. */
   past(): void
@@ -20,8 +31,16 @@ interface NavStore {
   share(files: SharedFile[]): void
 }
 
-export const useNavStore = create<NavStore>((set) => ({
+export const useNavStore = create<NavStore>((set, get) => ({
   route: { name: 'list' },
+  modes: {},
+  setMode: (terminalId, mode) =>
+    set((s) =>
+      (s.modes[terminalId] ?? DEFAULT_MODE) === mode
+        ? s
+        : { modes: { ...s.modes, [terminalId]: mode } }
+    ),
+  modeFor: (terminalId) => get().modes[terminalId] ?? DEFAULT_MODE,
   open: (terminalId) => set({ route: { name: 'terminal', terminalId } }),
   past: () => set({ route: { name: 'past' } }),
   back: () => set({ route: { name: 'list' } }),

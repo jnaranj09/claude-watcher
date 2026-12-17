@@ -17,6 +17,11 @@ import { dropEarlier, mergeEarlier, mergeNewest, type Held } from './merge'
 
 export type ChatMode = 'terminal' | 'chat'
 
+/** The entry key of a target: `live:<terminalId>` or `past:<id>`. */
+export function chatKey(target: ChatTarget): string {
+  return target.kind === 'live' ? `live:${target.terminalId}` : `past:${target.id}`
+}
+
 /** Why the last pull failed: a refusal or link code, or `bad_answer` (the answer did not parse). */
 export type ChatFailure = RpcFailureCode | 'bad_answer'
 

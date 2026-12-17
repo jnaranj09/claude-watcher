@@ -19,6 +19,17 @@ export function statusOf(session: RemoteSession): Status {
 }
 
 /**
+ * The status line of a session: its column's word, then ` · <tool>` only while a tool waits
+ * (`Needs you · Bash`). One helper, so the terminal screen's subtitle and the Chat view's status row
+ * read one text (spec 2026-12-16 "Phone" Status row, I21).
+ */
+export function sessionStatusLine(session: RemoteSession): string {
+  const tool = session.pendingToolName
+  const word = columnLabel(session.column)
+  return tool === undefined || tool === '' ? word : `${word} · ${tool}`
+}
+
+/**
  * The colour of the status word under the terminal's name: the same colour as the session's
  * status mark (Needs you gold ink, Working blue). Idle stays grey. While the desktop does not
  * answer, every status is grey: no status is drawn as live (mobile-design.md).
