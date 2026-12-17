@@ -4,8 +4,9 @@
 // partial copy by long press). The tree is at most `CHAT_BLOCK_DEPTH_MAX` deep in blocks and in
 // spans and at most `CHAT_BLOCKS_MAX` blocks (the schema checked it), so the recursion is bounded.
 //
-// Links: only an `http:`/`https:` href that `parseLink` accepts is tappable; a tap hands the
-// parsed link to `onLink` (the sheet), nothing opens here. Any other link is plain text.
+// Links: the href is parsed once, `u = new URL(href)`; only `http:` and `https:` are tappable, and a
+// tap hands `u` to `onLink` (the sheet), nothing opens here. Any other link, or one that does not
+// parse, is plain text.
 // Test ids: the n-th tappable link is `chat-link-<itemId>-<n>`, the n-th code block's Copy
 // `chat-code-copy-<itemId>-<n>`, both counted in document order from 0.
 import type { ReactNode } from 'react'
@@ -16,7 +17,6 @@ import { Text } from '../ui/Text'
 import { useColors } from '../ui/theme'
 import { monoFamily, shape, size, space, type ColorRoles, type TypeName } from '../ui/tokens'
 import { CopyButton } from './CopyButton'
-import { parseLink, type ParsedLink } from './links'
 
 export interface ChatBlocksProps {
   blocks: readonly ChatBlock[]
@@ -24,7 +24,7 @@ export interface ChatBlocksProps {
   /** What a cut code block's Copy copies: the whole message, as the message's Copy does (D43). */
   messageText: () => string | Promise<string>
   onCopyFailed: (line: string) => void
-  onLink: (link: ParsedLink) => void
+  onLink: (url: URL) => void
 }
 
 const HEADING: Record<1 | 2 | 3 | 4 | 5 | 6, TypeName> = {
@@ -42,6 +42,18 @@ interface Walk {
   c: ColorRoles
   links: number
   codes: number
+}
+
+/** The parsed link when it is `http:` or `https:`, else null. On the phone the global `URL` is the
+ *  WHATWG one Expo installs (`expo/src/winter/runtime.native.ts` puts `whatwg-url-minimum` in place
+ *  of React Native's regex shim), so `u.host` and `u.href` are what a browser opens, as under Node. */
+function webLink(href: string): URL | null {
+  try {
+    const u = new URL(href)
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u : null
+  } catch {
+    return null
+  }
 }
 
 function spans(walk: Walk, list: readonly Span[]): ReactNode[] {
@@ -80,7 +92,7 @@ function spanNode(walk: Walk, span: Span, key: number): ReactNode {
         </NativeText>
       )
     case 'link': {
-      const link = parseLink(span.href)
+      const link = webLink(span.href)
       if (link === null) return <NativeText key={key}>{spans(walk, span.spans)}</NativeText>
       const n = walk.links
       walk.links += 1

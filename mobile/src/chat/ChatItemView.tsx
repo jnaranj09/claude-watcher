@@ -18,7 +18,6 @@ import { ChatBlocks } from './ChatBlocks'
 import { loadChatItem } from './chatData'
 import { CopyButton } from './CopyButton'
 import { LinkSheet } from './LinkSheet'
-import type { ParsedLink } from './links'
 
 export interface ChatItemViewProps {
   item: ChatItem
@@ -30,7 +29,7 @@ type Answer = Extract<ChatItem, { kind: 'answer' }>
 
 function AnswerView({ item, target, onCopyFailed }: ChatItemViewProps & { item: Answer }) {
   const client = useClient()
-  const [link, setLink] = useState<ParsedLink | null>(null)
+  const [link, setLink] = useState<URL | null>(null)
   const messageText = (): string | Promise<string> =>
     item.cut ? loadChatItem(client, target, item.id) : item.raw
   return (

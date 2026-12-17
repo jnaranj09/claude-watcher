@@ -7,10 +7,9 @@ import { WORDS } from '../copy'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { Text } from '../ui/Text'
-import type { ParsedLink } from './links'
 
 export interface LinkSheetProps {
-  url: ParsedLink
+  url: URL
   onClose: () => void
 }
 
