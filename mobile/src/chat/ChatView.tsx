@@ -8,8 +8,8 @@
 //   body. A Past session whose transcript is gone shows `pastTranscriptMissing` with no Try again.
 // - Empty (shown, nothing held, no `earlier`): the empty line, plus `Terminal` on a live view.
 // - At the top: `Show more` while `earlier` is set, or the gap line in its place.
-// - A failed copy, or a link no app opened, shows its one line above the body until the newest
-//   item changes.
+// - A failed copy, or a link no app opened, shows its one line above the body until a later copy
+//   succeeds or the newest item changes.
 // - Opening, or a new item while at the bottom, scrolls to the bottom; a new item while scrolled up
 //   keeps the list still and shows a `New messages` chip that scrolls down.
 import { useRef, useState, type ComponentRef } from 'react'
@@ -168,7 +168,13 @@ export function ChatView({ target }: { target: ChatTarget }): React.JSX.Element 
             </View>
           ) : null}
           {entry.items.map((item) => (
-            <ChatItemView key={item.id} item={item} target={target} onCopyFailed={setNotice} />
+            <ChatItemView
+              key={item.id}
+              item={item}
+              target={target}
+              onCopyFailed={setNotice}
+              onCopied={() => setNotice(null)}
+            />
           ))}
         </ScrollView>
         {chip ? (

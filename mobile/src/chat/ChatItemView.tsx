@@ -23,11 +23,18 @@ export interface ChatItemViewProps {
   item: ChatItem
   target: ChatTarget
   onCopyFailed: (line: string) => void
+  /** A message or code block copy succeeded (the view drops an older failure line). */
+  onCopied?: (() => void) | undefined
 }
 
 type Answer = Extract<ChatItem, { kind: 'answer' }>
 
-function AnswerView({ item, target, onCopyFailed }: ChatItemViewProps & { item: Answer }) {
+function AnswerView({
+  item,
+  target,
+  onCopyFailed,
+  onCopied
+}: ChatItemViewProps & { item: Answer }) {
   const client = useClient()
   const [link, setLink] = useState<URL | null>(null)
   const messageText = (): string | Promise<string> =>
@@ -39,6 +46,7 @@ function AnswerView({ item, target, onCopyFailed }: ChatItemViewProps & { item: 
         itemId={item.id}
         messageText={messageText}
         onCopyFailed={onCopyFailed}
+        onCopied={onCopied}
         onLink={setLink}
       />
       {item.cut || item.blocksCut ? (
@@ -52,6 +60,7 @@ function AnswerView({ item, target, onCopyFailed }: ChatItemViewProps & { item: 
           testID={`chat-copy-${item.id}`}
           getText={messageText}
           onFailed={onCopyFailed}
+          onCopied={onCopied}
         />
       </View>
       {link !== null ? (

@@ -2,13 +2,15 @@
 // card of this terminal, the LAST one in board order (so during the `/clear` moment, the new
 // session's), read through `sessionStatusLine`, the helper the terminal screen's subtitle reads
 // too. Needs you is gold (`needsInk`, with a 2 dp top rule) and offers `Terminal`, which hands the
-// operator back to the terminal to answer (no Allow or Deny in F17). No card for the terminal (the
-// session left): no row.
+// operator back to the terminal to answer (no Allow or Deny in F17). While the desktop does not
+// answer, the row says what the subtitle says (`screenStatusLine`) in grey, with no status mark, rule
+// or button: no status is drawn as live (mobile-design.md). No card for the terminal (the session
+// left): no row.
 import { View } from 'react-native'
 import { WORDS } from '../copy'
 import { useConnectionStore } from '../connection/state'
-import { selectLastByTerminal, useBoardStore } from '../screens/boardStore'
-import { sessionStatusLine, statusOf, subtitleTone } from '../screens/sessionModel'
+import { selectByTerminal, useBoardStore } from '../screens/boardStore'
+import { screenStatusLine, statusOf, subtitleTone } from '../screens/sessionModel'
 import { Button } from '../ui/Button'
 import { StatusMark } from '../ui/StatusMark'
 import { Text } from '../ui/Text'
@@ -26,10 +28,11 @@ export function ChatStatusRow({
   onTerminal
 }: ChatStatusRowProps): React.JSX.Element | null {
   const c = useColors()
-  const card = useBoardStore((s) => selectLastByTerminal(s.sessions, terminalId))
-  const connected = useConnectionStore((s) => s.state === 'connected')
+  const card = useBoardStore((s) => selectByTerminal(s.sessions, terminalId))
+  const state = useConnectionStore((s) => s.state)
   if (card === undefined) return null
-  const needsYou = card.column === 'needs-you'
+  const connected = state === 'connected'
+  const needsYou = connected && card.column === 'needs-you'
   return (
     <View
       testID="chat-status-row"
@@ -44,10 +47,10 @@ export function ChatStatusRow({
         borderTopColor: needsYou ? c.needsInk : c.outlineVar
       }}
     >
-      <StatusMark status={statusOf(card)} />
+      {connected ? <StatusMark status={statusOf(card)} /> : null}
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text variant="titleSmall" tone={subtitleTone(card.column, connected)} numberOfLines={1}>
-          {sessionStatusLine(card)}
+          {screenStatusLine(state, card)}
         </Text>
       </View>
       {needsYou ? <Button label={WORDS.terminal} variant="filled" onPress={onTerminal} /> : null}

@@ -24,6 +24,8 @@ export interface ChatBlocksProps {
   /** What a cut code block's Copy copies: the whole message, as the message's Copy does (D43). */
   messageText: () => string | Promise<string>
   onCopyFailed: (line: string) => void
+  /** A code block's copy succeeded. */
+  onCopied?: (() => void) | undefined
   onLink: (url: URL) => void
 }
 
@@ -196,6 +198,7 @@ function codeBlock(
           // A cut block holds only its first part: its Copy copies the whole message (D43).
           getText={block.cut ? props.messageText : () => block.text}
           onFailed={props.onCopyFailed}
+          onCopied={props.onCopied}
         />
       </View>
       <ScrollView horizontal>

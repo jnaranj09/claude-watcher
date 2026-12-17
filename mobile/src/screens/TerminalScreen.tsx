@@ -11,7 +11,9 @@
 // status row are an opaque layer drawn OVER everything below the switch; what lies under it stays
 // mounted at its size, with pointer events off and hidden from TalkBack, so the terminal stays
 // attached and its `view` (and so the pty size) never changes. Switching to Chat first closes the
-// keyboard (E28). The Chat view's store entry lives as long as this screen.
+// keyboard (E28), and while Chat shows no key reaches the pty (I15). The Chat view's store entry
+// lives as long as this screen. The card is the LAST one for the terminal (`selectByTerminal`), so
+// during a `/clear` the title, the status and the Chat status row name one session (I21).
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Keyboard, KeyboardAvoidingView, View } from 'react-native'
 import type { ChatTarget } from '@shared/remote/chat'
@@ -37,7 +39,7 @@ import { useSafeAreaInsets } from '../ui/insets'
 import { useColors } from '../ui/theme'
 import { space } from '../ui/tokens'
 import { AttachSheet } from './AttachSheet'
-import { selectByTerminal, selectLastByTerminal, useBoardStore } from './boardStore'
+import { selectByTerminal, useBoardStore } from './boardStore'
 import { useClient } from './ClientContext'
 import { ComposeBox } from './ComposeBox'
 import { startUploads } from './composeModel'
@@ -47,7 +49,7 @@ import { useNavStore } from './navStore'
 import { useOffersStore } from './offersStore'
 import { newInPlace } from './remoteData'
 import { SessionActions } from './SessionActions'
-import { sessionStatusLine, showsApproval, subtitleTone } from './sessionModel'
+import { screenStatusLine, showsApproval, subtitleTone } from './sessionModel'
 import { useAction } from './useAction'
 import { useBack } from './useBack'
 
@@ -57,8 +59,6 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
   const client = useClient()
   const state = useConnectionStore((s) => s.state)
   const session = useBoardStore((s) => selectByTerminal(s.sessions, terminalId))
-  // The status words follow the LAST card for the terminal, as the Chat status row does (I21).
-  const statusCard = useBoardStore((s) => selectLastByTerminal(s.sessions, terminalId))
   const back = useNavStore((s) => s.back)
   const mode = useNavStore((s) => s.modeFor(terminalId))
   const setNavMode = useNavStore((s) => s.setMode)
@@ -92,7 +92,8 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
   useEffect(() => useChatStore.getState().setMode(key, mode), [key, mode])
 
   const switchMode = (next: ChatMode): void => {
-    // The compose box gives up the keyboard before the Chat layer covers it (E28).
+    // The compose box gives up the keyboard before the Chat layer covers it (E28); a keyboard the
+    // terminal page holds closes through `TerminalView`'s `covered` (a page `blur`).
     if (next === 'chat') Keyboard.dismiss()
     setNavMode(terminalId, next)
   }
@@ -107,9 +108,12 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
   const connected = state === 'connected'
   const inputOn = connected && !exited
 
+  // Nothing reaches the pty while Chat covers the terminal (I15), not even a key the page's own
+  // keyboard still held. `inputOn` itself stays as it was, so nothing under the layer (the Allow and
+  // Deny strip) mounts or unmounts and changes the terminal's size on a switch (I20).
   const send = useCallback(
-    (data: string): boolean => inputOn && client.send({ type: 'input', terminalId, data }),
-    [client, terminalId, inputOn]
+    (data: string): boolean => inputOn && !chat && client.send({ type: 'input', terminalId, data }),
+    [client, terminalId, inputOn, chat]
   )
   // `send` is RAW on purpose: the compose box's Send and Allow/Deny never take a latched modifier.
   // Typed on the soft keyboard: a latched Ctrl or Alt is used up by it.
@@ -130,13 +134,7 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
     [send]
   )
 
-  const subtitle = !connected
-    ? state === 'connecting'
-      ? WORDS.connecting
-      : WORDS.lastKnownScreen
-    : statusCard === undefined
-      ? undefined
-      : sessionStatusLine(statusCard)
+  const subtitle = screenStatusLine(state, session)
 
   const exitPanel = exited ? (
     <View style={{ padding: space.sm, backgroundColor: c.surf }}>
@@ -162,9 +160,7 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
         small
         title={session?.sessionName ?? WORDS.sessions}
         {...(subtitle === undefined ? {} : { subtitle })}
-        subtitleTone={
-          statusCard === undefined ? 'onVar' : subtitleTone(statusCard.column, connected)
-        }
+        subtitleTone={session === undefined ? 'onVar' : subtitleTone(session.column, connected)}
         leading={{ icon: backPng, label: WORDS.backToSessions, onPress: back }}
         trailing={
           session === undefined
@@ -234,6 +230,7 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
               onUnavailable={() => setUnavailable(true)}
               onSelection={setSelection}
               clearSelectionKey={clearSelectionKey}
+              covered={chat}
             />
             {selection !== '' ? (
               <CopyStrip key={selection} text={selection} onDone={selectionCopied} />

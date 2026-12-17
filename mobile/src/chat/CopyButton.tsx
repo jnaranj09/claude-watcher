@@ -28,6 +28,8 @@ export interface CopyButtonProps {
   label: string
   /** The line to show for a failed copy (`Too long to copy from the phone.` or `Could not copy.`). */
   onFailed: (line: string) => void
+  /** A copy succeeded (the view drops an older failure line). */
+  onCopied?: (() => void) | undefined
   testID?: string
 }
 
@@ -45,6 +47,7 @@ export function CopyButton({
   getText,
   label,
   onFailed,
+  onCopied,
   testID
 }: CopyButtonProps): React.JSX.Element {
   const c = useColors()
@@ -74,6 +77,7 @@ export function CopyButton({
       if (!(await Clipboard.setStringAsync(text))) throw new Error('copy_refused')
       if (!alive.current) return
       setPhase('copied')
+      onCopied?.()
     } catch (error) {
       if (!alive.current) return
       // The code only: the error may carry nothing else worth logging, and never the text.

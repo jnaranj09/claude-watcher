@@ -32,6 +32,9 @@ export interface TerminalViewProps {
   onSelection?: (text: string) => void
   /** Bumped to clear the page's selection (after Copy). */
   clearSelectionKey?: number
+  /** The Chat view covers the terminal: input is off and the page lets go of the keyboard. The
+   *  page stays loaded at its size and the `view` stays attached (I20). */
+  covered?: boolean
 }
 
 /** react-native-webview types the component without `ref`, but its instance has `injectJavaScript`. */
@@ -77,7 +80,8 @@ export function TerminalView({
   onExit,
   onUnavailable,
   onSelection,
-  clearSelectionKey = 0
+  clearSelectionKey = 0,
+  covered = false
 }: TerminalViewProps): React.JSX.Element | null {
   const colors = useColors()
   const uri = usePageUri()
@@ -116,8 +120,11 @@ export function TerminalView({
 
   // Page settings that follow the connection and the theme.
   useEffect(() => {
-    if (ready) run({ type: 'enabled', value: connected && !exited })
-  }, [ready, connected, exited, run])
+    if (ready) run({ type: 'enabled', value: connected && !exited && !covered })
+  }, [ready, connected, exited, covered, run])
+  useEffect(() => {
+    if (ready && covered) run({ type: 'blur' })
+  }, [ready, covered, run])
   useEffect(() => {
     if (ready) {
       run({
