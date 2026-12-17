@@ -52,7 +52,8 @@ session truth (`state.md`); every input is parsed at one boundary (`zod-boundari
   offline: its `state.snapshot` after `welcome` shows what is in Needs you. Sensor:
   `src/main/hub/soundGate.test.ts`, `src/main/hub/remoteFeed.test.ts`,
   `src/main/hub/remoteFeed.reminders.test.ts`, `src/main/hub/remoteFeed.viewing.test.ts`,
-  `src/main/chat/transcriptGrow.wiring.test.ts`, `src/main/remote/remoteSession.chatChanged.test.ts`.
+  `src/main/chat/transcriptGrow.wiring.test.ts`, `src/main/chat/transcriptGrow.clear.test.ts`,
+  `src/main/remote/remoteSession.chatChanged.test.ts`.
 
 - **Min claude 2.1.245, checked at launch** (`pty/claudeVersion.ts`, `MIN_CLAUDE_VERSION` in
   `src/shared/launch/`). Spawn passes `--session-id`, `-n`, `--settings`; an older claude rejects

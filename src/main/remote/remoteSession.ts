@@ -12,10 +12,10 @@
 // whole tag list, at most `TAGS_FRAME_MAX`) follows `files.offers` and is sent again on every
 // tags-store change. `past.changed` (no payload) says the Past store's listed records changed;
 // `chat.changed { terminalId }` says a live session's transcript grew (`hub.onTranscriptGrow`; a
-// session with no terminal sends nothing). Both go through one keyed coalescer per socket
-// (`coalescer.ts`): `past.changed` on the key `PAST_KEY` (`PAST_CHANGED_WINDOW_MS`), each terminal
-// on its own key (`CHAT_CHANGED_WINDOW_MS`, pinned equal to it). The pushes write nothing; rpc
-// commands run through `runRpc` may. `view` attaches the phone as a remote sink on one terminal (snapshot, then
+// session with no terminal sends nothing). Each is coalesced per socket by a keyed coalescer
+// (`coalescer.ts`): `past.changed` on one fixed key (`PAST_CHANGED_WINDOW_MS`), `chat.changed` keyed
+// by terminal id, each terminal with its own window (`CHAT_CHANGED_WINDOW_MS`). The pushes write
+// nothing; rpc commands run through `runRpc` may. `view` attaches the phone as a remote sink on one terminal (snapshot, then
 // output; the phone owns the pty size while it views it), `input` types into the viewed terminal
 // with `source: 'phone'`, `rpc` runs a remote command.
 //
@@ -36,6 +36,7 @@ import {
   type RemoteErrorCode
 } from '../../shared/remote/protocol'
 import { REMOTE_TERMS } from '../../shared/copy/remoteTerms'
+import { CHAT_CHANGED_WINDOW_MS } from '../../shared/remote/chat'
 import { OFFERS_FRAME_MAX } from '../../shared/remote/files'
 import type { Tag } from '../../shared/schemas/tag'
 import { tagsInDrawOrder } from '../../shared/tags/tagScope'
@@ -57,10 +58,8 @@ export const REMOTE_POLL_MS = 250
  *  it; changes inside it send ONE more frame when it ends (spec 2026-12-10 "Wire", I9). */
 export const PAST_CHANGED_WINDOW_MS = 250
 
-/** The coalescer key of `past.changed`. Chat keys are `CHAT_KEY_PREFIX` + a terminal id, so no
- *  terminal id can land on this key. */
+/** The one key of the `past.changed` coalescer. */
 const PAST_KEY = 'past'
-const CHAT_KEY_PREFIX = 'chat:'
 
 /** The part of a `ws` socket the session uses (so a test can pass a plain fake). */
 export interface RemoteSocketLike {
@@ -245,9 +244,13 @@ export function createRemoteSessions(
     let viewing: string | null = null
     let poll: NodeJS.Timeout | null = null
     const sinkId = `remote-${device.id}-${++sinkSeq}`
-    /** `past.changed` and every terminal's `chat.changed`, each key with its own window (one
-     *  window length: `CHAT_CHANGED_WINDOW_MS` equals `PAST_CHANGED_WINDOW_MS`). Disposed on close. */
-    const changes = createKeyedCoalescer(PAST_CHANGED_WINDOW_MS, (key) => sendChange(key))
+    /** `past.changed` (one key) and `chat.changed` (one key per terminal id). Disposed on close. */
+    const pastChanges = createKeyedCoalescer(PAST_CHANGED_WINDOW_MS, () =>
+      send({ type: 'past.changed' })
+    )
+    const chatChanges = createKeyedCoalescer(CHAT_CHANGED_WINDOW_MS, (terminalId) =>
+      send({ type: 'chat.changed', terminalId })
+    )
     let retired = false
 
     function send(frame: MainFrame): void {
@@ -408,11 +411,11 @@ export function createRemoteSessions(
       if (deps.offers !== undefined) off.push(deps.offers.onChange(sendOffers))
       if (deps.tags !== undefined) off.push(deps.tags.onChange(sendTags))
       if (deps.pastSessions !== undefined)
-        off.push(deps.pastSessions.onChange(() => changes.note(PAST_KEY)))
+        off.push(deps.pastSessions.onChange(() => pastChanges.note(PAST_KEY)))
       off.push(
         deps.hub.onTranscriptGrow((sessionId) => {
           const terminalId = deps.hub.terminalIdFor(sessionId)
-          if (terminalId !== null) changes.note(CHAT_KEY_PREFIX + terminalId)
+          if (terminalId !== null) chatChanges.note(terminalId)
         })
       )
     }
@@ -424,11 +427,6 @@ export function createRemoteSessions(
       const all = tagsFrameOrder(deps.tags.list())
       if (all.length > TAGS_FRAME_MAX) log(`${LOG} code=tags_frame_capped count=${all.length}`)
       send({ type: 'tags', tags: all.slice(0, TAGS_FRAME_MAX) })
-    }
-
-    function sendChange(key: string): void {
-      if (key === PAST_KEY) send({ type: 'past.changed' })
-      else send({ type: 'chat.changed', terminalId: key.slice(CHAT_KEY_PREFIX.length) })
     }
 
     // At most the frame's cap, newest first: a list over it would fail the frame's schema and
@@ -523,7 +521,8 @@ export function createRemoteSessions(
     function teardown(): void {
       for (const unsubscribe of off) unsubscribe()
       off = []
-      changes.dispose()
+      pastChanges.dispose()
+      chatChanges.dispose()
       detachViewed()
       // The desktop owns the size again (spec §4: including a stale close).
       if (viewerOwner === self) {
