@@ -12,6 +12,7 @@ import type { WorkspacesStore } from '../persistence/workspaces'
 import type { SessionHub } from '../hub/sessionHub'
 import type { PastSession } from '../../shared/schemas/pastSession'
 import type { PastSessionOpenOutcome } from '../pty/pastSessionOpen'
+import type { ChatService } from '../chat/chatPage'
 import type { ApiSeam } from './apiSeam'
 import type { TagToggle } from '../../shared/schemas/tag'
 import type { TagToggleResult } from '../tags/tagToggle'
@@ -19,7 +20,7 @@ import type { TagToggleResult } from '../tags/tagToggle'
 export type ApiOk<O> = { ok: true; status: 200 | 201; body: O }
 export type ApiErr = {
   ok: false
-  status: 400 | 401 | 404 | 405 | 409 | 500 | 503 | 504
+  status: 400 | 401 | 404 | 405 | 409 | 413 | 500 | 503 | 504
   /** An HTTP code, or one only the remote commands answer (`REMOTE_ONLY_ERROR_CODES`). */
   code: ApiErrorCode | RemoteOnlyErrorCode
   /** The Zod issue PATH that failed — never the value that failed it. */
@@ -84,6 +85,9 @@ export interface ApiContext {
     live(req: TagToggle): TagToggleResult
     past(req: TagToggle): TagToggleResult
   }
+  /** The phone's Chat view (`chat.page`, `chat.item`): the chat service's two reads. A target
+   *  names a terminal or a Past record id; main finds the transcript itself (I6). */
+  chat: Pick<ChatService, 'page' | 'item'>
   now(): number
   spawnTimeoutMs: number
   /** Code-only log sink. */
