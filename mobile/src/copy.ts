@@ -47,4 +47,14 @@ export const TAG_WORDS = {
   tagsEmpty: 'No tags yet. Create and edit tags on the desktop.'
 } as const
 
-export const WORDS = { ...REMOTE_TERMS, ...DESKTOP_WORDS, ...TAG_WORDS } as const
+/** The Chat view's words the desktop already types (spec 2026-12-16 `## Copy`, reused). Not in
+ *  `DESKTOP_WORDS`: that list's owner check (`copy.test.ts` `OWNERS`) would need a new entry per
+ *  word, and an existing test is not edited in passing. Same value as the desktop's:
+ *  `couldNotCopy` is `src/renderer/src/terminal/EmbeddedTerminal.tsx`'s copy failure. */
+export const CHAT_WORDS = {
+  couldNotCopy: 'Could not copy.',
+  /** Copy's label for 2 s after a copy. */
+  copiedCheck: `✓ ${DESKTOP_WORDS.copied}`
+} as const
+
+export const WORDS = { ...REMOTE_TERMS, ...DESKTOP_WORDS, ...TAG_WORDS, ...CHAT_WORDS } as const
