@@ -155,7 +155,25 @@ function blockAt(depth: number): z.ZodType<ChatBlock> {
 }
 
 export const ChatBlockSchema: z.ZodType<ChatBlock> = blockAt(1)
-export const ChatBlocksSchema = z.array(ChatBlockSchema).max(CHAT_BLOCKS_MAX)
+/** Every block in the tree, nested ones included (quote blocks, list item blocks). Depth is capped
+ *  at `CHAT_BLOCK_DEPTH_MAX` by the schema, so the recursion is bounded. */
+function countBlocks(blocks: readonly ChatBlock[]): number {
+  let n = 0
+  for (const b of blocks) {
+    n += 1
+    if (b.kind === 'quote') n += countBlocks(b.blocks)
+    else if (b.kind === 'list') for (const item of b.items) n += countBlocks(item)
+  }
+  return n
+}
+
+/** At most `CHAT_BLOCKS_MAX` blocks per item in total (spec Wire), checked in one pass after the
+ *  tree parsed; a list of 20000 one-paragraph items fails. */
+export const ChatBlocksSchema = z
+  .array(ChatBlockSchema)
+  .refine((blocks) => countBlocks(blocks) <= CHAT_BLOCKS_MAX, {
+    message: `more than ${CHAT_BLOCKS_MAX} blocks`
+  })
 
 // ---- items and answers -----------------------------------------------------------------------
 
