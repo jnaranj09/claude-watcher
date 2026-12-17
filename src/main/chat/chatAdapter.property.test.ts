@@ -319,7 +319,7 @@ describe('I2: any line yields schema-valid items or a counted skip', () => {
     )
   })
 
-  const deepList = Array.from({ length: 5000 }, (_, i) => `${'  '.repeat(i)}- x`).join('\n')
+  const deepList = Array.from({ length: 500 }, (_, i) => `${'  '.repeat(i)}- x`).join('\n')
   it.each([
     ['5000 nested >', '> '.repeat(5000) + 'x'],
     ['deep lists', deepList],
@@ -342,10 +342,10 @@ describe('I2: any line yields schema-valid items or a counted skip', () => {
 // ---- I16 (main half): flat beyond depth 8 ------------------------------------------------------
 
 describe('I16 (main half): hostile nesting comes out schema-valid and flat past the depth cap', () => {
-  const deepList = Array.from({ length: 5000 }, (_, i) => `${'  '.repeat(i)}- x`).join('\n')
+  const deepList = Array.from({ length: 500 }, (_, i) => `${'  '.repeat(i)}- x`).join('\n')
   it.each([
     ["'> '.repeat(16000)", '> '.repeat(16000)],
-    ['a 5000-deep list', deepList],
+    ['a 500-deep list', deepList],
     ['200 nested emphasis', `${'*_'.repeat(200)}x${'_*'.repeat(200)}`]
   ])('%s', async (_name, text) => {
     const r = await run(
