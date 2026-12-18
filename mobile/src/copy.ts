@@ -34,7 +34,11 @@ export const DESKTOP_WORDS = {
   noPastInWorkspace: 'No past sessions in this workspace.',
   couldNotOpenSession: 'Could not open the session',
   pastFolderMissing: 'That folder no longer exists',
-  pastRunningElsewhere: 'This session is running in another terminal. Close it there first'
+  pastRunningElsewhere: 'This session is running in another terminal. Close it there first',
+  /** The Chat view's copy failure. */
+  couldNotCopy: 'Could not copy.',
+  /** The Chat view's earlier page. */
+  showMore: 'Show more'
 } as const
 
 /** The Tags sheet's words. `Tags` and `Global` come from `src/shared/copy/tagTerms.ts`, which
@@ -47,16 +51,8 @@ export const TAG_WORDS = {
   tagsEmpty: 'No tags yet. Create and edit tags on the desktop.'
 } as const
 
-/** The Chat view's words the desktop already types (spec 2026-12-16 `## Copy`, reused). Not in
- *  `DESKTOP_WORDS`: that list's owner check (`copy.test.ts` `OWNERS`) would need a new entry per
- *  word, and an existing test is not edited in passing. Same value as the desktop's:
- *  `couldNotCopy` is `src/renderer/src/terminal/EmbeddedTerminal.tsx`'s copy failure, `showMore`
- *  the Memory dialog's next page. */
+/** The Chat view's own word: Copy's label for 2 s after a copy, built on the desktop's `copied`. */
 export const CHAT_WORDS = {
-  couldNotCopy: 'Could not copy.',
-  /** The Chat view's earlier page. */
-  showMore: 'Show more',
-  /** Copy's label for 2 s after a copy. */
   copiedCheck: `✓ ${DESKTOP_WORDS.copied}`
 } as const
 

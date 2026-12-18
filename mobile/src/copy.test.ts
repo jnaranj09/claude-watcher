@@ -35,7 +35,9 @@ export const OWNERS: Record<keyof typeof DESKTOP_WORDS, string> = {
   noPastInWorkspace: 'components/PastSessionsDialog/pastSessionsView.ts',
   couldNotOpenSession: 'components/PastSessionsDialog/pastSessionsView.ts',
   pastFolderMissing: 'components/PastSessionsDialog/pastSessionsView.ts',
-  pastRunningElsewhere: 'components/PastSessionsDialog/pastSessionsView.ts'
+  pastRunningElsewhere: 'components/PastSessionsDialog/pastSessionsView.ts',
+  couldNotCopy: 'terminal/EmbeddedTerminal.tsx',
+  showMore: 'components/MemoryDialog/memoryCopy.ts'
 }
 
 export function types(source: string, word: string): boolean {
