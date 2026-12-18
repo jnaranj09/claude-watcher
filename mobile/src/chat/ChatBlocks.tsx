@@ -203,7 +203,12 @@ function codeBlock(
       </View>
       <ScrollView
         horizontal
-        contentContainerStyle={{ paddingHorizontal: space.md, paddingBottom: space.md }}
+        // A cut block's note below brings its own top inset, so the body adds no bottom one.
+        contentContainerStyle={
+          block.cut
+            ? { paddingHorizontal: space.md }
+            : { paddingHorizontal: space.md, paddingBottom: space.md }
+        }
       >
         <Text mono variant="bodyMedium" selectable>
           {block.text}

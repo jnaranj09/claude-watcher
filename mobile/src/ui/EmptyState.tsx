@@ -1,7 +1,8 @@
-// An empty body: a 48 dp line icon (tinted `onVar`) and one line (and an optional action under it), for a list with nothing to show
-// (the Idle moon) and the desktop not answering (a crossed-out desktop). It fills the space it is
-// given and centres, the same box as `StatePage`, and rises in once (`FadeInDown`, no loop). The
-// icon is decorative (`accessible={false}`): the line under it is what TalkBack reads.
+// An empty body: a 48 dp line icon (tinted `onVar`) and one line (and an optional action under
+// it), for a list with nothing to show (the Idle moon) and the desktop not answering (a crossed-out
+// desktop). It fills the space it is given and centres, the same box as `StatePage`, and rises in
+// once (`FadeInDown`, no loop). The icon is decorative (`accessible={false}`): the line under it
+// is what TalkBack reads.
 // The art is PNG at 1x/2x/3x (`assets/icons/`, drawn white, tinted here), so no vector library.
 import { Image } from 'react-native'
 import Animated, { FadeInDown } from 'react-native-reanimated'
