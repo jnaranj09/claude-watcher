@@ -150,7 +150,7 @@ export function ChatView({ target }: { target: ChatTarget }): React.JSX.Element 
           scrollEventThrottle={16}
           onContentSizeChange={onContentSize}
           maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
-          contentContainerStyle={{ gap: space.lg, padding: space.lg }}
+          contentContainerStyle={{ gap: space.xxl, padding: space.lg }}
         >
           {entry.gap ? (
             <Text variant="bodySmall" tone="onVar">

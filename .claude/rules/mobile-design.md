@@ -101,9 +101,11 @@ control; a screen composes them and lays them out with `View`.
   `PastChatScreen`, the record in the Chat view (read once, no live updates; `Open` sits in that
   screen's top bar and resumes the record through the same path as the row's Open). Prose only.
 - **`SegmentedButton` (`ui/`) is the one two-or-three-way switch** (the terminal screen's
-  `Chat` / `Terminal`): one outlined pill, one selected segment (`secondaryCtr`, a check before its
-  label), each segment a TalkBack `radio` of at least 48 dp; pressing the selected one changes
-  nothing. Sensor: `mobile/src/ui/SegmentedButton.test.tsx`.
+  `Chat` / `Terminal`): one compact outlined pill (`size.compact` high, centred), one selected
+  segment (`secondaryCtr`, no check mark), a segment with an `icon` drawing the icon only (its label
+  is its TalkBack name), each segment a TalkBack `radio` whose `hitSlop` reaches 48 dp; pressing the
+  selected one changes nothing (owner, 2026-12-17). Sensor: `mobile/src/ui/SegmentedButton.test.tsx`,
+  `mobile/src/ui/SegmentedButton.icons.test.tsx`.
 - **The Chat view (`mobile/src/chat/`) is read-only and covers the terminal; it never replaces it.**
   - In Chat mode the view and its status row are an opaque layer over everything below the switch.
     The terminal under it stays mounted and attached at its size (pointer events off, hidden from
@@ -115,12 +117,19 @@ control; a screen composes them and lays them out with `View`.
   - The status row reads the card of the terminal's last session (`selectByTerminal`) through
     `sessionStatusLine`, the helper the screen's subtitle reads, so a `/clear` never shows two
     sessions. While the desktop does not answer, it shows the grey line with no live mark.
+  - Known limit (owner accepted, 2026-12-17): after `/clear` the card keeps the old session id
+    until the new id's first hook, which comes with the next prompt (`session-engine.md`, ST-7).
+    Until then Chat shows the old conversation; it follows once the card takes the new id. Prose only.
   - `Show more` loads the page before the held items; a new item while the list is scrolled up keeps
     it still and shows a `New messages` chip that scrolls down.
   - A chat item draws with `View`, `Text`, `ScrollView` and `Pressable` only (a locked test pins it,
-    `ChatBlocks.test.tsx`). So `CopyButton` is a plain `Pressable` + `Text` with the look of
+    `ChatBlocks.test.tsx`; `Image` is allowed too). So `CopyButton` is a plain `Pressable` + `Text` with the look of
     `Button`'s `text` variant: the one exception to "buttons are the `Button` primitive", because
     `Button` wraps its `Pressable` in an Animated view for the press scale.
+  - An answer ends in a toolbar on the left (owner, 2026-12-17, like the Claude app's row under an
+    answer); Copy is its first tool, its icon before the word, `size.compact` high with `hitSlop`
+    up to 48 dp. Chat prose uses the `chatBody` type role (`bodyLarge` with a 26 sp line), and items
+    sit `space.xxl` apart. Sensor: `mobile/src/chat/ChatItemView.toolbar.test.tsx`.
   - A link opens only from the link sheet, for `http` and `https` only; when no app takes it the
     view shows one line, `Could not open the link.` (`LinkSheet`), like a failed copy's line.
 - **Words:** new words go in `src/shared/copy/remoteTerms.ts`; words the desktop already types by

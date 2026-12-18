@@ -1,6 +1,6 @@
 ---
 flow: phone-chat
-checked: 2026-12-17 — new flow: the phone Chat view (F17): the `chat.page` / `chat.item` rpc commands, the transcript service in `src/main/chat/`, the `chat.changed` pull signal and the phone's store, view and Past read
+checked: 2026-12-17 — device check: the /clear known limit (Chat follows at the next prompt)
 covers:
   - src/main/chat/createChat.ts
   - src/main/chat/chatSource.ts
@@ -37,6 +37,8 @@ transcript by session id only (never a path from a hook body, a Past record or t
 one page at a time. A live terminal's `chat.changed { terminalId }` push (the transcript grew,
 coalesced per terminal, sent by `remoteSession.ts`) tells the phone to pull the newest page again;
 a Past record is read once. The `Chat` / `Terminal` switch on the terminal screen is the `SegmentedButton`.
+After a `/clear` the card keeps the old session id until the new id's first hook (the next
+prompt), so until then Chat reads the old conversation (known limit, owner 2026-12-17).
 
 ```mermaid
 flowchart LR

@@ -9,15 +9,17 @@
 // Not the `Button` primitive: it wraps its `Pressable` in a Reanimated view for the press scale,
 // and a chat item draws with `View`, `Text`, `ScrollView` and `Pressable` only (I13,
 // `ChatBlocks.test.tsx`). The look is `Button`'s `text` variant: 48 dp, `primary` label, the M3
-// pressed state layer.
+// pressed state layer. With an `icon` it is a message toolbar's tool instead (owner 2026-12-17, the
+// Claude app's row under an answer): the icon before the label, both `onVar`, `size.compact` high with
+// `hitSlop` up to 48 dp.
 import * as Clipboard from 'expo-clipboard'
 import { useEffect, useRef, useState } from 'react'
-import { Pressable } from 'react-native'
+import { Image, Pressable, type ImageSourcePropType } from 'react-native'
 import { WORDS } from '../copy'
 import { RpcError } from '../connection/rpc'
 import { Text } from '../ui/Text'
 import { useColors, withAlpha } from '../ui/theme'
-import { shape, space, stateLayer, touch } from '../ui/tokens'
+import { shape, size, space, stateLayer, touch } from '../ui/tokens'
 
 /** How long `✓ Copied` stays (spec M3: 2 s). */
 export const COPIED_MS = 2000
@@ -30,8 +32,13 @@ export interface CopyButtonProps {
   onFailed: (line: string) => void
   /** A copy succeeded (the view drops an older failure line). */
   onCopied?: (() => void) | undefined
+  /** Draws the toolbar look: this icon before the label. */
+  icon?: ImageSourcePropType | undefined
   testID?: string
 }
+
+/** Grows a toolbar tool to the 48 dp touch floor, above and below. */
+const SLOP = (touch.min - size.compact) / 2
 
 /** M3's Fetching, held for a held-text copy too (the clipboard write is async). */
 type Phase = 'idle' | 'copying' | 'copied'
@@ -48,6 +55,7 @@ export function CopyButton({
   label,
   onFailed,
   onCopied,
+  icon,
   testID
 }: CopyButtonProps): React.JSX.Element {
   const c = useColors()
@@ -92,6 +100,7 @@ export function CopyButton({
   }
 
   const busy = phase === 'copying'
+  const tone = icon !== undefined ? 'onVar' : 'primary'
   return (
     <Pressable
       accessibilityRole="button"
@@ -102,18 +111,32 @@ export function CopyButton({
         if (phase === 'idle' && !running.current) void copy()
       }}
       testID={testID}
+      hitSlop={
+        icon !== undefined
+          ? { top: SLOP, bottom: SLOP, left: space.none, right: space.none }
+          : undefined
+      }
       style={({ pressed }) => ({
-        minHeight: touch.min,
+        ...(icon !== undefined
+          ? { height: size.compact, paddingHorizontal: space.sm, gap: space.xs }
+          : { minHeight: touch.min, paddingHorizontal: space.md }),
         minWidth: touch.min,
-        paddingHorizontal: space.md,
+        flexDirection: 'row',
         borderRadius: shape.sm,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: pressed ? withAlpha(c.primary, stateLayer.pressed) : 'transparent',
+        backgroundColor: pressed ? withAlpha(c[tone], stateLayer.pressed) : 'transparent',
         opacity: busy ? stateLayer.disabled : 1
       })}
     >
-      <Text variant="labelLarge" tone="primary">
+      {icon !== undefined ? (
+        <Image
+          source={icon}
+          accessibilityIgnoresInvertColors
+          style={{ width: size.statusMark, height: size.statusMark, tintColor: c[tone] }}
+        />
+      ) : null}
+      <Text variant={icon !== undefined ? 'labelMedium' : 'labelLarge'} tone={tone}>
         {phase === 'copied' ? WORDS.copiedCheck : WORDS.copy}
       </Text>
     </Pressable>

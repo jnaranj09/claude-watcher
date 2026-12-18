@@ -23,8 +23,10 @@ import { ChatView } from '../chat/ChatView'
 import { WORDS } from '../copy'
 import attachPng from '../../assets/icons/attach.png'
 import backPng from '../../assets/icons/back.png'
+import chatPng from '../../assets/icons/chat.png'
 import downloadPng from '../../assets/icons/download.png'
 import morePng from '../../assets/icons/more.png'
+import terminalPng from '../../assets/icons/terminal.png'
 import { uploadFile } from '../connection/files'
 import { useConnectionStore } from '../connection/state'
 import { CopyStrip } from '../terminal/CopyStrip'
@@ -190,8 +192,8 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
         <SegmentedButton
           testID="chat-mode-switch"
           options={[
-            { value: 'chat', label: WORDS.chat },
-            { value: 'terminal', label: WORDS.terminal }
+            { value: 'chat', label: WORDS.chat, icon: chatPng },
+            { value: 'terminal', label: WORDS.terminal, icon: terminalPng }
           ]}
           value={mode}
           onChange={switchMode}

@@ -1,19 +1,20 @@
 // One chat item (spec 2026-12-16 "Phone" Rendering, Copy, Links; `### Texts`): a prompt (selectable,
 // no Copy, E21), a command, an answer (its blocks, the long-message note when `cut` or
-// `blocksCut`, and its Copy), a tool fold (names only, never output) or a marker line.
+// `blocksCut`, and its toolbar: Copy, on the left), a tool fold (names only, never output) or a marker line.
 //
 // An answer's Copy copies `raw`, or, when `cut`, the whole text from `chat.item` (at most
 // `CHAT_COPY_MAX`, main refuses more with `too_large`). A failed copy's line, and a link no app
 // opened, go to `onCopyFailed` (the view's Banner). The link sheet lives here, mounted only while a link is
 // picked.
 import { useState } from 'react'
+import copyPng from '../../assets/icons/copy.png'
 import { View } from 'react-native'
 import type { ChatItem, ChatTarget } from '@shared/remote/chat'
 import { WORDS } from '../copy'
 import { useClient } from '../screens/ClientContext'
 import { Text } from '../ui/Text'
 import { useColors } from '../ui/theme'
-import { shape, space } from '../ui/tokens'
+import { shape, space, touch } from '../ui/tokens'
 import { ChatBlocks } from './ChatBlocks'
 import { loadChatItem } from './chatData'
 import { CopyButton } from './CopyButton'
@@ -54,9 +55,11 @@ function AnswerView({
           {WORDS.longMessage}
         </Text>
       ) : null}
-      <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
+      {/* The answer's toolbar (owner 2026-12-17): its tools sit on the left, Copy first. */}
+      <View style={{ flexDirection: 'row', justifyContent: 'flex-start', gap: touch.gap }}>
         <CopyButton
           label={WORDS.copy}
+          icon={copyPng}
           testID={`chat-copy-${item.id}`}
           getText={messageText}
           onFailed={onCopyFailed}
@@ -94,7 +97,7 @@ export function ChatItemView(props: ChatItemViewProps): React.JSX.Element {
             paddingVertical: space.md
           }}
         >
-          <Text variant="bodyLarge" selectable>
+          <Text variant="chatBody" selectable>
             {item.text}
           </Text>
         </View>

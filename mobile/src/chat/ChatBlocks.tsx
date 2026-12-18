@@ -128,7 +128,7 @@ function blockNode(walk: Walk, block: ChatBlock, key: number): ReactNode {
       )
     case 'paragraph':
       return (
-        <Text key={key} variant="bodyLarge" selectable>
+        <Text key={key} variant="chatBody" selectable>
           {spans(walk, block.spans)}
         </Text>
       )
@@ -139,7 +139,7 @@ function blockNode(walk: Walk, block: ChatBlock, key: number): ReactNode {
         <View key={key} style={{ gap: space.xs }}>
           {block.items.map((item, i) => (
             <View key={i} style={{ flexDirection: 'row', gap: space.sm }}>
-              <Text variant="bodyLarge" tone="onVar">
+              <Text variant="chatBody" tone="onVar">
                 {block.ordered ? `${(block.start ?? 1) + i}.` : '•'}
               </Text>
               <View style={{ flex: 1, gap: space.xs }}>{blockList(walk, item)}</View>
