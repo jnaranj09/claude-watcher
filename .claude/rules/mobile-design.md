@@ -106,9 +106,11 @@ control; a screen composes them and lays them out with `View`.
   (`size.iconSmall`, `onVar` like the app's other icons) sits before its word; the selected word is
   `onSecondaryCtr`, the others `onVar`. Each tab is `size.compact` high, a TalkBack `radio` whose
   `hitSlop` reaches 48 dp; pressing the selected one changes nothing. The pill slides to the new
-  tab with `motion.springSettle`, no bounce (placed without motion the first time). Sensor:
+  tab with `motion.springSettle`, no bounce (placed without motion the first time). A tab has no
+  pressed fill (the one exception to the M3 state layer, owner 2026-12-18): only the pill lights a
+  tab. Sensor:
   `mobile/src/ui/SegmentedButton.test.tsx`, `mobile/src/ui/SegmentedButton.icons.test.tsx`,
-  `mobile/src/ui/SegmentedButton.slide.test.tsx`.
+  `mobile/src/ui/SegmentedButton.slide.test.tsx`, `mobile/src/ui/SegmentedButton.press.test.tsx`.
 - **The Chat view (`mobile/src/chat/`) is read-only and covers the terminal; it never replaces it.**
   - In Chat mode the view and its status row are an opaque layer over everything below the switch.
     The terminal under it stays mounted and attached at its size (pointer events off, hidden from

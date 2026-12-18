@@ -14,8 +14,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Image, Pressable, View, type ImageSourcePropType } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
 import { Text } from './Text'
-import { useColors, withAlpha } from './theme'
-import { motion, shape, size, space, stateLayer, touch } from './tokens'
+import { useColors } from './theme'
+import { motion, shape, size, space, touch } from './tokens'
 
 export interface SegmentedOption<T extends string> {
   value: T
@@ -101,7 +101,9 @@ export function SegmentedButton<T extends string>({
             onPress={() => {
               if (!selected) onChange(option.value)
             }}
-            style={({ pressed }) => ({
+            // No pressed fill (owner, 2026-12-18): only the pill, arriving by its slide, lights a
+            // tab, so a finger on the other tab never shows two light tabs at once.
+            style={{
               flex: 1,
               flexDirection: 'row',
               height: size.compact,
@@ -111,12 +113,8 @@ export function SegmentedButton<T extends string>({
               alignItems: 'center',
               justifyContent: 'center',
               borderRadius: shape.full,
-              backgroundColor: pressed
-                ? withAlpha(c[fg], stateLayer.pressed)
-                : selected && !sliding
-                  ? c.secondaryCtr
-                  : 'transparent'
-            })}
+              backgroundColor: selected && !sliding ? c.secondaryCtr : 'transparent'
+            }}
           >
             {option.icon !== undefined ? (
               <Image
