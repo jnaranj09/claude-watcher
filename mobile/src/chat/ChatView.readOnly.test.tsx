@@ -14,6 +14,7 @@ import { INITIAL_CONNECTION, useConnectionStore } from '../connection/state'
 import { WORDS } from '../copy'
 import { bindBoard } from '../screens/boardBinding'
 import { ClientProvider } from '../screens/ClientContext'
+import { composeFor, useComposeStore } from '../screens/composeModel'
 import { useNavStore } from '../screens/navStore'
 import { TerminalScreen } from '../screens/TerminalScreen'
 import { bindChat } from './chatBinding'
@@ -146,11 +147,13 @@ beforeEach(() => {
 afterEach(() => {
   for (const tree of mounted.splice(0)) act(() => tree.unmount())
   for (const off of unbind) off()
+  useComposeStore.setState({ boxes: {} })
   useChatStore.getState().close(`live:${T}`)
 })
 
 describe('I15: the Chat view sends no input', () => {
   it('in Chat mode, Allow, Deny, the extra keys and the compose box are not reachable', async () => {
+    composeFor(T).setText('draft') // the compose box draws its field only while it holds something
     const tree = await render()
     expect(unreachable(pressableLabelled(tree, WORDS.allowLabel))).toBe(true)
     expect(unreachable(pressableLabelled(tree, WORDS.denyLabel))).toBe(true)
@@ -173,16 +176,32 @@ describe('I15: the Chat view sends no input', () => {
         await new Promise((r) => setTimeout(r, 0))
       })
     }
-    // A sheet the presses opened (the link sheet) has its own controls: press those too.
-    for (const control of tree.root
-      .findAll((n) => String(n.type) === 'Modal')
-      .flatMap((m) =>
-        m.findAll((n) => typeof n.type === 'string' && typeof n.props.onPress === 'function')
-      )) {
+    // The link sheet has its own controls, and each one closes it: open it again before each.
+    const press = async (control: ReactTestInstance): Promise<void> => {
       await act(async () => {
         ;(control.props.onPress as () => void)()
         await new Promise((r) => setTimeout(r, 0))
       })
+    }
+    const sheetControls = (): ReactTestInstance[] =>
+      tree.root
+        .findAll((n) => String(n.type) === 'Modal')
+        .flatMap((m) =>
+          m.findAll((n) => typeof n.type === 'string' && typeof n.props.onPress === 'function')
+        )
+    const links = view.findAll(
+      (n) => typeof n.type === 'string' && String(n.props.testID ?? '').startsWith('chat-link-')
+    )
+    expect(links.length).toBeGreaterThan(0)
+    for (const link of links) {
+      await press(link)
+      const count = sheetControls().length
+      expect(count).toBeGreaterThan(0)
+      for (let k = 0; k < count; k++) {
+        if (sheetControls().length === 0) await press(link)
+        const control = sheetControls()[k]
+        if (control !== undefined) await press(control)
+      }
     }
     expect(sent.filter((f) => f.type === 'input')).toEqual([])
   })
