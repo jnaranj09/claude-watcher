@@ -201,7 +201,10 @@ function codeBlock(
           onCopied={props.onCopied}
         />
       </View>
-      <ScrollView horizontal>
+      <ScrollView
+        horizontal
+        contentContainerStyle={{ paddingHorizontal: space.md, paddingBottom: space.md }}
+      >
         <Text mono variant="bodyMedium" selectable>
           {block.text}
         </Text>

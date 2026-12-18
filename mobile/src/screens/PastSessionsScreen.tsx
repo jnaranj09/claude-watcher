@@ -35,7 +35,7 @@ import { relativeEnded } from '@shared/pastSessionView'
 import type { RemotePastSession } from '@shared/schemas/pastSession'
 import type { Tag } from '@shared/schemas/tag'
 import backPng from '../../assets/icons/back.png'
-import filePng from '../../assets/icons/file.png'
+import chatPng from '../../assets/icons/chat.png'
 import morePng from '../../assets/icons/more.png'
 import { useConnectionStore } from '../connection/state'
 import { WORDS } from '../copy'
@@ -378,7 +378,7 @@ export function PastSessionsScreen(): React.JSX.Element {
                     />
                   </View>
                   <IconButton
-                    icon={filePng}
+                    icon={chatPng}
                     label={WORDS.readSession(row.name)}
                     disabled={opening.busy}
                     onPress={() => readChat(row.id, row.name, row.endedAt)}

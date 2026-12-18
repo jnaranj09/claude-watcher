@@ -6,7 +6,8 @@
 // - First load (nothing held, a pull running): a spinner and `Loading the conversation.`.
 // - Failed: the Banner with `Try again` sits above the held items; with nothing held it is the whole
 //   body. A Past session whose transcript is gone shows `pastTranscriptMissing` with no Try again.
-// - Empty (shown, nothing held, no `earlier`): the empty line, plus `Terminal` on a live view.
+// - Empty (shown, nothing held, no `earlier`): the shared `EmptyState` (the idle moon and the empty
+//   line), plus `Terminal` under it on a live view.
 // - At the top: `Show more` while `earlier` is set, or the gap line in its place.
 // - A failed copy, or a link no app opened, shows its one line above the body until a later copy
 //   succeeds or the newest item changes.
@@ -25,6 +26,7 @@ import { WORDS } from '../copy'
 import { useNavStore } from '../screens/navStore'
 import { Banner } from '../ui/Banner'
 import { Button } from '../ui/Button'
+import { EmptyState } from '../ui/EmptyState'
 import { Text } from '../ui/Text'
 import { useColors } from '../ui/theme'
 import { space } from '../ui/tokens'
@@ -119,7 +121,7 @@ export function ChatView({ target }: { target: ChatTarget }): React.JSX.Element 
     if (!held && entry.phase === 'loading') {
       return (
         <Centered>
-          <ActivityIndicator color={c.primary} />
+          <ActivityIndicator color={c.onVar} />
           <Text variant="bodyMedium" tone="onVar">
             {WORDS.chatLoading}
           </Text>
@@ -128,14 +130,13 @@ export function ChatView({ target }: { target: ChatTarget }): React.JSX.Element 
     }
     if (!held && entry.earlier === null && !entry.gap) {
       return (
-        <Centered>
-          <Text variant="bodyLarge" tone="onVar">
-            {target.kind === 'live' ? WORDS.chatEmptyLive : WORDS.chatEmptyPast}
-          </Text>
-          {target.kind === 'live' ? (
-            <Button label={WORDS.terminal} variant="tonal" onPress={toTerminal} />
-          ) : null}
-        </Centered>
+        <EmptyState
+          icon="idle"
+          text={target.kind === 'live' ? WORDS.chatEmptyLive : WORDS.chatEmptyPast}
+          {...(target.kind === 'live'
+            ? { action: <Button label={WORDS.terminal} variant="tonal" onPress={toTerminal} /> }
+            : {})}
+        />
       )
     }
     return (

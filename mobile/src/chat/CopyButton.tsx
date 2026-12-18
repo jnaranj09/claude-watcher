@@ -133,7 +133,7 @@ export function CopyButton({
         <Image
           source={icon}
           accessibilityIgnoresInvertColors
-          style={{ width: size.statusMark, height: size.statusMark, tintColor: c[tone] }}
+          style={{ width: size.iconSmall, height: size.iconSmall, tintColor: c[tone] }}
         />
       ) : null}
       <Text variant={icon !== undefined ? 'labelMedium' : 'labelLarge'} tone={tone}>

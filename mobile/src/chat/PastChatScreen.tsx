@@ -80,7 +80,7 @@ export function PastChatScreen({
       <TopBar
         title={title}
         subtitle={WORDS.pastSessionEnded(relativeEnded(endedAt, now))}
-        leading={{ icon: backPng, label: WORDS.backToSessions, onPress: openPast }}
+        leading={{ icon: backPng, label: WORDS.backToPastSessions, onPress: openPast }}
         trailingNode={
           <Button label={WORDS.open} variant="tonal" busy={opening.busy} onPress={open} />
         }

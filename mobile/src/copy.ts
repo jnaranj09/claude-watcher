@@ -51,9 +51,11 @@ export const TAG_WORDS = {
   tagsEmpty: 'No tags yet. Create and edit tags on the desktop.'
 } as const
 
-/** The Chat view's own word: Copy's label for 2 s after a copy, built on the desktop's `copied`. */
+/** The Chat view's own words: Copy's label for 2 s after a copy, built on the desktop's `copied`;
+ *  the Past chat's Back, built on `pastSessions` (it returns to the Past list). */
 export const CHAT_WORDS = {
-  copiedCheck: `✓ ${DESKTOP_WORDS.copied}`
+  copiedCheck: `✓ ${DESKTOP_WORDS.copied}`,
+  backToPastSessions: `Back to ${DESKTOP_WORDS.pastSessions}`
 } as const
 
 export const WORDS = { ...REMOTE_TERMS, ...DESKTOP_WORDS, ...TAG_WORDS, ...CHAT_WORDS } as const
