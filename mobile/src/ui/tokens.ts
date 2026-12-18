@@ -147,8 +147,8 @@ export const size = {
   /** A compact control's drawn height (a `SegmentedButton` segment, the chat toolbar's Copy);
    *  `hitSlop` grows its touch area to `touch.min`. */
   compact: 32,
-  /** An icon-only `SegmentedButton` segment's width. */
-  segment: 56
+  /** A small icon beside a word (a `SegmentedButton` tab). */
+  iconSmall: 18
 } as const
 
 /** M3 window size classes: a window narrower than `mediumMin` dp is compact (a phone held upright). */

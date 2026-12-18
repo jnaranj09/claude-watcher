@@ -101,11 +101,12 @@ control; a screen composes them and lays them out with `View`.
   `PastChatScreen`, the record in the Chat view (read once, no live updates; `Open` sits in that
   screen's top bar and resumes the record through the same path as the row's Open). Prose only.
 - **`SegmentedButton` (`ui/`) is the one two-or-three-way switch** (the terminal screen's
-  `Chat` / `Terminal`): one compact outlined pill (`size.compact` high, centred), one selected
-  segment (`secondaryCtr`, no check mark), a segment with an `icon` drawing the icon only (its label
-  is its TalkBack name), each segment a TalkBack `radio` whose `hitSlop` reaches 48 dp; pressing the
-  selected one changes nothing (owner, 2026-12-17). Sensor: `mobile/src/ui/SegmentedButton.test.tsx`,
-  `mobile/src/ui/SegmentedButton.icons.test.tsx`.
+  `Chat` / `Terminal`): a full-width rounded `surfLo` track, the selected tab a `secondaryCtr` pill
+  (no check mark; owner pick 2026-12-17, "rounded track"). A tab's optional icon
+  (`size.iconSmall`, `onVar` like the app's other icons) sits before its word; the selected word is
+  `onSecondaryCtr`, the others `onVar`. Each tab is `size.compact` high, a TalkBack `radio` whose
+  `hitSlop` reaches 48 dp; pressing the selected one changes nothing. Sensor:
+  `mobile/src/ui/SegmentedButton.test.tsx`, `mobile/src/ui/SegmentedButton.icons.test.tsx`.
 - **The Chat view (`mobile/src/chat/`) is read-only and covers the terminal; it never replaces it.**
   - In Chat mode the view and its status row are an opaque layer over everything below the switch.
     The terminal under it stays mounted and attached at its size (pointer events off, hidden from

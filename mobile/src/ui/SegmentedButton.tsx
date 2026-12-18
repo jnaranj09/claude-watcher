@@ -1,9 +1,10 @@
-// An M3 segmented button (spec 2026-12-16 "Phone" SegmentedButton, D49): two or three segments in
-// one outlined pill, exactly one selected (`secondaryCtr`, no check mark: owner, 2026-12-17). A
-// segment with an `icon` draws the icon only and its label is its TalkBack name; one without draws
-// its label. The pill is compact (`size.compact` high, owner 2026-12-17) and `hitSlop` grows each
-// segment's touch area to 48 dp. Each segment is a TalkBack `radio` named by its label. Pressing the
-// selected segment changes nothing (the switch is idempotent, D26).
+// An M3 segmented button (spec 2026-12-16 "Phone" SegmentedButton, D49), in the app's rounded
+// look (owner pick, 2026-12-17, "rounded track"): two or three tabs on one full-width `surfLo` track,
+// exactly one selected, drawn as a `secondaryCtr` pill (no check mark). Each tab shows its optional
+// `icon` (`size.iconSmall`, always `onVar`, like the app's other icons) before its label; the
+// selected label is `onSecondaryCtr`, the others `onVar`. Tabs are `size.compact` high and `hitSlop`
+// grows each to 48 dp. Each tab is a TalkBack `radio` named by its label. Pressing the selected tab
+// changes nothing (the switch is idempotent, D26).
 import { Image, Pressable, View, type ImageSourcePropType } from 'react-native'
 import { Text } from './Text'
 import { useColors, withAlpha } from './theme'
@@ -12,7 +13,7 @@ import { shape, size, space, stateLayer, touch } from './tokens'
 export interface SegmentedOption<T extends string> {
   value: T
   label: string
-  /** Drawn in place of the label (white glyph, tinted like the label). */
+  /** Drawn before the label (white glyph, tinted `onVar`). */
   icon?: ImageSourcePropType
 }
 
@@ -23,7 +24,7 @@ export interface SegmentedButtonProps<T extends string> {
   testID?: string
 }
 
-/** Grows a compact segment to the 48 dp touch floor, above and below. */
+/** Grows a compact tab to the 48 dp touch floor, above and below. */
 const SLOP = (touch.min - size.compact) / 2
 
 export function SegmentedButton<T extends string>({
@@ -38,17 +39,15 @@ export function SegmentedButton<T extends string>({
       accessibilityRole="radiogroup"
       testID={testID}
       style={{
-        alignSelf: 'center',
         flexDirection: 'row',
+        padding: space.xs,
         borderRadius: shape.full,
-        borderWidth: size.hairline,
-        borderColor: c.outline,
-        overflow: 'hidden'
+        backgroundColor: c.surfLo
       }}
     >
-      {options.map((option, i) => {
+      {options.map((option) => {
         const selected = option.value === value
-        const fg = selected ? 'onSecondaryCtr' : 'on'
+        const fg = selected ? 'onSecondaryCtr' : 'onVar'
         return (
           <Pressable
             key={option.value}
@@ -60,13 +59,15 @@ export function SegmentedButton<T extends string>({
               if (!selected) onChange(option.value)
             }}
             style={({ pressed }) => ({
+              flex: 1,
+              flexDirection: 'row',
               height: size.compact,
-              minWidth: Math.max(size.segment, touch.min),
+              minWidth: touch.min,
               paddingHorizontal: space.md,
+              gap: space.sm,
               alignItems: 'center',
               justifyContent: 'center',
-              borderLeftWidth: i === 0 ? 0 : size.hairline,
-              borderLeftColor: c.outline,
+              borderRadius: shape.full,
               backgroundColor: pressed
                 ? withAlpha(c[fg], stateLayer.pressed)
                 : selected
@@ -78,13 +79,12 @@ export function SegmentedButton<T extends string>({
               <Image
                 source={option.icon}
                 accessibilityIgnoresInvertColors
-                style={{ width: size.icon, height: size.icon, tintColor: c[fg] }}
+                style={{ width: size.iconSmall, height: size.iconSmall, tintColor: c.onVar }}
               />
-            ) : (
-              <Text variant="labelLarge" tone={fg}>
-                {option.label}
-              </Text>
-            )}
+            ) : null}
+            <Text variant="labelLarge" tone={fg}>
+              {option.label}
+            </Text>
           </Pressable>
         )
       })}
