@@ -5,10 +5,16 @@
 // selected label is `onSecondaryCtr`, the others `onVar`. Tabs are `size.compact` high and `hitSlop`
 // grows each to 48 dp. Each tab is a TalkBack `radio` named by its label. Pressing the selected tab
 // changes nothing (the switch is idempotent, D26).
+// The pill slides from tab to tab (owner, 2026-12-17): once the track has measured itself, the
+// pill is one view under the tabs, moved with `motion.springSnappy` (the system's reduced-motion
+// setting wins, `ReduceMotion.System` by default); its first place is set without motion. Before
+// the first measure the selected tab paints its own pill, so a frame never shows none.
+import { useEffect, useRef, useState } from 'react'
 import { Image, Pressable, View, type ImageSourcePropType } from 'react-native'
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
 import { Text } from './Text'
 import { useColors, withAlpha } from './theme'
-import { shape, size, space, stateLayer, touch } from './tokens'
+import { motion, shape, size, space, stateLayer, touch } from './tokens'
 
 export interface SegmentedOption<T extends string> {
   value: T
@@ -34,10 +40,28 @@ export function SegmentedButton<T extends string>({
   testID
 }: SegmentedButtonProps<T>): React.JSX.Element {
   const c = useColors()
+  const [trackWidth, setTrackWidth] = useState(0)
+  const tabWidth = trackWidth > 0 ? (trackWidth - 2 * space.xs) / options.length : 0
+  const index = Math.max(
+    0,
+    options.findIndex((o) => o.value === value)
+  )
+  const x = useSharedValue(0)
+  const placed = useRef(false)
+  useEffect(() => {
+    if (tabWidth === 0) return
+    const to = index * tabWidth
+    if (placed.current) x.value = withSpring(to, motion.springSnappy)
+    else x.value = to
+    placed.current = true
+  }, [index, tabWidth, x])
+  const pillMotion = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }))
+  const sliding = tabWidth > 0
   return (
     <View
       accessibilityRole="radiogroup"
       testID={testID}
+      onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
       style={{
         flexDirection: 'row',
         padding: space.xs,
@@ -45,6 +69,24 @@ export function SegmentedButton<T extends string>({
         backgroundColor: c.surfLo
       }}
     >
+      {sliding ? (
+        <Animated.View
+          testID={testID === undefined ? undefined : `${testID}-pill`}
+          pointerEvents="none"
+          style={[
+            {
+              position: 'absolute',
+              top: space.xs,
+              left: space.xs,
+              width: tabWidth,
+              height: size.compact,
+              borderRadius: shape.full,
+              backgroundColor: c.secondaryCtr
+            },
+            pillMotion
+          ]}
+        />
+      ) : null}
       {options.map((option) => {
         const selected = option.value === value
         const fg = selected ? 'onSecondaryCtr' : 'onVar'
@@ -70,7 +112,7 @@ export function SegmentedButton<T extends string>({
               borderRadius: shape.full,
               backgroundColor: pressed
                 ? withAlpha(c[fg], stateLayer.pressed)
-                : selected
+                : selected && !sliding
                   ? c.secondaryCtr
                   : 'transparent'
             })}
