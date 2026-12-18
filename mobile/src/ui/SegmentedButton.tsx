@@ -6,9 +6,10 @@
 // grows each to 48 dp. Each tab is a TalkBack `radio` named by its label. Pressing the selected tab
 // changes nothing (the switch is idempotent, D26).
 // The pill slides from tab to tab (owner, 2026-12-17): once the track has measured itself, the
-// pill is one view under the tabs, moved with `motion.springSnappy` (the system's reduced-motion
-// setting wins, `ReduceMotion.System` by default); its first place is set without motion. Before
-// the first measure the selected tab paints its own pill, so a frame never shows none.
+// pill is one view under the tabs, moved with `motion.springSettle`, whose overshoot is clamped so
+// it never bounces (owner, 2026-12-18). The system's reduced-motion setting wins
+// (`ReduceMotion.System` by default); its first place is set without motion. Before the first
+// measure the selected tab paints its own pill, so a frame never shows none.
 import { useEffect, useRef, useState } from 'react'
 import { Image, Pressable, View, type ImageSourcePropType } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
@@ -51,7 +52,7 @@ export function SegmentedButton<T extends string>({
   useEffect(() => {
     if (tabWidth === 0) return
     const to = index * tabWidth
-    if (placed.current) x.value = withSpring(to, motion.springSnappy)
+    if (placed.current) x.value = withSpring(to, motion.springSettle)
     else x.value = to
     placed.current = true
   }, [index, tabWidth, x])

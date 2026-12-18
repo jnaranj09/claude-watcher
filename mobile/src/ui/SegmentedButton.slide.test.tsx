@@ -1,6 +1,7 @@
 // The sliding pill (owner 2026-12-17): once the track measures itself, one pill sits under the
 // selected tab (placed without motion the first time) and a change of `value` springs it to the new
-// tab with `motion.springSnappy`; while the pill slides, no tab paints its own fill.
+// tab with `motion.springSettle`, whose overshoot is clamped (no bounce, owner 2026-12-18); while
+// the pill slides, no tab paints its own fill.
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { StyleSheet } from 'react-native'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -55,12 +56,13 @@ describe('SegmentedButton sliding pill', () => {
     expect(springs()).toHaveLength(0)
   })
 
-  it('a new value springs the pill to that tab with motion.springSnappy', () => {
+  it('a new value slides the pill to that tab with a spring that never overshoots', () => {
     const t = mount()
     act(() => {
       t.update(element('terminal'))
     })
-    expect(springs().map((c) => c.args)).toEqual([[TAB, motion.springSnappy]])
+    expect(springs().map((c) => c.args)).toEqual([[TAB, motion.springSettle]])
+    expect(motion.springSettle.overshootClamping).toBe(true)
   })
 
   it('while the pill slides, no tab paints its own fill', () => {
