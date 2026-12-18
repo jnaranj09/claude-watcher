@@ -10,6 +10,8 @@
 // - Serialized blocks over the item's reserve (R7: at most `CHAT_BLOCKS_JSON_MAX`) fall back to one
 //   paragraph of the cut text.
 // Raw HTML stays text; a token the mapping does not know becomes a paragraph of its raw text.
+// A code block's text has LF line ends: marked turns CRLF and CR into LF before it lexes, so a
+// code block's Copy gives LF where the answer had CRLF (message Copy copies `raw`, exact).
 import {
   CHAT_BLOCK_DEPTH_MAX,
   CHAT_BLOCKS_JSON_MAX,

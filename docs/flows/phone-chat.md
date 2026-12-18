@@ -57,19 +57,19 @@ flowchart LR
   past[PastChatScreen] --> view
 ```
 
-| node    | what it does                                                                                          | ref                                                    |
-| ------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| push    | the pull signal for the terminal the phone views, coalesced per terminal                              | `src/main/remote/remoteSession.ts:send`                |
-| bind    | turns a frame or a reconnect into a pull of the open view's newest page; never re-asks one session id | `mobile/src/chat/chatBinding.ts:bindChat`              |
-| store   | held items per target, one pull at a time, merge of newest and earlier pages                          | `mobile/src/chat/chatStore.ts:useChatStore`            |
-| data    | one `chat.page` / `chat.item` call, the answer checked again with the shared schema                   | `mobile/src/chat/chatData.ts:loadChatPage`             |
-| cmd     | the rpc command: body parsed by `runRpc`, then the service                                            | `src/main/remote/commands/chatPage.ts:chatPageCommand` |
-| service | page and item reads, cursors, caps, the read cache                                                    | `src/main/chat/chatPage.ts:createChatService`          |
-| source  | finds `<sessionId>.jsonl` by session id and re-checks the real path                                   | `src/main/chat/chatSource.ts:createChatSource`         |
-| reader  | complete lines, newest first, within the read budget                                                  | `src/main/chat/chatReader.ts:readBackward`             |
-| adapter | walks the conversation branch, lexes markdown, builds items and blocks within the caps                | `src/main/chat/chatAdapter/index.ts:buildPage`         |
-| answer  | the page shape, checked in main before it is sent                                                     | `src/shared/remote/chat.ts:ChatPageSchema`             |
-| view    | the list, Show more, the New messages chip, the failure and empty states                              | `mobile/src/chat/ChatView.tsx:ChatView`                |
-| item    | one message and its blocks as native views                                                            | `mobile/src/chat/ChatItemView.tsx:ChatItemView`        |
-| copy    | copies one message or code block byte for byte, fetching a cut message through `chat.item`            | `mobile/src/chat/CopyButton.tsx:CopyButton`            |
-| past    | reads a Past record in the Chat view; Open sits in its top bar                                        | `mobile/src/chat/PastChatScreen.tsx:PastChatScreen`    |
+| node    | what it does                                                                                                                                     | ref                                                    |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
+| push    | the pull signal for every live terminal whose transcript grew, coalesced per terminal; the phone pulls only for a terminal it has a view open on | `src/main/remote/remoteSession.ts:send`                |
+| bind    | turns a frame or a reconnect into a pull of the open view's newest page; never re-asks one session id                                            | `mobile/src/chat/chatBinding.ts:bindChat`              |
+| store   | held items per target, one pull at a time, merge of newest and earlier pages                                                                     | `mobile/src/chat/chatStore.ts:useChatStore`            |
+| data    | one `chat.page` / `chat.item` call, the answer checked again with the shared schema                                                              | `mobile/src/chat/chatData.ts:loadChatPage`             |
+| cmd     | the rpc command: body parsed by `runRpc`, then the service                                                                                       | `src/main/remote/commands/chatPage.ts:chatPageCommand` |
+| service | page and item reads, cursors, caps, the read cache                                                                                               | `src/main/chat/chatPage.ts:createChatService`          |
+| source  | finds `<sessionId>.jsonl` by session id and re-checks the real path                                                                              | `src/main/chat/chatSource.ts:createChatSource`         |
+| reader  | complete lines, newest first, within the read budget                                                                                             | `src/main/chat/chatReader.ts:readBackward`             |
+| adapter | walks the conversation branch, lexes markdown, builds items and blocks within the caps                                                           | `src/main/chat/chatAdapter/index.ts:buildPage`         |
+| answer  | the page shape, checked in main before it is sent                                                                                                | `src/shared/remote/chat.ts:ChatPageSchema`             |
+| view    | the list, Show more, the New messages chip, the failure and empty states                                                                         | `mobile/src/chat/ChatView.tsx:ChatView`                |
+| item    | one message and its blocks as native views                                                                                                       | `mobile/src/chat/ChatItemView.tsx:ChatItemView`        |
+| copy    | copies one message or code block byte for byte, fetching a cut message through `chat.item`                                                       | `mobile/src/chat/CopyButton.tsx:CopyButton`            |
+| past    | reads a Past record in the Chat view; Open sits in its top bar                                                                                   | `mobile/src/chat/PastChatScreen.tsx:PastChatScreen`    |

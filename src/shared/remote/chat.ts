@@ -32,7 +32,7 @@ export const CHAT_BLOCK_DEPTH_MAX = 8
 export const CHAT_BLOCKS_MAX = 400
 /** One answer's serialized `blocks` (R7); over it the item falls back to one paragraph. */
 export const CHAT_BLOCKS_JSON_MAX = 32 * KIB
-/** Read handles kept open. */
+/** Answered pages kept for reuse (`chatPage.ts`'s read cache, an LRU). */
 export const CHAT_READ_CACHE_MAX = 8
 /** Resolved transcript paths kept. */
 export const CHAT_PATH_CACHE_MAX = 200
