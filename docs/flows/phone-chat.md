@@ -1,6 +1,6 @@
 ---
 flow: phone-chat
-checked: 2026-12-17 — device check: the /clear known limit (Chat follows at the next prompt)
+checked: 2026-12-18 — chat.page and chat.item now declare 500 `internal`; the flow itself is unchanged
 covers:
   - src/main/chat/createChat.ts
   - src/main/chat/chatSource.ts

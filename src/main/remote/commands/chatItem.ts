@@ -15,7 +15,7 @@ export const chatItemCommand = defineCommand({
   body: ChatItemBodySchema,
   output: ChatItemTextSchema,
   successStatus: 200,
-  errorStatuses: [400, 404, 409, 413],
+  errorStatuses: [400, 404, 409, 413, 500],
   async handler(ctx, { body }) {
     const r = await ctx.chat.item(body.target, body.itemId)
     return r.ok ? { ok: true, status: 200, body: r.body } : r

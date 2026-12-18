@@ -16,7 +16,7 @@ export const chatPageCommand = defineCommand({
   body: ChatPageBodySchema,
   output: ChatPageSchema,
   successStatus: 200,
-  errorStatuses: [400, 404, 409],
+  errorStatuses: [400, 404, 409, 500],
   async handler(ctx, { body }) {
     const r = await ctx.chat.page(body.target, body.before)
     return r.ok ? { ok: true, status: 200, body: r.body } : r

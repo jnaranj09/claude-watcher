@@ -277,7 +277,13 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
       <AttachSheet
         visible={attaching}
         onClose={() => setAttaching(false)}
-        onPick={(files) => void startUploads(terminalId, files, uploadFile)}
+        onPick={(files) => {
+          // Progress and a failure line draw in the compose box, under the Chat layer: a pick that
+          // lands while Chat shows switches to Terminal so they can be seen (Attach stays in the
+          // top bar in both modes).
+          if (chat) switchMode('terminal')
+          void startUploads(terminalId, files, uploadFile)
+        }}
       />
       <FilesSheet visible={filesOpen} terminalId={terminalId} onClose={() => setFilesOpen(false)} />
       <SessionActions
