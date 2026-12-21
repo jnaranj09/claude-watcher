@@ -1,7 +1,8 @@
 ---
 flow: phone-tags
-checked: 2026-12-11 — tagToggleContext added (the tag write binding, moved out of index.ts; node bind); TagChip reads its × TalkBack name from removeTagFilterLabel; tagWriteAnswer takes TagWriteRefusal from schemas/tag.ts; covers gain the phone tag stores, checklist, sheet, CheckRow, TagChip, tag colours and changeEmitter
+checked: 2026-12-17 — `PastChatScreen` moved to the new phone-chat flow (its covers entry is gone here); earlier, the `past.changed` window moved out of remoteSession into `coalescer.ts` (keyed, same timing; node coalesce); earlier, tagToggleContext added (the tag write binding, moved out of index.ts; node bind); TagChip reads its × TalkBack name from removeTagFilterLabel; tagWriteAnswer takes TagWriteRefusal from schemas/tag.ts; covers gain the phone tag stores, checklist, sheet, CheckRow, TagChip, tag colours and changeEmitter
 covers:
+  - src/main/remote/coalescer.ts
   - src/main/remote/commands/sessionsTag.ts
   - src/main/remote/commands/pastTag.ts
   - src/main/remote/commands/tagWriteAnswer.ts
@@ -51,4 +52,4 @@ flowchart LR
 | tags      | the whole list, global first, capped at `TAGS_FRAME_MAX`, on change  | `src/main/remote/remoteSession.ts:sendTags`                  |
 | frame     | the order of the list: each workspace's draw order, joined           | `src/main/remote/remoteSession.ts:tagsFrameOrder`            |
 | pastStore | subscribes the socket to the Past store's change signal              | `src/main/remote/remoteSession.ts:subscribe`                 |
-| coalesce  | quiet: send now and open the window; a marked window sends once more | `src/main/remote/remoteSession.ts:onPastChange`              |
+| coalesce  | quiet: send now and open the window; a marked window sends once more | `src/main/remote/coalescer.ts:createKeyedCoalescer`          |

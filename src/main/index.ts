@@ -202,6 +202,8 @@ import {
   resolveClaudeOnDisk,
   type LaunchIpc
 } from './ipc/registerLaunchIpc'
+import { createChat, CHAT_NO_SERVICE } from './chat/createChat'
+import type { ChatService } from './chat/chatPage'
 import { createSessionHub, hubReducers, type SessionHub } from './hub/sessionHub'
 import { makeCreateWindow } from './window/createWindow'
 
@@ -387,6 +389,8 @@ const runningElsewhere = createRunningElsewhereCheckFromFs()
 // truth through it. Null until app-ready, and for good under SMOKE (no session engine there: its
 // hook listener would bind the port the packaged app holds).
 let hub: SessionHub | null = null
+/** The phone Chat view's service (`chat/createChat.ts`), built with the hub; null under SMOKE. */
+let chatService: ChatService | null = null
 
 // What `registerLaunchIpc` returns, kept for the Past session Open of the phone and the local API
 // (`past.open`), which reuses the desktop's Open seams. Null until app-ready, and for good under SMOKE.
@@ -973,6 +977,13 @@ function buildCommandContext(): ApiContext {
     },
     // The phone's one tag write (`sessions.tag`, `past.tag`): the same core the desktop's
     // `CH.sessionTag` / `CH.pastSessionTag` run. No hub (SMOKE) has no live session.
+    // The phone's Chat view: no hub (SMOKE) has no session, so every target is not found.
+    chat: {
+      page: (target, before) =>
+        chatService?.page(target, before) ?? Promise.resolve(CHAT_NO_SERVICE),
+      item: (target, itemId) =>
+        chatService?.item(target, itemId) ?? Promise.resolve(CHAT_NO_SERVICE)
+    },
     tagToggle: buildTagToggle({
       hub: () => hub,
       pastSessions: requirePastSessionsStore,
@@ -1715,7 +1726,14 @@ app
 
     // The session hub — before the window, so session truth never depends on it (spec
     // 2026-11-25 §1). Its hook listener binds here. None under SMOKE.
-    if (!SMOKE) hub = buildSessionHub()
+    if (!SMOKE) {
+      hub = buildSessionHub()
+      chatService = createChat({
+        hub,
+        past: { has: (id) => pastSessionsStore?.get(id) != null },
+        log: (line) => console.warn(line)
+      })
+    }
 
     createWindow()
 

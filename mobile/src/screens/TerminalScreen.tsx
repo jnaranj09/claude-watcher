@@ -5,13 +5,28 @@
 // compose box while an attachment is pending (mockup D), a thin Deny/Allow strip while a permission
 // prompt waits, one scrolling row of extra keys, then the system keyboard. Back (button or gesture)
 // returns to the list and the view sends `view {terminalId: null}`.
-import { useCallback, useState } from 'react'
-import { KeyboardAvoidingView, View } from 'react-native'
+//
+// Under the top bar, the `Chat` / `Terminal` switch (spec 2026-12-16 "Phone" One screen, two views;
+// D45, I15, I20): the mode is kept per terminal in `navStore`. In Chat mode the Chat view and its
+// status row are an opaque layer drawn OVER everything below the switch; what lies under it stays
+// mounted at its size, with pointer events off and hidden from TalkBack, so the terminal stays
+// attached and its `view` (and so the pty size) never changes. Switching to Chat first closes the
+// keyboard (E28), and while Chat shows no key reaches the pty (I15). The Chat view's store entry
+// lives as long as this screen. The card is the LAST one for the terminal (`selectByTerminal`), so
+// during a `/clear` the title, the status and the Chat status row name one session (I21).
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Keyboard, KeyboardAvoidingView, View } from 'react-native'
+import type { ChatTarget } from '@shared/remote/chat'
+import { ChatStatusRow } from '../chat/ChatStatusRow'
+import { chatKey, useChatStore, type ChatMode } from '../chat/chatStore'
+import { ChatView } from '../chat/ChatView'
 import { WORDS } from '../copy'
 import attachPng from '../../assets/icons/attach.png'
 import backPng from '../../assets/icons/back.png'
+import chatPng from '../../assets/icons/chat.png'
 import downloadPng from '../../assets/icons/download.png'
 import morePng from '../../assets/icons/more.png'
+import terminalPng from '../../assets/icons/terminal.png'
 import { uploadFile } from '../connection/files'
 import { useConnectionStore } from '../connection/state'
 import { CopyStrip } from '../terminal/CopyStrip'
@@ -20,6 +35,7 @@ import { applyModifiers, NO_MODIFIERS, toggleModifier, type Modifiers } from '..
 import { TerminalView } from '../terminal/TerminalView'
 import { Banner } from '../ui/Banner'
 import { Button } from '../ui/Button'
+import { SegmentedButton } from '../ui/SegmentedButton'
 import { TopBar } from '../ui/TopBar'
 import { useSafeAreaInsets } from '../ui/insets'
 import { useColors } from '../ui/theme'
@@ -35,7 +51,7 @@ import { useNavStore } from './navStore'
 import { useOffersStore } from './offersStore'
 import { newInPlace } from './remoteData'
 import { SessionActions } from './SessionActions'
-import { columnLabel, showsApproval, subtitleTone } from './sessionModel'
+import { screenStatusLine, showsApproval, subtitleTone } from './sessionModel'
 import { useAction } from './useAction'
 import { useBack } from './useBack'
 
@@ -46,6 +62,11 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
   const state = useConnectionStore((s) => s.state)
   const session = useBoardStore((s) => selectByTerminal(s.sessions, terminalId))
   const back = useNavStore((s) => s.back)
+  const mode = useNavStore((s) => s.modeFor(terminalId))
+  const setNavMode = useNavStore((s) => s.setMode)
+  const chat = mode === 'chat'
+  const target = useMemo((): ChatTarget => ({ kind: 'live', terminalId }), [terminalId])
+  const key = chatKey(target)
   const [exited, setExited] = useState(false)
   const [unavailable, setUnavailable] = useState(false)
   const [pageKey, setPageKey] = useState(0)
@@ -65,6 +86,20 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
   }, [])
   const respawn = useAction()
 
+  useEffect(() => {
+    useChatStore.getState().open(key, target, client)
+    return () => useChatStore.getState().close(key)
+  }, [key, target, client])
+  // After `open` (effects run in order): the entry pulls when Chat shows and it is stale.
+  useEffect(() => useChatStore.getState().setMode(key, mode), [key, mode])
+
+  const switchMode = (next: ChatMode): void => {
+    // The compose box gives up the keyboard before the Chat layer covers it (E28); a keyboard the
+    // terminal page holds closes through `TerminalView`'s `covered` (a page `blur`).
+    if (next === 'chat') Keyboard.dismiss()
+    setNavMode(terminalId, next)
+  }
+
   useBack(
     useCallback(() => {
       back()
@@ -75,9 +110,12 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
   const connected = state === 'connected'
   const inputOn = connected && !exited
 
+  // Nothing reaches the pty while Chat covers the terminal (I15), not even a key the page's own
+  // keyboard still held. `inputOn` itself stays as it was, so nothing under the layer (the Allow and
+  // Deny strip) mounts or unmounts and changes the terminal's size on a switch (I20).
   const send = useCallback(
-    (data: string): boolean => inputOn && client.send({ type: 'input', terminalId, data }),
-    [client, terminalId, inputOn]
+    (data: string): boolean => inputOn && !chat && client.send({ type: 'input', terminalId, data }),
+    [client, terminalId, inputOn, chat]
   )
   // `send` is RAW on purpose: the compose box's Send and Allow/Deny never take a latched modifier.
   // Typed on the soft keyboard: a latched Ctrl or Alt is used up by it.
@@ -98,15 +136,25 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
     [send]
   )
 
-  const subtitle = !connected
-    ? state === 'connecting'
-      ? WORDS.connecting
-      : WORDS.lastKnownScreen
-    : session === undefined
-      ? undefined
-      : [columnLabel(session.column), session.pendingToolName]
-          .filter((p) => p !== undefined && p !== '')
-          .join(' · ')
+  const subtitle = screenStatusLine(state, session)
+
+  const exitPanel = exited ? (
+    <View style={{ padding: space.sm, backgroundColor: c.surf }}>
+      {respawn.failed ? <Banner tone="error" lines={[WORDS.actionFailed]} /> : null}
+      <Button
+        label={WORDS.newSession}
+        busy={respawn.busy}
+        disabled={!connected}
+        onPress={() =>
+          void respawn.run(async () => {
+            await newInPlace(client, terminalId)
+            setExited(false)
+            setRestartKey((k) => k + 1)
+          })
+        }
+      />
+    </View>
+  ) : null
 
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.bg }}>
@@ -140,72 +188,102 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
         }
       />
       <ConnectionBanner />
-      {unavailable ? (
-        <Banner
-          tone="error"
-          lines={[WORDS.terminalUnavailable]}
-          actionLabel={WORDS.tryAgain}
-          onAction={() => {
-            // A new page: it measures its screen again.
-            setUnavailable(false)
-            setPageKey((k) => k + 1)
-          }}
+      <View style={{ paddingHorizontal: space.lg, paddingVertical: space.sm }}>
+        <SegmentedButton
+          testID="chat-mode-switch"
+          options={[
+            { value: 'chat', label: WORDS.chat, icon: chatPng },
+            { value: 'terminal', label: WORDS.terminal, icon: terminalPng }
+          ]}
+          value={mode}
+          onChange={switchMode}
         />
-      ) : null}
-      {/* The gap keeps the first row off the bar's edge: flush against it, it reads as covered. */}
-      <View style={{ flex: 1, paddingTop: space.sm, backgroundColor: c.termBg }}>
-        <TerminalView
-          key={pageKey}
-          terminalId={terminalId}
-          client={client}
-          connected={connected}
-          exited={exited}
-          restartKey={restartKey}
-          onData={type}
-          onExit={() => setExited(true)}
-          onUnavailable={() => setUnavailable(true)}
-          onSelection={setSelection}
-          clearSelectionKey={clearSelectionKey}
-        />
-        {selection !== '' ? (
-          <CopyStrip key={selection} text={selection} onDone={selectionCopied} />
-        ) : null}
       </View>
-      {exited ? (
-        <View style={{ padding: space.sm, backgroundColor: c.surf }}>
-          {respawn.failed ? <Banner tone="error" lines={[WORDS.actionFailed]} /> : null}
-          <Button
-            label={WORDS.newSession}
-            busy={respawn.busy}
-            disabled={!connected}
-            onPress={() =>
-              void respawn.run(async () => {
-                await newInPlace(client, terminalId)
-                setExited(false)
-                setRestartKey((k) => k + 1)
-              })
-            }
+      <View style={{ flex: 1 }}>
+        {/* Under the Chat layer: kept mounted at its size, unreachable while Chat shows (I15, I20). */}
+        <View
+          style={{ flex: 1 }}
+          pointerEvents={chat ? 'none' : 'auto'}
+          importantForAccessibility={chat ? 'no-hide-descendants' : 'auto'}
+        >
+          {unavailable ? (
+            <Banner
+              tone="error"
+              lines={[WORDS.terminalUnavailable]}
+              actionLabel={WORDS.tryAgain}
+              onAction={() => {
+                // A new page: it measures its screen again.
+                setUnavailable(false)
+                setPageKey((k) => k + 1)
+              }}
+            />
+          ) : null}
+          {/* The gap keeps the first row off the bar's edge: flush against it, it reads as covered. */}
+          <View style={{ flex: 1, paddingTop: space.sm, backgroundColor: c.termBg }}>
+            <TerminalView
+              key={pageKey}
+              terminalId={terminalId}
+              client={client}
+              connected={connected}
+              exited={exited}
+              restartKey={restartKey}
+              onData={type}
+              onExit={() => setExited(true)}
+              onUnavailable={() => setUnavailable(true)}
+              onSelection={setSelection}
+              clearSelectionKey={clearSelectionKey}
+              covered={chat}
+            />
+            {selection !== '' ? (
+              <CopyStrip key={selection} text={selection} onDone={selectionCopied} />
+            ) : null}
+          </View>
+          {exitPanel}
+          <ComposeBox
+            terminalId={terminalId}
+            blocked={session?.status === 'NeedsPermission'}
+            disabled={!inputOn}
+            onSend={send}
+          />
+          {inputOn && showsApproval(session) ? <ApprovalStrip onSend={send} /> : null}
+          <ExtraKeys
+            mods={mods}
+            onSend={sendKey}
+            onToggle={(which) => setMods((m) => toggleModifier(m, which))}
+            disabled={!inputOn}
           />
         </View>
-      ) : null}
-      <ComposeBox
-        terminalId={terminalId}
-        blocked={session?.status === 'NeedsPermission'}
-        disabled={!inputOn}
-        onSend={send}
-      />
-      {inputOn && showsApproval(session) ? <ApprovalStrip onSend={send} /> : null}
-      <ExtraKeys
-        mods={mods}
-        onSend={sendKey}
-        onToggle={(which) => setMods((m) => toggleModifier(m, which))}
-        disabled={!inputOn}
-      />
+        {chat ? (
+          <View
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              backgroundColor: c.bg
+            }}
+          >
+            <ChatView target={target} />
+            {exited ? (
+              exitPanel
+            ) : (
+              <ChatStatusRow terminalId={terminalId} onTerminal={() => switchMode('terminal')} />
+            )}
+          </View>
+        ) : null}
+      </View>
       <View style={{ height: insets.bottom, backgroundColor: c.surf }} />
       <AttachSheet
         visible={attaching}
         onClose={() => setAttaching(false)}
-        onPick={(files) => void startUploads(terminalId, files, uploadFile)}
+        onPick={(files) => {
+          // Progress and a failure line draw in the compose box, under the Chat layer: a pick that
+          // lands while Chat shows switches to Terminal so they can be seen (Attach stays in the
+          // top bar in both modes).
+          if (chat) switchMode('terminal')
+          void startUploads(terminalId, files, uploadFile)
+        }}
       />
       <FilesSheet visible={filesOpen} terminalId={terminalId} onClose={() => setFilesOpen(false)} />
       <SessionActions

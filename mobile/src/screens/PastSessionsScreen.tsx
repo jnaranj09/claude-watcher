@@ -7,9 +7,9 @@
 // the search and the `Filter` button (its count: types on, a deleted tag not counted) that opens
 // `FilterSheet`, one sideways row of removable pills per filter on (TalkBack moves to the next
 // pill after a removal, or to `Filter` when none is left), and the count line while narrowed
-// (spec 2026-12-10 phone tags, I21). Each row draws its tags and a trailing ⋮ that opens
-// `PastTagsSheet`. A tap resumes the record on the desktop (`past.open`, the desktop's own Open)
-// and goes to its terminal. `already_open` goes to the live card's terminal when the board has it,
+// (spec 2026-12-10 phone tags, I21). Each row draws its tags, a trailing `Read` button (the
+// conversation in the Chat view, `PastChatScreen`) and a ⋮ that opens `PastTagsSheet`. A tap resumes the record on the
+// desktop (`past.open`, the desktop's own Open) and goes to its terminal. `already_open` goes to the live card's terminal when the board has it,
 // else says so; any other refusal is one line and the list reloads, so a record that vanished goes
 // away. While the desktop does not answer, no rows: only the line and the connection banner.
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react'
@@ -35,6 +35,7 @@ import { relativeEnded } from '@shared/pastSessionView'
 import type { RemotePastSession } from '@shared/schemas/pastSession'
 import type { Tag } from '@shared/schemas/tag'
 import backPng from '../../assets/icons/back.png'
+import chatPng from '../../assets/icons/chat.png'
 import morePng from '../../assets/icons/more.png'
 import { useConnectionStore } from '../connection/state'
 import { WORDS } from '../copy'
@@ -122,6 +123,7 @@ export function PastSessionsScreen(): React.JSX.Element {
   const workspaceId = workspace?.id ?? null
   const back = useNavStore((s) => s.back)
   const openTerminal = useNavStore((s) => s.open)
+  const readChat = useNavStore((s) => s.pastChat)
   const now = useNow()
   const pastChanged = usePastStore((s) => s.changed)
   const tags = useTagsStore((s) => s.tags)
@@ -375,6 +377,12 @@ export function PastSessionsScreen(): React.JSX.Element {
                       }}
                     />
                   </View>
+                  <IconButton
+                    icon={chatPng}
+                    label={WORDS.readSession(row.name)}
+                    disabled={opening.busy}
+                    onPress={() => readChat(row.id, row.name, row.endedAt)}
+                  />
                   <IconButton
                     icon={morePng}
                     label={`${WORDS.tagsRow}: ${row.name}`}

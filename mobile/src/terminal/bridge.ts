@@ -48,6 +48,8 @@ export type PageCommand =
   | { type: 'enabled'; value: boolean }
   | { type: 'resize'; cols: number; rows: number }
   | { type: 'clearSelection' }
+  /** Let go of focus (and so of the soft keyboard): the Chat view covers the terminal. */
+  | { type: 'blur' }
   | { type: 'colors'; background: string; foreground: string; selection: string }
 
 /** `JSON.stringify` is not enough inside a script: U+2028 and U+2029 end a line in older engines. */

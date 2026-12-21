@@ -143,7 +143,12 @@ export const size = {
   /** The filter sheet's Tag and Folder boxes grow to this, then scroll on their own. */
   filterBox: 192,
   /** The bottom fade of a box that scrolls on its own, while more rows are below. */
-  fade: 32
+  fade: 32,
+  /** A compact control's drawn height (a `SegmentedButton` segment, the chat toolbar's Copy);
+   *  `hitSlop` grows its touch area to `touch.min`. */
+  compact: 32,
+  /** A small icon beside a word (a `SegmentedButton` tab, the chat toolbar's Copy). */
+  iconSmall: 18
 } as const
 
 /** M3 window size classes: a window narrower than `mediumMin` dp is compact (a phone held upright). */
@@ -170,7 +175,9 @@ export const type = {
   bodySmall: { fontSize: 12, lineHeight: 16, fontWeight: '400', letterSpacing: 0.4 },
   labelLarge: { fontSize: 14, lineHeight: 20, fontWeight: '500', letterSpacing: 0.1 },
   labelMedium: { fontSize: 12, lineHeight: 16, fontWeight: '500', letterSpacing: 0.5 },
-  labelSmall: { fontSize: 11, lineHeight: 16, fontWeight: '500', letterSpacing: 0.5 }
+  labelSmall: { fontSize: 11, lineHeight: 16, fontWeight: '500', letterSpacing: 0.5 },
+  /** Chat prose: `bodyLarge` with more room between lines (owner, 2026-12-17). */
+  chatBody: { fontSize: 16, lineHeight: 26, fontWeight: '400', letterSpacing: 0.5 }
 } as const satisfies Record<string, TypeRole>
 
 export type TypeName = keyof typeof type

@@ -54,9 +54,12 @@ export function selectColumn(
     .sort((a, b) => b.enteredColumnAt - a.enteredColumnAt)
 }
 
+/** The card of a terminal: the LAST one in board order. During a `/clear` the old and the new
+ *  session share the terminal for a moment, and the new one came last (spec 2026-12-16 "Phone"
+ *  Status row), so the screen's title, status and actions all follow the new session. */
 export function selectByTerminal(
   sessions: Record<string, RemoteSession>,
   terminalId: string
 ): RemoteSession | undefined {
-  return Object.values(sessions).find((s) => s.terminalId === terminalId)
+  return Object.values(sessions).findLast((s) => s.terminalId === terminalId)
 }

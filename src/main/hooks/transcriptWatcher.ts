@@ -3,7 +3,9 @@
 // Claude Code appends one JSON object per line to the transcript named by every hook
 // payload's `transcript_path`. This module tails those files and hands each new line to
 // `transcriptSignal`, which extracts the two facts no hook reports: the turn was
-// interrupted, and a background task finished.
+// interrupted, and a background task finished. It also reports, with no content, that a file
+// GREW (`onGrow`: once per drain that read bytes, and once at attach when the file already has
+// bytes), which the phone's Chat view uses as its change signal (spec 2026-12-16 D32).
 //
 // THE FOUR THINGS THAT MAKE THIS SAFE:
 //
@@ -58,6 +60,10 @@ interface WatchEntry {
 export interface TranscriptWatcherOptions {
   /** Called for every signal found. Never called with session content. */
   onSignal: (sessionId: string, signal: TranscriptSignalResult) => void
+  /** The file grew (spec 2026-12-16 D32): called once per drain that read at least one byte, and
+   *  once at attach when the file already has bytes (the tail starts at the end, so a resumed
+   *  session would otherwise look empty). Never per line, never with content. */
+  onGrow?: (sessionId: string) => void
   /** Backup poll interval (ms). Tests pass a short one so the poll runs inside their
    *  settle window; production uses the default, `TRANSCRIPT_POLL_MS`. */
   pollMs?: number
@@ -74,8 +80,17 @@ export interface TranscriptWatcher {
   dispose(): void
 }
 
+/** Run one consumer callback (`onSignal`, `onGrow`); rule 3: never throws, never logs. */
+function callConsumer(call: () => void): void {
+  try {
+    call()
+  } catch {
+    /* a consumer fault must never take down the tail */
+  }
+}
+
 export function createTranscriptWatcher(options: TranscriptWatcherOptions): TranscriptWatcher {
-  const { onSignal } = options
+  const { onSignal, onGrow } = options
   const entries = new Map<string, WatchEntry>()
   let poll: ReturnType<typeof setInterval> | undefined
 
@@ -97,6 +112,7 @@ export function createTranscriptWatcher(options: TranscriptWatcherOptions): Tran
       if (info.size === entry.offset) return
 
       const handle = await open(entry.path, 'r')
+      let grew = false
       try {
         const buffer = Buffer.allocUnsafe(
           Math.min(info.size - entry.offset, TRANSCRIPT_MAX_DRAIN_BYTES)
@@ -106,10 +122,13 @@ export function createTranscriptWatcher(options: TranscriptWatcherOptions): Tran
           const { bytesRead } = await handle.read(buffer, 0, length, entry.offset)
           if (bytesRead === 0) return
           entry.offset += bytesRead
+          grew = true
           emitLines(sessionId, entry, entry.decoder.write(buffer.subarray(0, bytesRead)))
         }
       } finally {
         await handle.close()
+        // Once per drain that read bytes, never per line (D32).
+        if (grew) reportGrow(sessionId, entry)
       }
     } catch {
       // Missing file, permission error, races — all non-fatal. The poll retries.
@@ -145,14 +164,14 @@ export function createTranscriptWatcher(options: TranscriptWatcherOptions): Tran
         continue // not JSON → drop in silence (rule 3)
       }
       const signal = transcriptSignal(parsed)
-      if (signal !== null) {
-        try {
-          onSignal(sessionId, signal)
-        } catch {
-          /* a consumer fault must never take down the tail */
-        }
-      }
+      if (signal !== null) callConsumer(() => onSignal(sessionId, signal))
     }
+  }
+
+  /** Report growth to the optional `onGrow`. */
+  function reportGrow(sessionId: string, entry: WatchEntry): void {
+    if (onGrow === undefined || entry.closed) return
+    callConsumer(() => onGrow(sessionId))
   }
 
   function scheduleDrain(sessionId: string, entry: WatchEntry): void {
@@ -228,6 +247,8 @@ export function createTranscriptWatcher(options: TranscriptWatcherOptions): Tran
       entries.set(sessionId, entry)
       attach(sessionId, entry)
       ensurePoll()
+      // Rule 1 skips the bytes already there; they still mean the file has grown (G9).
+      if (startOffset > 0) reportGrow(sessionId, entry)
       return true
     },
 

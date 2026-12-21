@@ -2,6 +2,7 @@
 // Deny show, how old it is, and what TalkBack reads. Pure. The card itself is `RemoteSession` (the
 // desktop board's card plus `terminalId`); main owns its truth, the phone only reads it.
 import type { RemoteSession } from '@shared/remote/protocol'
+import type { ConnectionState } from '../connection/state'
 import { WORDS } from '../copy'
 import type { Status } from '../ui/StatusMark'
 import type { ColorRoles } from '../ui/tokens'
@@ -16,6 +17,31 @@ export function columnLabel(column: ColumnKey): string {
 
 export function statusOf(session: RemoteSession): Status {
   return { 'needs-you': 'needs', working: 'working', idle: 'idle' }[session.column] as Status
+}
+
+/**
+ * The status line of a session: its column's word, then ` · <tool>` only while a tool waits
+ * (`Needs you · Bash`). One helper, so the terminal screen's subtitle and the Chat view's status row
+ * read one text (spec 2026-12-16 "Phone" Status row, I21).
+ */
+export function sessionStatusLine(session: RemoteSession): string {
+  const tool = session.pendingToolName
+  const word = columnLabel(session.column)
+  return tool === undefined || tool === '' ? word : `${word} · ${tool}`
+}
+
+/**
+ * The status words under a terminal's name, and in its Chat status row: the session's status line
+ * while the desktop answers; else what the screen shows instead (`Connecting…`, or the last known
+ * screen), never a status drawn as live (mobile-design.md). Undefined: connected, no card.
+ */
+export function screenStatusLine(
+  state: ConnectionState,
+  session: RemoteSession | undefined
+): string | undefined {
+  if (state !== 'connected')
+    return state === 'connecting' ? WORDS.connecting : WORDS.lastKnownScreen
+  return session === undefined ? undefined : sessionStatusLine(session)
 }
 
 /**

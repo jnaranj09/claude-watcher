@@ -97,7 +97,47 @@ control; a screen composes them and lays them out with `View`.
   failed one shows one `Banner` line from `REMOTE_TERMS` (`useAction`). Prose only.
 - **Past sessions (`PastSessionsScreen`) opens a record by id only** and shows the terminal on the phone;
   the desktop's active workspace and focus never move. A row is `busy` or `disabled` through
-  `ListItem` while an Open runs. Prose only.
+  `ListItem` while an Open runs. Each row also has a `Read` button (TalkBack `Read: <name>`): it opens
+  `PastChatScreen`, the record in the Chat view (read once, no live updates; `Open` sits in that
+  screen's top bar and resumes the record through the same path as the row's Open). Prose only.
+- **`SegmentedButton` (`ui/`) is the one two-or-three-way switch** (the terminal screen's
+  `Chat` / `Terminal`): a full-width rounded `surfLo` track, the selected tab a `secondaryCtr` pill
+  (no check mark; owner pick 2026-12-17, "rounded track"). A tab's optional icon
+  (`size.iconSmall`, `onVar` like the app's other icons) sits before its word; the selected word is
+  `onSecondaryCtr`, the others `onVar`. Each tab is `size.compact` high, a TalkBack `radio` whose
+  `hitSlop` reaches 48 dp; pressing the selected one changes nothing. The pill slides to the new
+  tab with `motion.springSettle`, no bounce (placed without motion the first time). A tab has no
+  pressed fill (the one exception to the M3 state layer, owner 2026-12-18): only the pill lights a
+  tab. Sensor:
+  `mobile/src/ui/SegmentedButton.test.tsx`, `mobile/src/ui/SegmentedButton.icons.test.tsx`,
+  `mobile/src/ui/SegmentedButton.slide.test.tsx`, `mobile/src/ui/SegmentedButton.press.test.tsx`.
+- **The Chat view (`mobile/src/chat/`) is read-only and covers the terminal; it never replaces it.**
+  - In Chat mode the view and its status row are an opaque layer over everything below the switch.
+    The terminal under it stays mounted and attached at its size (pointer events off, hidden from
+    TalkBack), so its `view`, and so the desktop pty size, never changes by a mode switch.
+  - While Chat shows, input is blocked at `send` (`TerminalScreen`), and switching to Chat closes
+    the compose box's keyboard and sends the terminal page a `blur` (`TerminalView` `covered`), so
+    no key reaches the pty. An attach pick that lands while Chat shows switches to Terminal, where
+    its progress and failure show. Allow and Deny do not show in Chat; on a Needs-you row only, the status
+    row's `Terminal` button hands the operator back to the terminal. Sensor: `mobile/src/chat/ChatView.readOnly.test.tsx`.
+  - The status row reads the card of the terminal's last session (`selectByTerminal`) through
+    `sessionStatusLine`, the helper the screen's subtitle reads, so a `/clear` never shows two
+    sessions. While the desktop does not answer, it shows the grey line with no live mark.
+  - Known limit (owner accepted, 2026-12-17): after `/clear` the card keeps the old session id
+    until the new id's first hook, which comes with the next prompt (`session-engine.md`, ST-7).
+    Until then Chat shows the old conversation; it follows once the card takes the new id. Prose only.
+  - `Show more` loads the page before the held items; a new item while the list is scrolled up keeps
+    it still and shows a `New messages` chip that scrolls down.
+  - A chat item draws with `View`, `Text`, `ScrollView` and `Pressable` only (a locked test pins it,
+    `ChatBlocks.test.tsx`; `Image` is allowed too). So `CopyButton` is a plain `Pressable` + `Text` with the look of
+    `Button`'s `text` variant: the one exception to "buttons are the `Button` primitive", because
+    `Button` wraps its `Pressable` in an Animated view for the press scale.
+  - An answer ends in a toolbar on the left (owner, 2026-12-17, like the Claude app's row under an
+    answer); Copy is its first tool, its icon before the word, `size.compact` high with `hitSlop`
+    up to 48 dp. Chat prose uses the `chatBody` type role (`bodyLarge` with a 26 sp line), and items
+    sit `space.xxl` apart. Sensor: `mobile/src/chat/ChatItemView.toolbar.test.tsx`.
+  - A link opens only from the link sheet, for `http` and `https` only; when no app takes it the
+    view shows one line, `Could not open the link.` (`LinkSheet`), like a failed copy's line.
 - **Words:** new words go in `src/shared/copy/remoteTerms.ts`; words the desktop already types by
   hand stay in `mobile/src/copy.ts` (`DESKTOP_WORDS`), because the desktop's
   `copyTerms.guard.test.ts` keeps them out of `REMOTE_TERMS`. A screen never types a word. Prose only.

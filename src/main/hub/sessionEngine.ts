@@ -267,6 +267,13 @@ export interface SessionEngine {
   onBoardEvent(cb: (payload: WatchEventsPayload) => void): () => void
   onRaised(cb: (event: AttentionRaisedEvent) => void): () => void
   onReminded(cb: (event: PhoneReminder) => void): () => void
+  /** The phone Chat view's change signal (spec 2026-12-16 D32): a session's transcript grew. Fed
+   *  once per tail drain that read bytes (and once at attach when the file already has bytes);
+   *  never content. A throwing subscriber is contained like the feeds above. */
+  onTranscriptGrow(cb: (sessionId: string) => void): () => void
+  /** Whether this session's transcript has grown since its tail attached (at least one byte read,
+   *  or bytes there at attach). Cleared on its `session.removed`. */
+  transcriptGrown(sessionId: string): boolean
   /** A window was attached: send it the cold-load-complete signal (Story 5.3). */
   windowAttached(): void
   /** Stop timers, the tray, the API subscribers, the hook listener and the transcript tails.
@@ -437,6 +444,11 @@ export function createSessionEngine(deps: SessionEngineDeps): SessionEngine {
   const transcriptWatcher = createTranscriptWatcher({
     onSignal: (sessionId) => {
       demoteOnInterrupt(sessionId, 'transcript_interrupt')
+    },
+    onGrow: (sessionId) => {
+      if (disposed) return
+      grown.add(sessionId)
+      fanOut(growListeners, sessionId)
     }
   })
   const tracking: SessionTrackingDeps = {
@@ -450,6 +462,10 @@ export function createSessionEngine(deps: SessionEngineDeps): SessionEngine {
   const boardListeners = new Set<(payload: WatchEventsPayload) => void>()
   const raisedListeners = new Set<(event: AttentionRaisedEvent) => void>()
   const remindedListeners = new Set<(event: PhoneReminder) => void>()
+  const growListeners = new Set<(sessionId: string) => void>()
+  /** Session ids whose transcript grew (`transcriptGrown`). Keyed by id, so a `/clear` rebind's
+   *  `session.removed` of the OLD id never touches the new id's entry. */
+  const grown = new Set<string>()
   function fanOut<T>(listeners: ReadonlySet<(value: T) => void>, value: T): void {
     for (const listener of [...listeners]) {
       try {
@@ -468,6 +484,7 @@ export function createSessionEngine(deps: SessionEngineDeps): SessionEngine {
     // old id of a `/clear` rebind, which adoptCard removes directly).
     if (delta.event.type === 'session.removed') {
       forgetSession(delta.event.id, tracking)
+      grown.delete(delta.event.id)
       livePastSessions.onRemoved(delta.event.id)
     } else if (delta.event.type === 'session.updated' && launchedSet.has(delta.event.id)) {
       const session = reducer.snapshotMap().get(delta.event.id)
@@ -1155,6 +1172,11 @@ export function createSessionEngine(deps: SessionEngineDeps): SessionEngine {
       remindedListeners.add(cb)
       return () => void remindedListeners.delete(cb)
     },
+    onTranscriptGrow: (cb) => {
+      growListeners.add(cb)
+      return () => void growListeners.delete(cb)
+    },
+    transcriptGrown: (sessionId) => grown.has(sessionId),
     windowAttached: () => {
       setTimeout(emitEngineStarted, 0)
       setTimeout(emitEngineStarted, ENGINE_STARTED_RESEND_MS)

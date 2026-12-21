@@ -63,8 +63,15 @@ export async function startHub(over: Record<string, unknown> = {}): Promise<Rig>
   const hookClosed = vi.fn()
   let bound: (port: number) => void = () => {}
   const listening = new Promise<number>((r) => (bound = r))
-  /** What follows a card on `/clear` (cardState.ts `moveCardState`). */
-  const follows = { rebind: vi.fn() }
+  /** What follows a card on `/clear` (cardState.ts `moveCardState`) and goes with it on removal
+   *  (`dropCardState`). */
+  const follows = {
+    rebind: vi.fn(),
+    forget: vi.fn(),
+    revoke: vi.fn(),
+    remove: vi.fn(),
+    clear: vi.fn()
+  }
   const deps = {
     hookPort: 0,
     onHookListening: (port: number) => bound(port),
@@ -73,7 +80,7 @@ export async function startHub(over: Record<string, unknown> = {}): Promise<Rig>
     hookChannel,
     hookSettingsFiles: follows,
     launchedSet,
-    sessionSetup: { accept: () => true, rebind: vi.fn() },
+    sessionSetup: { accept: () => true, rebind: vi.fn(), forget: vi.fn() },
     livePastSessions: { onSession: vi.fn(), notePath: vi.fn(), onRemoved: vi.fn() },
     orphanRegistry: { claim: () => null, clear: vi.fn() },
     processSessions: {},

@@ -19,6 +19,14 @@ export const KeyboardAvoidingView = host('KeyboardAvoidingView')
 export const ActivityIndicator = host('ActivityIndicator')
 export const Image = host('Image')
 
+/** `Keyboard` for tests: `dismissCalls.count` counts `Keyboard.dismiss()` (the focused field let go). */
+export const dismissCalls = { count: 0 }
+export const Keyboard = {
+  dismiss: (): void => {
+    dismissCalls.count += 1
+  }
+}
+
 /** Test hook: every `AccessibilityInfo.setAccessibilityFocus` call, with the handle it got. */
 export const focusCalls: unknown[] = []
 /** The ref's node is its own handle (a test's `createNodeMock` makes the node). */

@@ -202,5 +202,42 @@ export const REMOTE_TERMS = {
   /** The filter sheet's button that clears the four filter types (never the search). */
   clearAll: 'Clear all',
   /** A filter type with no values to pick, in place of its box. */
-  noneYet: 'None yet.'
+  noneYet: 'None yet.',
+
+  // ---- The Chat view (spec 2026-12-16-phone-chat-view `### Texts`, `## Copy`). Words the desktop
+  //  already types (`Terminal`, `Copied`, `Open`, `Cancel`, `Could not copy.`) are not here: the
+  //  phone has them in `mobile/src/copy.ts`. ----
+  /** The mode switch's other segment (`Terminal` is `DESKTOP_WORDS.terminal`). */
+  chat: 'Chat',
+  /** A tool fold: the number counts every call, the names are unique (8 at most); `more` says
+   *  names were left out: `Ran 9 tools: A1, …, A8, …`. */
+  ranTools: (count: number, names: readonly string[], more: boolean): string =>
+    `Ran ${count} ${count === 1 ? 'tool' : 'tools'}: ${names.join(', ')}${more ? ', …' : ''}`,
+  /** The markers between messages. */
+  interrupted: 'Interrupted.',
+  apiError: 'Claude got an error from the API.',
+  compacted: 'Conversation compacted.',
+  /** Under an answer drawn from its first part (`cut` or `blocksCut`). */
+  longMessage: 'Long message: showing the first part. Copy gets all of it.',
+  /** Under a code block drawn from its first part. */
+  longCode: 'Long code: Copy gets the whole message.',
+  /** In place of `Show more` when the older part could not be read. */
+  chatGap: 'The start of this conversation could not be read.',
+  /** The chip that scrolls down to new messages while the operator reads further up. */
+  newMessages: 'New messages',
+  chatLoading: 'Loading the conversation.',
+  chatEmptyLive: 'No messages yet. Send a prompt in Terminal.',
+  chatEmptyPast: 'No messages in this conversation.',
+  chatLoadFailed: 'Could not load the conversation.',
+  chatNotFound: 'Could not find this conversation on the desktop.',
+  /** A message's Copy refused with `too_large` (over `CHAT_COPY_MAX`). */
+  copyTooLarge: 'Too long to copy from the phone.',
+  /** The link sheet's action; the sheet shows the parsed host and URL. */
+  openLink: 'Open link',
+  /** No app on the phone took the link's URL (`Linking.openURL` rejected). */
+  linkOpenFailed: 'Could not open the link.',
+  /** The Past row's Read button (TalkBack), same shape as `Tags: <name>`. */
+  readSession: (name: string): string => `Read: ${name}`,
+  /** The past chat's top bar subtitle; `ended` is the Past row's own date text. */
+  pastSessionEnded: (ended: string): string => `Past session · ${ended}`
 } as const

@@ -194,6 +194,8 @@ window.__cw = {
     terminal.resize(cols, rows)
   },
   clearSelection: () => terminal.clearSelection(),
+  // The Chat view covers the terminal: the page lets go of focus, so the soft keyboard it held closes.
+  blur: () => terminal.blur(),
   colors: ({ background, foreground, selection }) => {
     theme = { background, foreground, selection }
     // The same highlight with and without focus: the page rarely has focus while selecting.
