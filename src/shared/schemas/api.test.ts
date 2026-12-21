@@ -134,7 +134,7 @@ describe('SessionsListQuerySchema / ApiErrorBodySchema', () => {
       ApiErrorBodySchema.safeParse({ error: { code: 'internal', message: 'x' } }).success
     ).toBe(false)
   })
-  it('holds all 21 codes the API uses', () => {
+  it('holds all 24 codes the API uses', () => {
     expect([...API_ERROR_CODES]).toEqual([
       'unauthorized',
       'invalid_json',
@@ -150,6 +150,9 @@ describe('SessionsListQuerySchema / ApiErrorBodySchema', () => {
       'template_not_found',
       'workspace_not_found',
       'session_not_found',
+      'already_open',
+      'transcript_missing',
+      'session_running_elsewhere',
       'method_not_allowed',
       'claude_version',
       'hooks_unavailable',
