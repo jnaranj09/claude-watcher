@@ -1,7 +1,8 @@
 // Past sessions (D-1) — the "can this record be reopened, and as what launch?" decision,
 // extracted (the launchMint.ts / launchRemoval.ts precedent) so it is unit-testable without
 // Electron. ipc/registerLaunchIpc.ts binds it to CH.pastSessionOpen with the real store, fs,
-// reducer and launch service; the phone's `past.open` runs it on the same seams (`openPast`).
+// reducer and launch service; the phone's and the local API's `past.open` run it on the same seams
+// (`openPast`).
 // NEVER log the record's cwd or name — the outcome carries a CODE the dialog maps to copy.
 import {
   PastSessionOpenSchema,

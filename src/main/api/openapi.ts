@@ -22,6 +22,7 @@
 import { z, type ZodType } from 'zod'
 import {
   ApiErrorBodySchema,
+  ApiPastSessionSchema,
   ApiSessionReboundSchema,
   ApiSessionRemovedSchema,
   ApiSessionSchema,
@@ -72,6 +73,7 @@ const NAMED: readonly NamedSchema[] = [
   { schema: SessionsCreateOutputSchema, name: 'SessionsCreateOutput', io: 'output', notes: {} },
   { schema: ApiWorkspaceSchema, name: 'ApiWorkspace', io: 'output', notes: {} },
   { schema: ApiTemplateSchema, name: 'ApiTemplate', io: 'output', notes: {} },
+  { schema: ApiPastSessionSchema, name: 'ApiPastSession', io: 'output', notes: {} },
   // The SSE frames' data (`GET /v1/sessions/{id}/events`). Nothing `$ref`s them — an event
   // stream's body is `type: string` in OpenAPI — but hoisting them publishes the shapes the
   // events description names, so a generated client gets a type for each.
@@ -181,8 +183,9 @@ export function buildOpenApiDocument(
       responses
     }
     if (c.body !== null) {
+      // A body that may be empty (`EmptySchema`: the router reads no body as `{}`) is optional.
       op['requestBody'] = {
-        required: true,
+        required: !c.body.safeParse({}).success,
         content: { 'application/json': { schema: refOrInline(c.body, 'input') } }
       }
     }

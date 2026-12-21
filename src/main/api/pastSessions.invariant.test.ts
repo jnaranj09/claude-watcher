@@ -2,9 +2,9 @@
 // I1 a refused request opens nothing; I2 the HTTP `past.open` and the phone's `past.open` give one
 // answer for every gate state and Open outcome; I3 a success names the record id, the outcome's
 // terminal and workspace; I4 a listed record is the record's state field for field, and nothing
-// else; I5 the list is the store's list, narrowed and newest end first. LOCKED
-// (`docs/agent/invariants.lock`): a builder never edits this file; changing an invariant is the
-// owner's act.
+// else; I5 the list is the store's list, narrowed and newest end first. To be LOCKED: the owner adds
+// its line to `docs/agent/invariants.lock` (the hook lets only the owner edit it). A builder never
+// edits this file; changing an invariant is the owner's act.
 import { afterEach, describe, expect, it } from 'vitest'
 import fc from 'fast-check'
 import type { PastSession } from '../../shared/schemas/pastSession'

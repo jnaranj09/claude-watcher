@@ -1,8 +1,6 @@
 // `GET /v1/past-sessions` and `POST /v1/past-sessions/{id}/open` over the REAL API server
 // (`port: 0`): a script lists the archived cards and reopens one by record id. The Open goes
 // through the same answer as the phone's `past.open` (`api/pastSessions.ts`).
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { PastSession } from '../../../shared/schemas/pastSession'
 import type { Workspace } from '../../../shared/schemas/workspace'
@@ -12,6 +10,8 @@ import type { ApiServer } from '../apiServer'
 import type { ApiContext } from '../registry'
 import { call, makeFakeContext, startTestServer, type Reply } from '../testSupport'
 import { apiCommands } from './index'
+import { buildOpenApiDocument } from '../openapi'
+import { openPastSessionForCaller } from '../pastSessions'
 
 const W1: Workspace = { id: 'w1', name: 'One', color: 'blue', defaultCwd: null }
 const W2: Workspace = { id: 'w2', name: 'Two', color: 'green', defaultCwd: null }
@@ -217,10 +217,76 @@ describe('POST /v1/past-sessions/{id}/open', () => {
 })
 
 describe('the shared Past session answer reaches the phone too', () => {
-  it('every code api/pastSessions.ts answers is on the phone wire list', () => {
-    const src = readFileSync(join(__dirname, '..', 'pastSessions.ts'), 'utf8')
-    const codes = [...src.matchAll(/\bcode:\s*'([a-z_]+)'/g)].map((m) => m[1] ?? '')
-    expect(codes.length).toBeGreaterThan(5)
+  it('every code the Open answer gives, for every gate state and outcome, is on the phone wire list', async () => {
+    const outcomes = [
+      OPENED,
+      ...(
+        [
+          'not_found',
+          'folder_missing',
+          'already_open',
+          'transcript_missing',
+          'session_running_elsewhere'
+        ] as const
+      ).map((code) => ({ ok: false as const, code })),
+      'throw_folder_missing' as const
+    ]
+    const codes = new Set<string>()
+    for (const claudeOk of [true, false]) {
+      for (const hooksListening of [true, false]) {
+        for (const openOutcome of outcomes) {
+          const f = makeFakeContext({ claudeOk, hooksListening, openOutcome })
+          const r = openPastSessionForCaller(f.ctx, 'r1')
+          codes.add(r.ok ? 'ok' : r.code)
+        }
+      }
+    }
+    codes.delete('ok')
+    expect([...codes].sort()).toEqual(
+      [
+        'already_open',
+        'claude_version',
+        'folder_missing',
+        'hooks_unavailable',
+        'session_not_found',
+        'session_running_elsewhere',
+        'transcript_missing'
+      ].sort()
+    )
     for (const code of codes) expect(REMOTE_ERROR_CODES as readonly string[]).toContain(code)
+  })
+})
+
+describe('the OpenAPI document', () => {
+  const doc = buildOpenApiDocument(apiCommands, { port: 9281, version: 'test' }) as {
+    paths: Record<
+      string,
+      Record<string, { responses: Record<string, unknown>; requestBody?: { required: boolean } }>
+    >
+    components: { schemas: Record<string, unknown> }
+  }
+
+  it('lists the error statuses of both routes', () => {
+    expect(Object.keys(doc.paths['/v1/past-sessions']?.['get']?.responses ?? {}).sort()).toEqual([
+      '200',
+      '400',
+      '401',
+      '404'
+    ])
+    expect(
+      Object.keys(doc.paths['/v1/past-sessions/{id}/open']?.['post']?.responses ?? {}).sort()
+    ).toEqual(['201', '400', '401', '404', '409', '503'])
+  })
+
+  it('the reopen body is optional, and a create body stays required', () => {
+    expect(doc.paths['/v1/past-sessions/{id}/open']?.['post']?.requestBody?.required).toBe(false)
+    expect(doc.paths['/v1/sessions']?.['post']?.requestBody?.required).toBe(true)
+  })
+
+  it('publishes the past session record as the named ApiPastSession schema', () => {
+    expect(doc.components.schemas['ApiPastSession']).toBeDefined()
+    expect(JSON.stringify(doc.paths['/v1/past-sessions'])).toContain(
+      '#/components/schemas/ApiPastSession'
+    )
   })
 })
