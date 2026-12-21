@@ -44,3 +44,4 @@ ac75844e5f72899758e191eb4de8c98f3ff3c6353d33a5720324bbd1b3537c68  src/main/api/t
 088dfc201e72ad5485da325fc1c3e80aa87239b082ce8f3d91835b2c8ff36542  src/main/kde/attentionReminders.phone.property.test.ts
 f673cb8e63aa6cda031b0e95983695cdc9be664666b9ab8979be5f8fea8467ff  src/main/hub/remoteFeed.reminders.test.ts
 0af4480cb48b53d3375f3af82c8ddd65139b5038884e75bf3cf49574a08bafbf  src/main/remote/remoteSession.reminders.test.ts
+c825451f34d35160dbe9dd33e44b88953514d90d6c0feeddb6ffe0feca085c8d  src/main/api/pastSessions.invariant.test.ts
