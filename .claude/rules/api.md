@@ -103,6 +103,17 @@ export const sessionsGetCommand = defineCommand({
   `sessionName`, `status`, `column`, `enteredColumnAt`, `workspaceId`, `tagIds`, `projectPath`,
   `pendingToolName`. A new `Session` field DROPS the frame (`code=session_projection_failed`)
   rather than leaking.
+- **Past sessions** (`GET /v1/past-sessions`, `POST /v1/past-sessions/{id}/open`, ids `past.list` /
+  `past.open` like the phone's): one selection and one Open answer for both doors,
+  `api/pastSessions.ts` (`selectPastSessions`, `openPastSessionForCaller`); each door keeps only its
+  own field projection. The list PICKS 7 fields into `.strict()` `ApiPastSession` (`sessionName`,
+  `projectPath`, never the transcript path or memory); an unknown `?workspaceId=` is 404. The open
+  takes the path id only (empty strict body and query), main resolves folder, name, workspace and
+  tags, runs no prompt and never takes the view; it answers 201 like a create (`sessionId` = the id).
+  Refusal order: 503 `claude_version` → 503 `hooks_unavailable` → 404 `session_not_found` → 409
+  `folder_missing` / `already_open` / `session_running_elsewhere` / `transcript_missing`. No
+  `no_window` gate on either. Sensor: `src/main/api/pastSessions.invariant.test.ts`,
+  `src/main/api/commands/pastSessions.test.ts`, `src/main/api/pastSessions.hub.test.ts`; threat T-A7.
 - **Catalog reads** (`GET /v1/workspaces`, `GET /v1/templates`) read stores (no `no_window`), PICK
   fields into `.strict()` `ApiWorkspace` (no `defaultCwd`, adds `active`) / `ApiTemplate`.
   `?scope=` is strict (workspace → its own only; `global` → global only; unknown → 404

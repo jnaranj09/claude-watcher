@@ -308,8 +308,6 @@
     "src/main/pty/terminalSinks.ts",
     "src/main/pty/testRemoteViewer.ts",
     "src/main/remote/commands/foldersRecent.ts",
-    "src/main/remote/commands/pastList.ts",
-    "src/main/remote/commands/pastOpen.ts",
     "src/main/remote/commands/sessionsArchive.ts",
     "src/main/remote/commands/sessionsDelete.ts",
     "src/main/remote/commands/sessionsLaunch.ts",

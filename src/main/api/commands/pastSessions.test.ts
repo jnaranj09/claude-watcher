@@ -147,14 +147,19 @@ describe('POST /v1/past-sessions/{id}/open', () => {
     expect(r.status).toBe(201)
   })
 
-  it.each([
-    ['a body key', '/v1/past-sessions/r1/open', '{"cwd":"/etc"}'],
-    ['a query key', '/v1/past-sessions/r1/open?cwd=/etc', undefined]
-  ])('%s is 400 invalid_request and nothing opens', async (_what, path, body) => {
+  it('a caller-chosen body key or query key is 400 invalid_request and nothing opens', async () => {
     const f = makeFakeContext({ openOutcome: OPENED })
-    const r = await call(await start(f.ctx), 'POST', path, body !== undefined ? { body } : {})
-    expect(r.status).toBe(400)
-    expect((json(r) as { error: { code: string } }).error.code).toBe('invalid_request')
+    const url = await start(f.ctx)
+    const viaBody = await call(url, 'POST', '/v1/past-sessions/r1/open', {
+      body: '{"cwd":"/etc"}'
+    })
+    const viaQuery = await call(url, 'POST', '/v1/past-sessions/r1/open?cwd=/etc')
+    for (const r of [viaBody, viaQuery]) {
+      expect([r.status, (json(r) as { error: { code: string } }).error.code]).toEqual([
+        400,
+        'invalid_request'
+      ])
+    }
     expect(f.openCalls).toEqual([])
   })
 

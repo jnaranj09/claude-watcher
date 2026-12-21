@@ -456,6 +456,21 @@ prompt and read session state — never a session's prompts, Claude's replies or
 launch is refused while session status is off (the banner above), so a caller never gets a card
 that cannot move.
 
+A script can also reopen an archived card (a Past session) instead of starting a new one, so the
+earlier conversation and its context come back. List the archived cards, then reopen one by its
+`id`:
+
+```bash
+TOKEN=...   # the token shown in Settings → Local API
+curl -s -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:9281/v1/past-sessions?workspaceId=<workspace id>'
+curl -s -X POST -H "Authorization: Bearer $TOKEN" http://127.0.0.1:9281/v1/past-sessions/<id>/open
+```
+
+The reopen answers `{ "sessionId", "terminalId", "workspaceId" }`, like a create, so the caller can
+watch the card with `GET /v1/sessions/<sessionId>/events`. The card comes back in its own workspace
+with its folder, name and tags, runs no prompt, and never takes the window's view. A record that
+is already open answers `409 already_open`; the `/docs` page lists every error.
+
 ## Recommended IDE Setup
 
 - [VSCode](https://code.visualstudio.com/) + [ESLint](https://marketplace.visualstudio.com/items?itemName=dbaeumer.vscode-eslint) + [Prettier](https://marketplace.visualstudio.com/items?itemName=esbenp.prettier-vscode)
