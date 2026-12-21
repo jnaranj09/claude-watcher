@@ -1,6 +1,6 @@
 ---
 flow: phone-rpc
-checked: 2026-12-15 — remoteSession sends desktop reminders as the existing `alert` frame (one local `sendAlert` for both alerts, protocol stays 6); the rpc path is unchanged; earlier, `ApiContext` gains `shortcuts` and the protocol goes to version 6 with three new launch codes
+checked: 2026-12-21 — registry.ts: only the `ApiContext.pastSessions` comment changed (it now serves the phone and the local API); the rpc path is unchanged
 covers:
   - mobile/src/connection/rpc.ts
   - mobile/src/connection/client.ts
