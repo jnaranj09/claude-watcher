@@ -80,6 +80,9 @@ export interface SessionHub extends LaunchBoardSeam {
   onBoardEvent: SessionEngine['onBoardEvent']
   onRaised: SessionEngine['onRaised']
   onReminded: SessionEngine['onReminded']
+  /** The phone Chat view's grow feed and its yes/no (spec 2026-12-16): see `SessionEngine`. */
+  onTranscriptGrow: SessionEngine['onTranscriptGrow']
+  transcriptGrown: SessionEngine['transcriptGrown']
   /** The launched cards as the phone sees them: the enriched board card plus its `terminalId`
    *  (`terminalIdFor`). A card with no terminal (a binding already gone) is left out: the phone
    *  could not act on it. */
@@ -351,6 +354,8 @@ export function createSessionHub(deps: SessionHubDeps): SessionHub {
     onBoardEvent: engine.onBoardEvent,
     onRaised: engine.onRaised,
     onReminded: engine.onReminded,
+    onTranscriptGrow: engine.onTranscriptGrow,
+    transcriptGrown: engine.transcriptGrown,
     remoteSessions: () => {
       const sessions: RemoteSession[] = []
       for (const card of self.watchSnapshot()?.sessions ?? []) {

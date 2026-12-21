@@ -167,7 +167,7 @@ describe('I3, I4 — one frame per reminder, the first alert shape, no path or d
   })
 
   it('the protocol version is unchanged', () => {
-    expect(PROTOCOL_VERSION).toBe(6)
+    expect(PROTOCOL_VERSION).toBe(7)
   })
 })
 

@@ -34,7 +34,11 @@ export const DESKTOP_WORDS = {
   noPastInWorkspace: 'No past sessions in this workspace.',
   couldNotOpenSession: 'Could not open the session',
   pastFolderMissing: 'That folder no longer exists',
-  pastRunningElsewhere: 'This session is running in another terminal. Close it there first'
+  pastRunningElsewhere: 'This session is running in another terminal. Close it there first',
+  /** The Chat view's copy failure. */
+  couldNotCopy: 'Could not copy.',
+  /** The Chat view's earlier page. */
+  showMore: 'Show more'
 } as const
 
 /** The Tags sheet's words. `Tags` and `Global` come from `src/shared/copy/tagTerms.ts`, which
@@ -47,4 +51,11 @@ export const TAG_WORDS = {
   tagsEmpty: 'No tags yet. Create and edit tags on the desktop.'
 } as const
 
-export const WORDS = { ...REMOTE_TERMS, ...DESKTOP_WORDS, ...TAG_WORDS } as const
+/** The Chat view's own words: Copy's label for 2 s after a copy, built on the desktop's `copied`;
+ *  the Past chat's Back, built on `pastSessions` (it returns to the Past list). */
+export const CHAT_WORDS = {
+  copiedCheck: `✓ ${DESKTOP_WORDS.copied}`,
+  backToPastSessions: `Back to ${DESKTOP_WORDS.pastSessions}`
+} as const
+
+export const WORDS = { ...REMOTE_TERMS, ...DESKTOP_WORDS, ...TAG_WORDS, ...CHAT_WORDS } as const

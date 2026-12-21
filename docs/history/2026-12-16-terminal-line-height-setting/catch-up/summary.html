@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; img-src 'self' data:; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Catch-up: epic 1 Terminal line height setting, round 3</title>
+<style>
+body { font: 15px/1.5 system-ui, sans-serif; max-width: 60rem; margin: 2rem auto; padding: 0 1rem; color: #1d1d1f; }
+h1 { font-size: 1.5rem; margin-bottom: .25rem; }
+h2 { font-size: 1.2rem; border-bottom: 1px solid #ddd; padding-bottom: .2rem; margin-top: 2rem; }
+.meta, .none { color: #666; }
+code, pre { font-family: ui-monospace, monospace; font-size: .9em; }
+pre.stat { background: #f6f6f6; padding: .75rem; overflow-x: auto; }
+pre.mermaid { background: #fafafa; padding: .75rem; }
+.items li { margin: .35rem 0; }
+.src { display: inline-block; font-size: .8em; color: #555; border: 1px solid #ccc; border-radius: 3px; padding: 0 .3rem; }
+table { border-collapse: collapse; }
+th, td { text-align: left; padding: .2rem .8rem .2rem 0; }
+img { max-width: 100%; }
+</style>
+</head>
+<body>
+<header>
+<h1>Catch-up: epic 1 Terminal line height setting, round 3</h1>
+<p class="meta">2026-12-16-terminal-line-height-setting &middot; repo <code>/home/jnaranjo/personal/github/claude-watcher/claude-watcher</code> &middot; head <code>eee983da97600a2480c32da6d9a2393018fd862d</code></p>
+<p class="meta">Mark every item in <code>/home/jnaranjo/.claude/pm/epics/2026-12-16-terminal-line-height-setting/catch-up-3/signoff.md</code> while the PM waits, save it, then send any message.</p>
+</header>
+<section>
+<h2>What was built</h2>
+<h3>Terminal line height setting</h3>
+<p>A new **Terminal line height** slider in Settings, under Terminal, right after the font size. It goes from 1.0 (xterm&#x27;s default, today&#x27;s look) to 2.0, in steps of 0.1. The readout shows the value, like `1.6×`.</p>
+<p><img src="lh-settings-1.6.png" alt="Settings, Terminal: the new line height slider at 1.6"></p>
+<h4>How a change flows</h4>
+<pre class="mermaid">flowchart LR
+  A[Slider moves] --&gt; B[settings:set patch]
+  B --&gt; C[main validates, saves terminalLineHeight]
+  C --&gt; D[settings store updates]
+  D --&gt; E[every open terminal: options.lineHeight + re-fit]
+  E --&gt; F[pty resized, claude redraws]</pre>
+<ul><li>The terminal and its pty are never recreated. The same path as the font size.</li><li>An old settings file without the field loads with 1.0. No data is lost, and the settings version stays 1.</li><li>A value outside 1.0 to 2.0 fails closed, like the font size.</li></ul>
+<h4>Seen in the real app (drive profile)</h4>
+<p>Before, at 1.0:</p>
+<p><img src="lh-terminal-1.0.png" alt="A session terminal at line height 1.0"></p>
+<p>After moving the slider to 1.6, the same terminal, live:</p>
+<p><img src="lh-terminal-1.6.png" alt="The same terminal at line height 1.6"></p>
+<ul><li>Probes: the same value twice, the max (2.0×) and the min (1.0×) all held. The file on disk had 1.6.</li></ul>
+<h4>Checks</h4>
+<ul><li>`npm run gate:ci`: GREEN (typecheck, lint, 9267 tests, CRAP, flow docs, metrics, build).</li><li>New tests: the schema (default, old file, range ends, fail closed, patch), the Settings row (label, range, order, save, readout), the live apply (two open terminals change, re-fit, no new pty).</li><li>Fault check: removing the live apply line turns a test red.</li><li>Not run: `gate:ci -- --all` (mutation, security, mobile) and `smoke`. This change touches no node-pty, preload or packaging.</li></ul>
+<h4>Test edits you accepted</h4>
+<p>One line each (`terminalLineHeight: 1`) in `settingsBridge.ts`, `settings.test.ts`, `settingsStore.test.ts`, `settings.test.ts` (schema) and `settingsIpc.test.ts`.</p>
+<h3>Changed files</h3>
+<pre class="stat"> crap-allow.json                                    |  4 +-
+ src/main/persistence/settings.test.ts              |  2 +
+ src/main/persistence/settingsIpc.test.ts           |  1 +
+ .../Settings/Settings.lineHeight.test.tsx          | 60 +++++++++++++
+ .../src/components/Settings/Settings.module.css    |  5 +-
+ src/renderer/src/components/Settings/Settings.tsx  | 99 +++++++++++++++-------
+ src/renderer/src/stores/settingsStore.test.ts      |  1 +
+ src/renderer/src/stores/settingsStore.ts           |  9 ++
+ .../terminal/EmbeddedTerminal.lineHeight.test.tsx  | 61 +++++++++++++
+ src/renderer/src/terminal/EmbeddedTerminal.tsx     | 22 +++--
+ src/renderer/src/test/settingsBridge.ts            |  1 +
+ src/shared/schemas/settings.lineHeight.test.ts     | 51 +++++++++++
+ src/shared/schemas/settings.test.ts                |  1 +
+ src/shared/schemas/settings.ts                     | 17 ++++
+ 14 files changed, 294 insertions(+), 40 deletions(-)
+</pre>
+</section>
+<section>
+<h2>Rulings</h2>
+<ul class="items"><li><code>R1</code> Built as UI: no (your pick a): the new row copies the terminal font size slider; no new look work, since the only approved look is the phone app&#x27;s. <span class="src">R1</span></li><li><code>R2</code> Range 1.0 to 2.0, steps of 0.1, default 1.0 (today&#x27;s look). A stored value outside the range fails closed, like the font size. <span class="src">R2</span></li><li><code>R3</code> The new row pushed SettingsPanel over its CRAP pin. Both sliders now use one RangeRow component, and the pin went down from 46 to 45 instead of up. <span class="src">R3</span></li><li><code>R4</code> The driven app showed the two sliders 3 px out of line. The readout now has one fixed minimum width (5ch), and the class is renamed fontSizeValue to rangeValue. <span class="src">R4</span></li></ul>
+</section>
+<section>
+<h2>Parked and rejected findings</h2>
+<p class="none">None.</p>
+</section>
+<section>
+<h2>Not sure</h2>
+<p class="none">None.</p>
+</section>
+<section>
+<h2>Risk questions</h2>
+<ul class="items"><li><code>Q1</code> A taller row means fewer rows. Each change re-fits and resizes the pty, so claude redraws. Is it fine that dragging the slider over an open busy session resizes it at every step?</li><li><code>Q2</code> The phone terminal ignores this setting (non-goal). When the phone owns the pty size, does a desktop line height change still look right on the desktop pane?</li><li><code>Q3</code> Five existing tests got one line each for the new field (you accepted them). Should the next settings field come with a test helper, so adding a field stops touching every full-settings literal?</li></ul>
+</section>
+<section>
+<h2>Spend</h2>
+<table><tr><th>input</th><td>200</td></tr><tr><th>cache_creation</th><td>116634</td></tr><tr><th>cache_read</th><td>12995616</td></tr><tr><th>output</th><td>44716</td></tr><tr><th>counted (input + cache_creation + output)</th><td>161550</td></tr><tr><th>cap</th><td>none</td></tr><tr><th>mirror_errors</th><td>0</td></tr></table><p class="none">The last count from <code>pm.py spend</code>.</p>
+</section>
+<section>
+<h2>Final actions</h2>
+<ul><li><code>do merge</code> merge pm/2026-12-16-terminal-line-height-setting into main</li></ul><p class="none">pm.py runs only the actions you tick in signoff.md, on the signed head.</p>
+</section>
+<script src="mermaid.min.js"></script>
+</body>
+</html>

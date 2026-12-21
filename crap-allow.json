@@ -152,8 +152,8 @@
   {
     "file": "src/renderer/src/components/Settings/Settings.tsx",
     "name": "SettingsPanel",
-    "crap": 46,
-    "reason": "pinned at T16 start (2026-11-24)"
+    "crap": 45,
+    "reason": "pinned at T16 start (2026-11-24); lowered 2026-12-15 (range rows moved to RangeRow)"
   },
   {
     "file": "src/renderer/src/components/WorkspaceSwitcher/WorkspaceSwitcher.tsx",

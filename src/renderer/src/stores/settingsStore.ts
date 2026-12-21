@@ -55,6 +55,8 @@ export interface SettingsState {
   terminalScheme: TerminalScheme
   /** Which click opens the terminal Copy/Paste menu. */
   terminalMenuTrigger: TerminalMenuTrigger
+  /** The live terminal line height (xterm `lineHeight`, 1.0–2.0). Every open terminal re-applies it. */
+  terminalLineHeight: number
   /** Include global (spec 2026-10-03 H) — a workspace view of a config list also shows the global
    *  rows. One value for every list. */
   includeGlobal: boolean
@@ -109,6 +111,7 @@ export function createSettingsStore(): SettingsStoreApi {
     shellPaneRatio: DEFAULT_SETTINGS.shellPaneRatio,
     terminalScheme: DEFAULT_SETTINGS.terminalScheme,
     terminalMenuTrigger: DEFAULT_SETTINGS.terminalMenuTrigger,
+    terminalLineHeight: DEFAULT_SETTINGS.terminalLineHeight,
     includeGlobal: DEFAULT_SETTINGS.includeGlobal,
     railCollapsed: DEFAULT_SETTINGS.railCollapsed,
     showAllTagsByWorkspace: DEFAULT_SETTINGS.showAllTagsByWorkspace,
@@ -135,6 +138,7 @@ export function createSettingsStore(): SettingsStoreApi {
         shellPaneRatio: settings.shellPaneRatio,
         terminalScheme: settings.terminalScheme,
         terminalMenuTrigger: settings.terminalMenuTrigger,
+        terminalLineHeight: settings.terminalLineHeight,
         includeGlobal: settings.includeGlobal,
         railCollapsed: settings.railCollapsed,
         showAllTagsByWorkspace: settings.showAllTagsByWorkspace,
@@ -173,6 +177,9 @@ export function createSettingsStore(): SettingsStoreApi {
         ...(patch.terminalScheme !== undefined ? { terminalScheme: patch.terminalScheme } : {}),
         ...(patch.terminalMenuTrigger !== undefined
           ? { terminalMenuTrigger: patch.terminalMenuTrigger }
+          : {}),
+        ...(patch.terminalLineHeight !== undefined
+          ? { terminalLineHeight: patch.terminalLineHeight }
           : {}),
         ...(patch.includeGlobal !== undefined ? { includeGlobal: patch.includeGlobal } : {}),
         ...(patch.railCollapsed !== undefined ? { railCollapsed: patch.railCollapsed } : {}),
@@ -229,6 +236,8 @@ export const selectTerminalScheme = (state: SettingsState): TerminalScheme => st
 /** The live terminal Copy/Paste menu click (primitive). */
 export const selectTerminalMenuTrigger = (state: SettingsState): TerminalMenuTrigger =>
   state.terminalMenuTrigger
+/** The live terminal line height (primitive) — every open terminal re-applies it. */
+export const selectTerminalLineHeight = (state: SettingsState): number => state.terminalLineHeight
 /** Include global — the one remembered choice every config list reads (primitive). */
 export const selectIncludeGlobal = (state: SettingsState): boolean => state.includeGlobal
 /** Sessions rail collapsed (primitive). */

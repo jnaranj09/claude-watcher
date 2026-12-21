@@ -45,7 +45,7 @@ need `build:dir` + `smoke` (proves node-pty survives packaging — load-bearing)
 ## Architecture
 
 - `src/main/` — main process. **node-pty runs HERE only.** `c9watch/` (reducer → enrich → ship;
-  historical name), `hooks/`, `pty/`, `kde/`, `lifecycle/`, `persistence/`, `api/`, `remote/` (phone server, no `electron`), `files/` (phone file transfer), `themes/`,
+  historical name), `hooks/`, `pty/`, `kde/`, `lifecycle/`, `persistence/`, `api/`, `remote/` (phone server, no `electron`), `files/` (phone file transfer), `chat/` (phone Chat view: reads the transcript by session id only; `marked`'s lexer only in `chat/chatAdapter/`, ADR 0003/0004), `themes/`,
   `mods/` (mod installs + host, Context), `ipc/` (trusted wrapper + every `register*Ipc`), `window/`
   (`createWindow`). `index.ts` = lifecycle + wiring only.
 - `src/main/hub/` — `SessionHub` + the session engine: main's session truth for the app's life,
@@ -134,7 +134,7 @@ Memory, transcript and prompt text and model output are sensitive. Auto memory: 
 Read `.claude/rules/api.md`. Core: second listener `127.0.0.1:9281`, off by default, bearer token
 in userData; every action is one `defineCommand` in `api/commands/` (router + OpenAPI generated
 from `apiCommands`); wire session is state-only `.strict()`; a create never takes the view and
-never takes caller prose; `/clear` ends an SSE stream with `session.rebound`. The phone's commands are their own list, `remoteCommands` (`remote/commands/`, same `defineCommand`), run over the `rpc` frame (`remote/remoteSession.ts`); `apiCommands` is unchanged; a launch folder is a `folders.recent` entry or a typed path main checks (T-P8); a launch lands in the workspace the phone shows, and with no template it starts a plain claude (T-P9); a template launch sends a `prompt` run/skip choice with the `promptVersion` the phone showed (changed prompt: 409 `prompt_changed`; protocol 6); `past.list` / `past.open` list and reopen past sessions by record id only (main resolves folder and workspace) and never change the desktop's view; `sessions.tag` / `past.tag` turn one tag on or off per call through `ApiContext.tagToggle` (no command reaches the tags store, T-P14). Sensor: `tests/main/remoteMirrors.guard.test.ts`.
+never takes caller prose; `/clear` ends an SSE stream with `session.rebound`. The phone's commands are their own list, `remoteCommands` (`remote/commands/`, same `defineCommand`), run over the `rpc` frame (`remote/remoteSession.ts`); `apiCommands` is unchanged; a launch folder is a `folders.recent` entry or a typed path main checks (T-P8); a launch lands in the workspace the phone shows, and with no template it starts a plain claude (T-P9); a template launch sends a `prompt` run/skip choice with the `promptVersion` the phone showed (changed prompt: 409 `prompt_changed`; protocol 7); `past.list` / `past.open` list and reopen past sessions by record id only (main resolves folder and workspace) and never change the desktop's view; `sessions.tag` / `past.tag` turn one tag on or off per call through `ApiContext.tagToggle` (no command reaches the tags store, T-P14). `chat.page` / `chat.item` read a live terminal's or a Past record's conversation by id only, and a `chat.changed { terminalId }` push (coalesced per terminal, fed by `hub.onTranscriptGrow`) tells the phone to pull again (T-P15, T-P16). Sensor: `tests/main/remoteMirrors.guard.test.ts`.
 
 ## Custom themes (`src/main/themes/`)
 

@@ -10,9 +10,12 @@
 // list, at most `OFFERS_FRAME_MAX`, newest first) follows the snapshot and is sent again on every
 // offer-store change. `tags` (the
 // whole tag list, at most `TAGS_FRAME_MAX`) follows `files.offers` and is sent again on every
-// tags-store change. `past.changed` (no payload) says the Past store's listed records changed; it is
-// coalesced per socket (`PAST_CHANGED_WINDOW_MS`). The pushes write nothing; rpc commands run
-// through `runRpc` may. `view` attaches the phone as a remote sink on one terminal (snapshot, then
+// tags-store change. `past.changed` (no payload) says the Past store's listed records changed;
+// `chat.changed { terminalId }` says a live session's transcript grew (`hub.onTranscriptGrow`; a
+// session with no terminal sends nothing). Each is coalesced per socket by a keyed coalescer
+// (`coalescer.ts`): `past.changed` on one fixed key (`PAST_CHANGED_WINDOW_MS`), `chat.changed` keyed
+// by terminal id, each terminal with its own window (`CHAT_CHANGED_WINDOW_MS`). The pushes write
+// nothing; rpc commands run through `runRpc` may. `view` attaches the phone as a remote sink on one terminal (snapshot, then
 // output; the phone owns the pty size while it views it), `input` types into the viewed terminal
 // with `source: 'phone'`, `rpc` runs a remote command.
 //
@@ -33,6 +36,7 @@ import {
   type RemoteErrorCode
 } from '../../shared/remote/protocol'
 import { REMOTE_TERMS } from '../../shared/copy/remoteTerms'
+import { CHAT_CHANGED_WINDOW_MS } from '../../shared/remote/chat'
 import { OFFERS_FRAME_MAX } from '../../shared/remote/files'
 import type { Tag } from '../../shared/schemas/tag'
 import { tagsInDrawOrder } from '../../shared/tags/tagScope'
@@ -43,6 +47,7 @@ import type { TagsStore } from '../persistence/tags'
 import type { SessionHub } from '../hub/sessionHub'
 import type { TerminalManager } from '../pty/terminalManager'
 import { createRemoteSink, REMOTE_HIGH_MARK, REMOTE_LOW_MARK } from '../pty/terminalSinks'
+import { createKeyedCoalescer } from './coalescer'
 
 const LOG = '[claude-watcher][remote]'
 
@@ -52,6 +57,9 @@ export const REMOTE_POLL_MS = 250
 /** The `past.changed` window per socket: the first change of a quiet period sends at once and opens
  *  it; changes inside it send ONE more frame when it ends (spec 2026-12-10 "Wire", I9). */
 export const PAST_CHANGED_WINDOW_MS = 250
+
+/** The one key of the `past.changed` coalescer. */
+const PAST_KEY = 'past'
 
 /** The part of a `ws` socket the session uses (so a test can pass a plain fake). */
 export interface RemoteSocketLike {
@@ -71,6 +79,7 @@ export interface RemoteSessionDeps {
     | 'onBoardEvent'
     | 'onRaised'
     | 'onReminded'
+    | 'onTranscriptGrow'
     | 'setRemoteViewer'
     | 'terminalIdFor'
     | 'sessionIdForTerminal'
@@ -234,10 +243,14 @@ export function createRemoteSessions(
     let off: Array<() => void> = []
     let viewing: string | null = null
     let poll: NodeJS.Timeout | null = null
-    /** The open `past.changed` window (null: quiet), and whether a change landed inside it. */
-    let pastWindow: NodeJS.Timeout | null = null
-    let pastMarked = false
     const sinkId = `remote-${device.id}-${++sinkSeq}`
+    /** `past.changed` (one key) and `chat.changed` (one key per terminal id). Disposed on close. */
+    const pastChanges = createKeyedCoalescer(PAST_CHANGED_WINDOW_MS, () =>
+      send({ type: 'past.changed' })
+    )
+    const chatChanges = createKeyedCoalescer(CHAT_CHANGED_WINDOW_MS, (terminalId) =>
+      send({ type: 'chat.changed', terminalId })
+    )
     let retired = false
 
     function send(frame: MainFrame): void {
@@ -397,7 +410,14 @@ export function createRemoteSessions(
       )
       if (deps.offers !== undefined) off.push(deps.offers.onChange(sendOffers))
       if (deps.tags !== undefined) off.push(deps.tags.onChange(sendTags))
-      if (deps.pastSessions !== undefined) off.push(deps.pastSessions.onChange(onPastChange))
+      if (deps.pastSessions !== undefined)
+        off.push(deps.pastSessions.onChange(() => pastChanges.note(PAST_KEY)))
+      off.push(
+        deps.hub.onTranscriptGrow((sessionId) => {
+          const terminalId = deps.hub.terminalIdFor(sessionId)
+          if (terminalId !== null) chatChanges.note(terminalId)
+        })
+      )
     }
 
     // At most the frame's cap: a list over it would fail the frame's schema and the phone would
@@ -407,28 +427,6 @@ export function createRemoteSessions(
       const all = tagsFrameOrder(deps.tags.list())
       if (all.length > TAGS_FRAME_MAX) log(`${LOG} code=tags_frame_capped count=${all.length}`)
       send({ type: 'tags', tags: all.slice(0, TAGS_FRAME_MAX) })
-    }
-
-    // Quiet → send now and open the window; inside the window → mark it; at its end a marked
-    // window sends once and the socket is quiet again.
-    function onPastChange(): void {
-      if (pastWindow !== null) {
-        pastMarked = true
-        return
-      }
-      send({ type: 'past.changed' })
-      pastMarked = false
-      pastWindow = setTimeout(() => {
-        pastWindow = null
-        if (pastMarked) send({ type: 'past.changed' })
-        pastMarked = false
-      }, PAST_CHANGED_WINDOW_MS)
-    }
-
-    function closePastWindow(): void {
-      if (pastWindow !== null) clearTimeout(pastWindow)
-      pastWindow = null
-      pastMarked = false
     }
 
     // At most the frame's cap, newest first: a list over it would fail the frame's schema and
@@ -523,7 +521,8 @@ export function createRemoteSessions(
     function teardown(): void {
       for (const unsubscribe of off) unsubscribe()
       off = []
-      closePastWindow()
+      pastChanges.dispose()
+      chatChanges.dispose()
       detachViewed()
       // The desktop owns the size again (spec §4: including a stale close).
       if (viewerOwner === self) {

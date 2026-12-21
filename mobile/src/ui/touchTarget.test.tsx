@@ -43,6 +43,17 @@ const SAMPLES: Record<string, ReactElement[]> = {
     <ui.PhotoTile key="p" uri="file:///p.jpg" label="p.jpg" selected onPress={noop} />,
     <ui.PhotoTile key="q" uri="file:///q.jpg" label="q.jpg" selected={false} onPress={noop} />
   ],
+  SegmentedButton: [
+    <ui.SegmentedButton
+      key="s"
+      options={[
+        { value: 'chat', label: 'Chat' },
+        { value: 'terminal', label: 'Terminal' }
+      ]}
+      value="chat"
+      onChange={noop}
+    />
+  ],
   Switch: [<ui.Switch key="s" label="Phone access" value onValueChange={noop} />],
   TextField: [<ui.TextField key="t" label="Folder" value="" onChangeText={noop} />],
   Dialog: [
