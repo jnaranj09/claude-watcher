@@ -72,3 +72,4 @@ c090184c58155846b83824de40ba2d0fb5557fce5763f07bad384e4160641e0e  mobile/src/cha
 330bfc568a3bd044e0df905f1e08f9095ade8bc7bb2bf7eae62ec5879855b256  mobile/src/chat/ChatStatusRow.test.tsx
 85d5f9c43d32bb5edc689971070ce38c1e92234481d2e29e111f39d1203d9911  mobile/src/screens/navStore.modes.test.ts
 4637b7af3e2ed95cdfc08c7369ecd29900e2bb68ee25eb46c8e30bafbf94a656  mobile/src/chat/pastChat.test.tsx
+c825451f34d35160dbe9dd33e44b88953514d90d6c0feeddb6ffe0feca085c8d  src/main/api/pastSessions.invariant.test.ts

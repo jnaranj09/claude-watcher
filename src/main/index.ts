@@ -392,8 +392,8 @@ let hub: SessionHub | null = null
 /** The phone Chat view's service (`chat/createChat.ts`), built with the hub; null under SMOKE. */
 let chatService: ChatService | null = null
 
-// What `registerLaunchIpc` returns, kept for the phone's Past session Open (`past.open`), which
-// reuses the desktop's Open seams. Null until app-ready, and for good under SMOKE.
+// What `registerLaunchIpc` returns, kept for the Past session Open of the phone and the local API
+// (`past.open`), which reuses the desktop's Open seams. Null until app-ready, and for good under SMOKE.
 let launchIpc: LaunchIpc | null = null
 
 // Programmatic API — the bearer token store (its own 0600 file in userData) and the listener's
@@ -966,8 +966,8 @@ function buildCommandContext(): ApiContext {
         (hub?.list() ?? []).map((s) => ({ folder: s.projectPath, at: s.launchedAt ?? 0 })),
         (pastSessionsStore?.list() ?? []).map((r) => ({ folder: r.cwd, at: r.endedAt }))
       ),
-    // The phone's Past sessions: the store's own list, and the desktop's Open through the launch
-    // IPC (`LaunchIpc.openPast`, the same seams `CH.pastSessionOpen` binds).
+    // Past sessions for the phone and the local API: the store's own list, and the desktop's Open
+    // through the launch IPC (`LaunchIpc.openPast`, the same seams `CH.pastSessionOpen` binds).
     pastSessions: {
       list: () => pastSessionsStore?.list() ?? [],
       open: (id) => {

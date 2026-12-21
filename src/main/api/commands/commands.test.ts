@@ -5,6 +5,8 @@ import { sessionsCreateCommand } from './sessionsCreate'
 import { sessionsEventsCommand } from './sessionsEvents'
 import { workspacesListCommand } from './workspacesList'
 import { templatesListCommand } from './templatesList'
+import { pastSessionsListCommand } from './pastSessionsList'
+import { pastSessionsOpenCommand } from './pastSessionsOpen'
 import { apiCommands } from './index'
 import { makeFakeContext, makeFakeSeam } from '../testSupport'
 import type { ApiSession } from '../../../shared/schemas/api'
@@ -74,7 +76,9 @@ describe('apiCommands', () => {
       'sessions.get',
       'sessions.events',
       'workspaces.list',
-      'templates.list'
+      'templates.list',
+      'past.list',
+      'past.open'
     ])
     for (const c of [
       sessionsCreateCommand,
@@ -82,7 +86,9 @@ describe('apiCommands', () => {
       sessionsGetCommand,
       sessionsEventsCommand,
       workspacesListCommand,
-      templatesListCommand
+      templatesListCommand,
+      pastSessionsListCommand,
+      pastSessionsOpenCommand
     ]) {
       expect(apiCommands).toContain(c)
     }

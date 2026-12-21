@@ -1,0 +1,86 @@
+[
+ {
+  "id": "r1-api-only",
+  "kind": "ruling",
+  "text": "API only, no MCP reopen tool: the goals MCP is given to every session, so a reopen tool there would let any session or a prompt injection spawn claude on any archived conversation. A small follow-up can add it.",
+  "source": "R1"
+ },
+ {
+  "id": "r2-spec",
+  "kind": "ruling",
+  "text": "Spec approved after one design review pass: architect and QA, 9 of 11 findings confirmed and fixed in the spec, 2 rejected by the verifier.",
+  "source": "R2"
+ },
+ {
+  "id": "r3-invariants",
+  "kind": "ruling",
+  "text": "Invariants I1-I5 approved by the PM: a refusal opens nothing, one answer for phone and HTTP, success names the record id, list item is the record field for field, list equals the store list.",
+  "source": "R3"
+ },
+ {
+  "id": "r4-order",
+  "kind": "ruling",
+  "text": "The HTTP reopen checks the 503 gates (claude version, hooks) before 404/409, the phone's order, because both doors share one function. A stale id can get a retryable 503 before its 404.",
+  "source": "R4"
+ },
+ {
+  "id": "r5-inline",
+  "kind": "ruling",
+  "text": "The plan was built by the PM inline, not by per-task subagents: about 6 source files in one module. The final review used fresh reviewers.",
+  "source": "R5"
+ },
+ {
+  "id": "r6-lock",
+  "kind": "ruling",
+  "text": "The invariant test is committed but NOT in docs/agent/invariants.lock: the repo hook lets only you edit the manifest. After the merge, add its sha256 line for src/main/api/pastSessions.invariant.test.ts.",
+  "source": "R6"
+ },
+ {
+  "id": "r7-metrics",
+  "kind": "ruling",
+  "text": "Separate commit: metrics.py upgrade (catalog 1 to 2, mutation.per_changed_line target 5). The gate's metrics check was red on main itself. Drop that commit if you prefer to upgrade yourself.",
+  "source": "R7"
+ },
+ {
+  "id": "r8-gates",
+  "kind": "ruling",
+  "text": "No new gate added: stale-comment (11) and untested-spec-behaviour (17) are past the threshold but were already open before this epic; the gate proposal stays yours.",
+  "source": "R8"
+ },
+ {
+  "id": "f8-spawnfail",
+  "kind": "rejected",
+  "text": "Rejected: a reopen answers 201 when the pty fails to spawn. True on every door today (sessions.create and the phone too), so pre-existing; awaitSessionId would not catch it.",
+  "source": "F8"
+ },
+ {
+  "id": "f9-order",
+  "kind": "rejected",
+  "text": "Rejected: 503 before 404/409 breaks an HTTP rule. That order is a create-only comment, not an API rule (see R4).",
+  "source": "F9"
+ },
+ {
+  "id": "f18-500",
+  "kind": "rejected",
+  "text": "Rejected: past.open does not list 500 in its OpenAPI statuses. No HTTP route lists 500 today; a cross-route fix if you want it.",
+  "source": "F18"
+ },
+ {
+  "id": "q-flaky",
+  "kind": "risk-question",
+  "text": "The threat-model guard timed out once at 5052 ms against its 5 s limit during the mutation run (the known slow-guard task). Should the scanning guards get a longer timeout before pushes start failing?",
+  "source": null
+ },
+ {
+  "id": "q-retry",
+  "kind": "risk-question",
+  "text": "A script that retries a reopen after a timeout gets 409 already_open, not the ids of the live card. Should a reopen of a live card instead answer 200 with its ids, so retries are safe?",
+  "source": null
+ },
+ {
+  "id": "q-conflict",
+  "kind": "risk-question",
+  "text": "CLAUDE.md line 137 is also changed on your f17-phone-chat-view branch (protocol 7, chat.page). Expect a merge conflict on that one paragraph; keep both edits.",
+  "source": null
+ }
+]

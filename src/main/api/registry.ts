@@ -70,9 +70,10 @@ export interface ApiContext {
   /** The distinct project folders of live and archived sessions, newest first, at most 10: the
    *  only folders a phone may launch into besides a typed one. */
   recentFolders(): string[]
-  /** The phone's Past sessions (`past.list`, `past.open`): the store's `list()` (live records and
-   *  records of a missing workspace already hidden), and the desktop's own Open decision with the
-   *  same seams `CH.pastSessionOpen` binds. No version gate inside `open`: the command gates. */
+  /** Past sessions for the phone and the local API (`past.list`, `past.open` on both, through
+   *  `api/pastSessions.ts`): the store's `list()` (live records and records of a missing workspace
+   *  already hidden), and the desktop's own Open decision with the same seams
+   *  `CH.pastSessionOpen` binds. No version gate inside `open`: `openPastSessionForCaller` gates. */
   pastSessions: {
     list(): PastSession[]
     open(id: string): PastSessionOpenOutcome

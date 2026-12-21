@@ -1,6 +1,6 @@
 ---
 flow: phone-rpc
-checked: 2026-12-17 — remoteSession: `past.changed` moves onto a per-socket keyed coalescer (same 250 ms timing) and a new `chat.changed { terminalId }` push gets its own, keyed by terminal (`CHAT_CHANGED_WINDOW_MS`), fed by `hub.onTranscriptGrow`; the rpc path is unchanged; earlier, remoteSession sends desktop reminders as the existing `alert` frame (one local `sendAlert` for both alerts, protocol stays 6); the rpc path is unchanged; earlier, `ApiContext` gains `shortcuts` and the protocol goes to version 6 with three new launch codes
+checked: 2026-12-21 — registry.ts: only the `ApiContext.pastSessions` comment changed (it now serves the phone and the local API); the rpc path is unchanged; earlier (2026-12-17): remoteSession: `past.changed` moves onto a per-socket keyed coalescer (same 250 ms timing) and a new `chat.changed { terminalId }` push gets its own, keyed by terminal (`CHAT_CHANGED_WINDOW_MS`), fed by `hub.onTranscriptGrow`; the rpc path is unchanged; earlier, remoteSession sends desktop reminders as the existing `alert` frame (one local `sendAlert` for both alerts, protocol stays 6); the rpc path is unchanged; earlier, `ApiContext` gains `shortcuts` and the protocol goes to version 6 with three new launch codes
 covers:
   - mobile/src/connection/rpc.ts
   - mobile/src/connection/client.ts

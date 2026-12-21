@@ -14,4 +14,12 @@ while read -r _local_ref local_sha _remote_ref _remote_sha; do
 done
 if [ "$only_deletes" = 1 ]; then exit 0; fi
 
+# Git can export GIT_DIR, GIT_INDEX_FILE and more to a hook (it did on a push from a worktree). The gate's tests
+# make throwaway repos with git; with these set, their git calls hit THIS repo instead (2026-12-21:
+# core.bare = true, user = test, fixture commits on the pushed branch). The gate finds the repo from
+# its folder, so it needs none of them.
+for name in $(compgen -e); do
+  case "$name" in GIT_*) unset "$name" ;; esac
+done
+
 exec npm run -s gate:ci -- --all

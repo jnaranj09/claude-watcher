@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; img-src 'self' data:; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Catch-up: epic 3 Reopen archived cards from the API and MCP, round 1</title>
+<style>
+body { font: 15px/1.5 system-ui, sans-serif; max-width: 60rem; margin: 2rem auto; padding: 0 1rem; color: #1d1d1f; }
+h1 { font-size: 1.5rem; margin-bottom: .25rem; }
+h2 { font-size: 1.2rem; border-bottom: 1px solid #ddd; padding-bottom: .2rem; margin-top: 2rem; }
+.meta, .none { color: #666; }
+code, pre { font-family: ui-monospace, monospace; font-size: .9em; }
+pre.stat { background: #f6f6f6; padding: .75rem; overflow-x: auto; }
+pre.mermaid { background: #fafafa; padding: .75rem; }
+.items li { margin: .35rem 0; }
+.src { display: inline-block; font-size: .8em; color: #555; border: 1px solid #ccc; border-radius: 3px; padding: 0 .3rem; }
+table { border-collapse: collapse; }
+th, td { text-align: left; padding: .2rem .8rem .2rem 0; }
+img { max-width: 100%; }
+</style>
+</head>
+<body>
+<header>
+<h1>Catch-up: epic 3 Reopen archived cards from the API and MCP, round 1</h1>
+<p class="meta">2026-12-21-reopen-archived-cards-from-the-api-and-m &middot; repo <code>/home/jnaranjo/personal/github/claude-watcher/claude-watcher</code> &middot; head <code>8f88d36ee22da41bfac0d2df9d7d2dc14e74eaf1</code></p>
+<p class="meta">Mark every item in <code>/home/jnaranjo/.claude/pm/epics/2026-12-21-reopen-archived-cards-from-the-api-and-m/catch-up-1/signoff.md</code> while the PM waits, save it, then send any message.</p>
+</header>
+<section>
+<h2>What was built</h2>
+<h3>Reopen archived cards from the local API</h3>
+<p>A script can now list the archived cards (Past sessions) and reopen one by its record id through the local API, the same way the phone&#x27;s Past sessions and the desktop&#x27;s Open already did.</p>
+<h4>What a script can call</h4>
+<ul><li>`GET /v1/past-sessions` with optional `?workspaceId=`: the archived cards, newest end first, state only (`id`, `sessionName`, `projectPath`, `workspaceId`, `tagIds`, `launchedAt`, `endedAt`). Unknown workspace is 404; a known one with none is `[]`.</li><li>`POST /v1/past-sessions/{id}/open`, empty body: resumes the card in its own workspace with its folder, name and tags. It answers 201 `{ sessionId, terminalId, workspaceId }` like a create, so the script can follow the card with `/v1/sessions/{id}/events`. It runs no prompt and never takes the desktop&#x27;s view.</li><li>Errors: 404 `session_not_found`, 409 `already_open`, `folder_missing`, `transcript_missing`, `session_running_elsewhere`, 503 `claude_version`, `hooks_unavailable`.</li></ul>
+<h4>How it is built</h4>
+<p>The phone&#x27;s list and open code moved into one shared module, `src/main/api/pastSessions.ts`. The phone and the HTTP commands both call it; each keeps only its own output fields.</p>
+<pre class="mermaid">flowchart LR
+  http[HTTP past.list and past.open] --&gt; shared[api/pastSessions.ts]
+  phone[phone past.list and past.open] --&gt; shared
+  shared --&gt; gates[version and hook gates]
+  gates --&gt; open[desktop Open decision]
+  open --&gt; hub[hub.launchAndSpawn, hidden]</pre>
+<ul><li>No MCP tool (ruling R1).</li><li>Three error codes moved from the phone-only list to the HTTP list. The phone protocol did not change (still 7).</li><li>Docs: README Local API (with curl), `.claude/rules/api.md`, `CLAUDE.md`, threat row T-A7, flow doc `docs/flows/api-past-sessions.md`.</li></ul>
+<h4>Checks</h4>
+<ul><li>`npm run gate:ci` green; with the mutation step green, score 83.5 (348 of 417 killed).</li><li>New tests: invariants I1-I5 (fast-check), HTTP command tests, a real-hub test (second open is `already_open`, one spawn, view not taken), schema strictness, OpenAPI pins, and an acceptance scenario that passed against the built app.</li><li>Reviews: design review (architect, QA; 9 fixed, 2 rejected), final review (architect, QA, security, code-reviewer; 9 fixed, 1 rejected; security had no findings), then a focused re-review of the fix commit.</li><li>The 3 existing list tests changed with your `resume 3 tests`.</li></ul>
+<h4>After the merge</h4>
+<ul><li>Add the lock line for `src/main/api/pastSessions.invariant.test.ts` to `docs/agent/invariants.lock` (R6).</li><li>Push main and open the PR, reinstall the desktop app, and point `whats_next.py --open` at `POST /v1/past-sessions/{id}/open`.</li></ul>
+<h3>Changed files</h3>
+<pre class="stat"> .claude/rules/api.md                        |  11 ++
+ CLAUDE.md                                   |   2 +-
+ README.md                                   |  15 ++
+ docs/agent/findings.md                      |  16 +-
+ docs/agent/metrics.json                     |   3 +-
+ docs/flows/api-past-sessions.md             |  44 +++++
+ docs/flows/flows.json                       |   2 -
+ docs/flows/phone-rpc.md                     |   2 +-
+ docs/threat-model.md                        |   1 +
+ src/main/api/commands/commands.test.ts      |  10 +-
+ src/main/api/commands/index.ts              |   8 +-
+ src/main/api/commands/pastSessions.test.ts  | 292 ++++++++++++++++++++++++++++
+ src/main/api/commands/pastSessionsList.ts   |  45 +++++
+ src/main/api/commands/pastSessionsOpen.ts   |  38 ++++
+ src/main/api/openapi.ts                     |   5 +-
+ src/main/api/pastSessions.hub.test.ts       | 152 +++++++++++++++
+ src/main/api/pastSessions.invariant.test.ts | 240 +++++++++++++++++++++++
+ src/main/api/pastSessions.ts                |  86 ++++++++
+ src/main/api/registry.ts                    |   7 +-
+ src/main/index.ts                           |   8 +-
+ src/main/ipc/registerLaunchIpc.ts           |  11 +-
+ src/main/pty/pastSessionOpen.ts             |   3 +-
+ src/main/remote/commands/index.test.ts      |   6 +-
+ src/main/remote/commands/pastList.ts        |  31 ++-
+ src/main/remote/commands/pastOpen.ts        |  45 +----
+ src/shared/schemas/api.test.ts              |   5 +-
+ src/shared/schemas/api.ts                   |  36 +++-
+ src/shared/schemas/apiPastSession.test.ts   |  33 ++++
+ tests/acceptance/apiPastOpen.scenario.ts    | 119 ++++++++++++
+ 29 files changed, 1184 insertions(+), 92 deletions(-)
+</pre>
+</section>
+<section>
+<h2>Rulings</h2>
+<ul class="items"><li><code>r1-api-only</code> API only, no MCP reopen tool: the goals MCP is given to every session, so a reopen tool there would let any session or a prompt injection spawn claude on any archived conversation. A small follow-up can add it. <span class="src">R1</span></li><li><code>r2-spec</code> Spec approved after one design review pass: architect and QA, 9 of 11 findings confirmed and fixed in the spec, 2 rejected by the verifier. <span class="src">R2</span></li><li><code>r3-invariants</code> Invariants I1-I5 approved by the PM: a refusal opens nothing, one answer for phone and HTTP, success names the record id, list item is the record field for field, list equals the store list. <span class="src">R3</span></li><li><code>r4-order</code> The HTTP reopen checks the 503 gates (claude version, hooks) before 404/409, the phone&#x27;s order, because both doors share one function. A stale id can get a retryable 503 before its 404. <span class="src">R4</span></li><li><code>r5-inline</code> The plan was built by the PM inline, not by per-task subagents: about 6 source files in one module. The final review used fresh reviewers. <span class="src">R5</span></li><li><code>r6-lock</code> The invariant test is committed but NOT in docs/agent/invariants.lock: the repo hook lets only you edit the manifest. After the merge, add its sha256 line for src/main/api/pastSessions.invariant.test.ts. <span class="src">R6</span></li><li><code>r7-metrics</code> Separate commit: metrics.py upgrade (catalog 1 to 2, mutation.per_changed_line target 5). The gate&#x27;s metrics check was red on main itself. Drop that commit if you prefer to upgrade yourself. <span class="src">R7</span></li><li><code>r8-gates</code> No new gate added: stale-comment (11) and untested-spec-behaviour (17) are past the threshold but were already open before this epic; the gate proposal stays yours. <span class="src">R8</span></li></ul>
+</section>
+<section>
+<h2>Parked and rejected findings</h2>
+<ul class="items"><li><code>f8-spawnfail</code> Rejected: a reopen answers 201 when the pty fails to spawn. True on every door today (sessions.create and the phone too), so pre-existing; awaitSessionId would not catch it. <span class="src">F8</span> <span class="src">rejected</span></li><li><code>f9-order</code> Rejected: 503 before 404/409 breaks an HTTP rule. That order is a create-only comment, not an API rule (see R4). <span class="src">F9</span> <span class="src">rejected</span></li><li><code>f18-500</code> Rejected: past.open does not list 500 in its OpenAPI statuses. No HTTP route lists 500 today; a cross-route fix if you want it. <span class="src">F18</span> <span class="src">rejected</span></li></ul>
+</section>
+<section>
+<h2>Not sure</h2>
+<p class="none">None.</p>
+</section>
+<section>
+<h2>Risk questions</h2>
+<ul class="items"><li><code>q-flaky</code> The threat-model guard timed out once at 5052 ms against its 5 s limit during the mutation run (the known slow-guard task). Should the scanning guards get a longer timeout before pushes start failing?</li><li><code>q-retry</code> A script that retries a reopen after a timeout gets 409 already_open, not the ids of the live card. Should a reopen of a live card instead answer 200 with its ids, so retries are safe?</li><li><code>q-conflict</code> CLAUDE.md line 137 is also changed on your f17-phone-chat-view branch (protocol 7, chat.page). Expect a merge conflict on that one paragraph; keep both edits.</li></ul>
+</section>
+<section>
+<h2>Spend</h2>
+<table><tr><th>input</th><td>678</td></tr><tr><th>cache_creation</th><td>936447</td></tr><tr><th>cache_read</th><td>46967909</td></tr><tr><th>output</th><td>218098</td></tr><tr><th>counted (input + cache_creation + output)</th><td>1155223</td></tr><tr><th>cap</th><td>none</td></tr><tr><th>mirror_errors</th><td>0</td></tr></table><p class="none">The last count from <code>pm.py spend</code>.</p>
+</section>
+<section>
+<h2>Final actions</h2>
+<ul><li><code>do merge</code> merge pm/2026-12-21-reopen-archived-cards-from-the-api-and-m into main</li></ul><p class="none">pm.py runs only the actions you tick in signoff.md, on the signed head.</p>
+</section>
+<script src="mermaid.min.js"></script>
+</body>
+</html>

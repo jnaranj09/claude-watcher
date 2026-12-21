@@ -52,6 +52,11 @@ export const API_ERROR_CODES = [
   'template_not_found',
   'workspace_not_found',
   'session_not_found',
+  // The Past session Open refusals (`past.open`, HTTP and phone): the card is already on the
+  // board, claude no longer has the conversation, or a claude the app did not launch runs it.
+  'already_open',
+  'transcript_missing',
+  'session_running_elsewhere',
   'method_not_allowed',
   'claude_version',
   'hooks_unavailable',
@@ -64,7 +69,7 @@ export type ApiErrorCode = (typeof API_ERROR_CODES)[number]
 
 /**
  * The codes only the remote commands answer (spec 2026-11-25 §8): the phone's launch folder,
- * terminal handles, the three Past-session Open refusals, the tag write refusals (spec
+ * terminal handles, the tag write refusals (spec
  * 2026-12-10) and `prompt_changed` (the template's prompt is not the one the phone showed, spec
  * 2026-12-14), and the Chat view's `cursor_stale`, `item_stale` and `too_large` (spec
  * 2026-12-16). Kept OUT of `API_ERROR_CODES` on purpose: that enum is the HTTP wire's, and the
@@ -76,9 +81,6 @@ export const REMOTE_ONLY_ERROR_CODES = [
   'folder_not_recent',
   'unknown_terminal',
   'not_dead',
-  'already_open',
-  'transcript_missing',
-  'session_running_elsewhere',
   'tag_not_found',
   'tag_out_of_scope',
   'store_write_failed',
@@ -192,11 +194,33 @@ export type SessionsCreateOutput = z.infer<typeof SessionsCreateOutputSchema>
  *  call `SessionRenameSchema` makes). */
 export const SessionIdParamsSchema = z.object({ id: z.string().min(1) }).strict()
 
-/** The `GET /sessions` query. `workspaceId` is optional (absent = every workspace) but must be
- *  non-empty when present: `?workspaceId=` is a caller bug, not "all". */
+/** The `GET /sessions` and `GET /past-sessions` query. `workspaceId` is optional (absent = every
+ *  workspace) but must be non-empty when present: `?workspaceId=` is a caller bug, not "all". */
 export const SessionsListQuerySchema = z
   .object({ workspaceId: z.string().min(1).optional() })
   .strict()
+
+/**
+ * `GET /past-sessions` — one archived card as the API shows it, in the HTTP wire's own words
+ * (`sessionName`, `projectPath`, as `ApiSessionSchema`). STATE ONLY, like a live card: never the
+ * transcript path, memory, `live` flag or any content. Fields are PICKED from the record by the
+ * command, and `.strict()` fails a response closed if anything else rides along.
+ */
+export const ApiPastSessionSchema = z
+  .object({
+    id: z.string().min(1),
+    sessionName: z.string(),
+    projectPath: z.string(),
+    workspaceId: z.string().min(1),
+    tagIds: z.array(z.string().min(1)),
+    launchedAt: z.number(),
+    endedAt: z.number()
+  })
+  .strict()
+export type ApiPastSession = z.infer<typeof ApiPastSessionSchema>
+
+/** `GET /past-sessions` output, newest end first. */
+export const ApiPastSessionListSchema = z.array(ApiPastSessionSchema)
 
 /** The shape of a request with no params/query/body and of a response with no content. Named so
  *  a route always declares all four slots explicitly — an omitted slot would read as "unchecked",

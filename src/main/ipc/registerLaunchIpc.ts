@@ -220,9 +220,10 @@ export interface LaunchIpcDeps {
 export interface LaunchIpc {
   launchService: LaunchService
   shellCompanions: ShellCompanionRegistry | null
-  /** The phone's Past session Open (`past.open`): the desktop's Open decision with the SAME seams
-   *  `CH.pastSessionOpen` binds (`pastSessionOpenDeps`), so the two cannot drift. No version gate
-   *  here: the remote command gates first. */
+  /** The Past session Open of the phone and the local API (`past.open` on both): the desktop's
+   *  Open decision with the SAME seams `CH.pastSessionOpen` binds (`pastSessionOpenDeps`), so they
+   *  cannot drift. No version gate here: `openPastSessionForCaller` (`api/pastSessions.ts`) gates
+   *  first. */
   openPast(id: string): PastSessionOpenOutcome
 }
 
@@ -582,8 +583,8 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
   // precedent: `template_not_found`), which the dialog maps to copy. The same version gate as
   // session:launch runs first: `--resume` is no older than the flags the gate already covers.
   // The real seams behind an Open — shared by every Open: the Past sessions dialog's Open (below),
-  // its Import (CH.pastSessionImport), the dead pane's Resume (CH.pastSessionResumeTerminal) and the
-  // phone's `past.open` (through `openPast` in the returned LaunchIpc).
+  // its Import (CH.pastSessionImport), the dead pane's Resume (CH.pastSessionResumeTerminal), and the
+  // phone's and the local API's `past.open` (through `openPast` in the returned LaunchIpc).
   const pastSessionOpenDeps = (): PastSessionOpenDeps => ({
     get: (id) => requirePastSessionsStore().get(id),
     isDirectory: (path) => {

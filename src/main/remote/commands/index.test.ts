@@ -31,14 +31,16 @@ describe('remoteCommands', () => {
     expect(remoteCommands).toContain(templatesListCommand)
     expect(remoteCommands).toContain(workspacesListCommand)
   })
-  it('leaves the HTTP list as it was', () => {
+  it('keeps the HTTP list its own (the HTTP Past session commands are separate objects)', () => {
     expect(apiCommands.map((c) => c.id)).toEqual([
       'sessions.create',
       'sessions.list',
       'sessions.get',
       'sessions.events',
       'workspaces.list',
-      'templates.list'
+      'templates.list',
+      'past.list',
+      'past.open'
     ])
   })
 })
