@@ -38,8 +38,13 @@ export interface SendWiringDeps {
   terminals: () => Pick<TerminalManager, 'readScreen' | 'writeSend'> | null
   operatorInput: Pick<OperatorInput, 'lastWriteAt' | 'writesSince'>
   /** The run's `claude --version` reads (`createVersionReads`): `last` is the launch gate's answer
-   *  (undefined before any read: then `read` runs it once). */
-  version: { last: () => string | null | undefined; read: () => string | null }
+   *  (undefined before any read: then `read` runs it once); `readAsync` is the non-blocking probe
+   *  the refresh uses. Without `readAsync` the answer is never refreshed. */
+  version: {
+    last: () => string | null | undefined
+    read: () => string | null
+    readAsync?: () => Promise<string | null>
+  }
   timers: Pick<GuardedSendDeps, 'now' | 'setTimeout' | 'clearTimeout'>
   /** Code-only log sink. */
   log: (line: string) => void
@@ -90,27 +95,37 @@ export function createSendWiring(deps: SendWiringDeps): SendWiring {
     }
   }
 
-  /** When this wiring last saw the version answered: a read it ran, or its first look at the
-   *  launch gate's answer. Null before either. */
+  /** When this wiring last saw the version answered: a read it ran or a refresh that answered,
+   *  or, for the launch gate's answer, the first send that used it. Null before either. */
   let versionSeenAt: number | null = null
+  /** A refresh is scheduled or its probe is still running: at most one at a time. */
   let versionRefreshing = false
+  /** The scheduled refresh's timer, until it fires; `dispose` clears it. */
+  let refreshTimer: unknown = null
+  let disposed = false
 
-  /** Past `SEND_VERSION_TTL_MS`, read the version again on a timer, off the send's call (the
-   *  probe runs a login shell). Until it answers sends use the last answer: one more send on the
-   *  old binary is guarded like any other (Enter only on the exact text), where a refusal would
-   *  be `claude_untested`, which tells the caller not to retry. */
+  /** `SEND_VERSION_TTL_MS` after `versionSeenAt`, read the version again through the non-blocking
+   *  probe (`readAsync`), started on a timer off the send's call; no send waits for it. Until it
+   *  answers sends use the last answer: one more send on the old binary is guarded like any
+   *  other (Enter only on the exact text), where a refusal would be `claude_untested`, which
+   *  tells the caller not to retry. */
   function refreshVersionIfStale(now: number): void {
     if (versionSeenAt === null) versionSeenAt = now
-    if (versionRefreshing || now - versionSeenAt < SEND_VERSION_TTL_MS) return
+    const readAsync = deps.version.readAsync
+    if (readAsync === undefined || versionRefreshing) return
+    if (now - versionSeenAt < SEND_VERSION_TTL_MS) return
     versionRefreshing = true
-    deps.timers.setTimeout(() => {
-      try {
-        deps.version.read()
-      } catch {
-        deps.log('[claude-watcher][send] code=send_version_read_failed')
+    refreshTimer = deps.timers.setTimeout(() => {
+      refreshTimer = null
+      if (disposed) return
+      const answered = (): void => {
+        versionSeenAt = deps.timers.now()
+        versionRefreshing = false
       }
-      versionSeenAt = deps.timers.now()
-      versionRefreshing = false
+      readAsync().then(answered, () => {
+        deps.log('[claude-watcher][send] code=send_version_read_failed')
+        answered()
+      })
     }, 0)
   }
 
@@ -144,6 +159,11 @@ export function createSendWiring(deps: SendWiringDeps): SendWiring {
       if (terminalId === null) return Promise.resolve({ ok: false, code: 'session_not_found' })
       return core.send(terminalId, text)
     },
-    dispose: () => core.dispose()
+    dispose: () => {
+      disposed = true
+      if (refreshTimer !== null) deps.timers.clearTimeout(refreshTimer)
+      refreshTimer = null
+      core.dispose()
+    }
   }
 }

@@ -106,9 +106,15 @@ export const API_VERSION_REFUSAL_TTL_MS = 30_000
 /** One run's `claude --version` reads (ruling R37, memory phase 2): `read` runs the probe and keeps
  *  its raw answer; `last` is that answer (null: unreadable), or undefined before any read. The
  *  launch gate reads through it exactly as before; a memory save reuses `last` instead of running
- *  its own blocking login-shell probe. */
-export function createVersionReads(probe: () => string | null): {
+ *  its own blocking login-shell probe. `readAsync` runs `probeAsync` (main's non-blocking probe)
+ *  and keeps its answer the same way: the scripted send's refresh uses it, so main's event loop
+ *  never waits on a login shell for it. With no `probeAsync`, it runs `probe` on a later microtask. */
+export function createVersionReads(
+  probe: () => string | null,
+  probeAsync: () => Promise<string | null> = () => Promise.resolve().then(() => probe())
+): {
   read: () => string | null
+  readAsync: () => Promise<string | null>
   last: () => string | null | undefined
 } {
   let last: string | null | undefined
@@ -116,6 +122,11 @@ export function createVersionReads(probe: () => string | null): {
     read: () => {
       last = probe()
       return last
+    },
+    readAsync: async () => {
+      const raw = await probeAsync()
+      last = raw
+      return raw
     },
     last: () => last
   }

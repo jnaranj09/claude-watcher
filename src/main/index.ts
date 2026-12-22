@@ -40,7 +40,7 @@ import {
   type PastSessionsMemoryBlobStore,
   type PastSessionsStore
 } from './persistence/pastSessions'
-import { createLivePastSessions } from './persistence/livePastSessions'
+import { createAppLivePastSessions } from './persistence/appLivePastSessions'
 import { pastTasksMarkDone } from './persistence/pastSessionRecord'
 import {
   createElectronPastSessionsBlobStore,
@@ -208,6 +208,7 @@ import { createAppIpc } from './ipc/registerAppIpc'
 import {
   isExistingDirectory,
   readClaudeVersionRaw,
+  readClaudeVersionRawAsync,
   registerLaunchIpc,
   resolveClaudeOnDisk,
   type LaunchIpc
@@ -540,13 +541,12 @@ function requireTemplatesStore(): TemplatesStore {
 let pastSessionsStore: PastSessionsStore | null = null
 // UX-01 — every card on the board also has a `live` record in the history file, so a crash
 // still leaves it in Past sessions. App-global like the store (records are keyed by session id).
-const livePastSessions = createLivePastSessions({
+// The `tasksMarkDone` and `canSend` flags it carries: persistence/appLivePastSessions.ts.
+const livePastSessions = createAppLivePastSessions({
   store: () => pastSessionsStore,
   now: () => Date.now(),
-  couldMarkDone: (id) => goalMcp.tokens.markDoneFor(id),
-  // Scripted sessions: the launch override's `canSend`, the durable truth (a sessions token exists
-  // only while the hook port is ours, so it cannot stand for the flag).
-  couldSend: (id) => launchService?.canSendFor(id) === true
+  goalTokens: () => goalMcp.tokens,
+  launchService: () => launchService
 })
 /** Does claude still have a session's conversation? UX-08 (Open refuses) and NEW-5 (an archive
  *  writes no record) — the archive side only trusts a no-path scan while the hooks are bound. */
@@ -643,8 +643,12 @@ const filesMcp = createFilesMcp({
   log: (line) => console.warn(line)
 })
 // One run's `claude --version` reads (R37): the launch gate reads through it; a memory save reuses
-// its answer instead of a second blocking login-shell probe on main.
-const claudeVersionReads = createVersionReads(() => readClaudeVersionRaw(SHELL))
+// its answer instead of a second blocking login-shell probe on main; the scripted send's refresh
+// reads through the non-blocking probe.
+const claudeVersionReads = createVersionReads(
+  () => readClaudeVersionRaw(SHELL),
+  () => readClaudeVersionRawAsync(SHELL)
+)
 // Scripted sessions: the ONE guarded send core (R25) behind main's session-id adapter
 // (send/sendWiring.ts). Every door shares it; every lookup is a getter read at the send.
 const sendWiring = createSendWiring({

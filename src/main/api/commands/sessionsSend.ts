@@ -18,7 +18,7 @@ import { SEND_RETRYABLE, type SendRefusal } from '../../send/guardedSend'
 import { defineCommand } from '../registry'
 
 /** 403: the card may never be sent to. 404: no such session. 409: it cannot take the text now. */
-const REFUSAL_STATUS: Readonly<Record<SendRefusal | 'session_not_found', 403 | 404 | 409>> = {
+const REFUSAL_STATUS = {
   session_not_found: 404,
   session_not_scripted: 403,
   session_not_live: 409,
@@ -29,30 +29,37 @@ const REFUSAL_STATUS: Readonly<Record<SendRefusal | 'session_not_found', 403 | 4
   send_in_progress: 409,
   send_not_confirmed: 409,
   send_left_in_box: 409
+} as const satisfies Readonly<Record<SendRefusal | 'session_not_found', 403 | 404 | 409>>
+
+/** The codes `REFUSAL_STATUS` answers 409. */
+type ConflictCode = {
+  [K in keyof typeof REFUSAL_STATUS]: (typeof REFUSAL_STATUS)[K] extends 409 ? K : never
+}[keyof typeof REFUSAL_STATUS]
+
+/** Why each 409 refusal happened, as the description says it after the code, in doc order. Keyed
+ *  by every 409 code, so a new one cannot drop out of the description: the type checker asks for
+ *  its reason. */
+const CONFLICT_WHY: Readonly<Record<ConflictCode, string>> = {
+  session_not_live: 'the session is not running',
+  input_not_ready: 'claude is not waiting at its prompt',
+  input_has_draft: 'the operator has a draft there',
+  input_recent: 'the operator typed a moment ago',
+  send_in_progress: 'another send to this card is running',
+  send_not_confirmed: 'the line did not show; nothing was left',
+  send_left_in_box: "the line may still sit in the card's prompt; the operator must clear it",
+  claude_untested:
+    'sends are not tested with the installed claude version, or that version cannot be read'
 }
 
-/** Why each 409 refusal happened, as the description says it after the code, in doc order. */
-const CONFLICT_WHY: ReadonlyArray<readonly [SendRefusal, string]> = [
-  ['session_not_live', 'the session is not running'],
-  ['input_not_ready', 'claude is not waiting at its prompt'],
-  ['input_has_draft', 'the operator has a draft there'],
-  ['input_recent', 'the operator typed a moment ago'],
-  ['send_in_progress', 'another send to this card is running'],
-  ['send_not_confirmed', 'the line did not show; nothing was left'],
-  ['send_left_in_box', "the line may still sit in the card's prompt; the operator must clear it"],
-  [
-    'claude_untested',
-    'sends are not tested with the installed claude version, or that version cannot be read'
-  ]
-]
+const isConflictCode = (code: string): code is ConflictCode => Object.hasOwn(CONFLICT_WHY, code)
 
 /** The 409 codes in the retry class `retryable` (`SEND_RETRYABLE`, the one owner), each with its
  *  reason. */
 function conflictList(retryable: boolean): string {
-  return CONFLICT_WHY.filter(
-    ([code]) => REFUSAL_STATUS[code] === 409 && SEND_RETRYABLE[code] === retryable
-  )
-    .map(([code, why]) => `\`${code}\` (${why})`)
+  return Object.keys(CONFLICT_WHY)
+    .filter(isConflictCode)
+    .filter((code) => SEND_RETRYABLE[code] === retryable)
+    .map((code) => `\`${code}\` (${CONFLICT_WHY[code]})`)
     .join(', ')
 }
 

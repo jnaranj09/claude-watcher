@@ -2,7 +2,7 @@ import { BrowserWindow, dialog } from 'electron'
 import { accessSync, constants as fsConstants } from 'fs'
 import { statSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import * as os from 'os'
 import { CH } from '../../shared/ipc/contract'
 import type { PastSessionOpenResult, ShellOpenResult } from '../../shared/ipc/contract'
@@ -130,6 +130,30 @@ export function readClaudeVersionRaw(shell: string): string | null {
     console.warn('[c9watch][version] code=claude_version_unreadable')
     return null
   }
+}
+
+/** The same probe without blocking main (`execFile`): the scripted send's version refresh runs it
+ *  while sends and ptys keep going (`send/sendWiring.ts`). Never rejects: a failure is null, with
+ *  the same `code=` as the blocking read. */
+export function readClaudeVersionRawAsync(shell: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    const unreadable = (): void => {
+      console.warn('[c9watch][version] code=claude_version_unreadable')
+      resolve(null)
+    }
+    try {
+      const claude = resolveClaudeOnDisk(process.env)
+      const run = loginShellRun(shell, `${shellQuote(claude.command)} --version`)
+      execFile(
+        shell,
+        run.args,
+        { env: { ...process.env, ...run.env }, encoding: 'utf8', timeout: 10_000 },
+        (err, stdout) => (err === null ? resolve(stdout) : unreadable())
+      )
+    } catch {
+      unreadable()
+    }
+  })
 }
 
 /** UX-11 — the launch preflight's folder check. Never throws; never logs the path. */
