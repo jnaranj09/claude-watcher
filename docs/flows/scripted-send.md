@@ -1,6 +1,6 @@
 ---
 flow: scripted-send
-checked: 2026-12-21 — added the guarded send core (two phases: paste into an empty box, Enter only on exactly the sent text); a throwing dependency settles the send with no further write, and a box still empty at the deadline is left alone (`send_left_in_box`). Partial: the request shape, the text rule, the reader, the writer, the recorder and the guarded send are built; the doors and the card flags follow
+checked: 2026-12-21 — added the MCP door: `/mcp/sessions` with `send_to_session` for a `Can send to sessions` launch (its own tokens, minted at spawn from the launch's `canSend`), the caller's own session refused before the core, and the ONE core built once in `sendWiring.ts` behind a session id → terminal adapter, reading the screen through the terminal manager; the API door follows; earlier, added the guarded send core (two phases: paste into an empty box, Enter only on exactly the sent text); a throwing dependency settles the send with no further write, and a box still empty at the deadline is left alone (`send_left_in_box`). Partial: the request shape, the text rule, the reader, the writer, the recorder and the guarded send are built; the doors and the card flags follow
 covers:
   - src/shared/schemas/send.ts
   - src/main/send/inputLine.ts
@@ -8,6 +8,10 @@ covers:
   - src/main/send/constants.ts
   - src/main/pty/operatorInput.ts
   - src/main/send/guardedSend.ts
+  - src/main/send/sendWiring.ts
+  - src/main/send/sessionsTools.ts
+  - src/main/send/sessionsMcp.ts
+  - src/main/send/sessionsLaunch.ts
 ---
 
 # Scripted send: one line into a scripted card
@@ -23,8 +27,18 @@ polls the screen and presses Enter only when the box shows exactly the sent text
 has typed nothing since the paste; otherwise it clears its own text (Ctrl+U) only when the last read
 showed exactly that text, else leaves the box alone, and answers a refusal code.
 
+The MCP door: a session launched with `Can send to sessions` gets its own bearer token and the
+`send_to_session` tool at spawn. The tool checks its arguments (the same text rule), refuses the
+caller's own session, and hands the target's session id to main's adapter, which finds the
+terminal the session runs in and calls the one guarded send. The answer reaches the calling agent
+as `Sent.` or `Not sent: <code>. <line>.`, never the text.
+
 ```mermaid
 flowchart LR
+  spawn[Can send spawn] --> tool[send_to_session]
+  tool --> rule
+  tool --> adapter[session to terminal]
+  adapter --> guard
   body[send request body] --> rule[text rule]
   screen[mirror screen] --> reader[input-line reader]
   reader --> guard[guarded send]
@@ -37,6 +51,9 @@ flowchart LR
 
 | node     | what it does                                                                 | ref                                                     |
 | -------- | ---------------------------------------------------------------------------- | ------------------------------------------------------- |
+| spawn    | a token, config and the tool only for a launch that can send                 | `src/main/send/sessionsLaunch.ts:sessionsSpawnExtras`   |
+| tool     | strict args, own session refused, one fixed line per refusal code            | `src/main/send/sessionsTools.ts:createSessionsTools`    |
+| adapter  | session id to terminal via the hub; the one core, built once                 | `src/main/send/sendWiring.ts:createSendWiring`          |
 | body     | strict `{ text }`, nothing else rides it                                     | `src/shared/schemas/send.ts:SessionsSendBodySchema`     |
 | rule     | 1 to 500 characters, one line, no shell mode                                 | `src/shared/schemas/send.ts:SendTextSchema`             |
 | screen   | the viewport as cells (character, dim), the cursor, hidden or not            | `src/main/send/screenRead.ts:ScreenRead`                |

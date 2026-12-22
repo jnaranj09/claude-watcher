@@ -74,6 +74,7 @@ import {
 import type { GoalLaunch, GoalSpawnExtras } from '../goals/goalLaunch'
 import type { MemorySpawnExtras } from '../memory/memoryLaunch'
 import type { FilesSpawnExtras } from '../files/filesLaunch'
+import type { SessionsSpawnExtras } from '../send/sessionsLaunch'
 import { claudeSpawnCommand, type ClaudeSpawnDeps } from '../pty/claudeSpawnCommand'
 import type { TrustedIpc } from './trustedIpc'
 import { handleSessionTag } from './tagToggleIpc'
@@ -197,6 +198,15 @@ export interface LaunchIpcDeps {
    *  is ours too), or nothing (files/filesLaunch.ts). Read at spawn time; `previousSessionId` as
    *  for goals. Absent: no files part. */
   filesSpawnExtras?: (sessionId: string, previousSessionId: string | null) => FilesSpawnExtras
+  /** Scripted sessions: the sessions server's config and `send_to_session` for a spawn whose
+   *  launch can send (`canSend`, read off the durable override on every spawn, R12) while the hook
+   *  listener is ours, else the null pair (send/sessionsLaunch.ts). `previousSessionId` as for
+   *  goals. Absent: no sessions part. */
+  sessionsSpawnExtras?: (
+    sessionId: string,
+    previousSessionId: string | null,
+    canSend: boolean
+  ) => SessionsSpawnExtras
   /** Memory: a resume spawn of `sessionId` into `workspaceId` (`Extractor.resumed`: a session
    *  with no save row starts its save at the transcript's current end). Never throws. */
   memoryResumed: (sessionId: string, workspaceId: string) => void
@@ -328,9 +338,10 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
     resume: boolean,
     goalLaunch: GoalLaunch | null,
     previousSessionId: string | null,
-    launch: { cwd: string; workspaceId: string | null }
-    // The launch service also passes a 9th argument, `canSend` (scripted sessions, R12): not
-    // declared until Task 7 hands it to `sessionsSpawnExtras` (the sessions MCP server).
+    launch: { cwd: string; workspaceId: string | null },
+    // Scripted sessions (R12): the launch's `Can send to sessions`, read off the durable override
+    // on every spawn, so a Reopen or a resume keeps `send_to_session`.
+    canSend: boolean
   ): {
     file: string
     args: string[]
@@ -347,7 +358,7 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
     const childPath = prependToPath(claude.dir, env.PATH)
     if (childPath !== undefined) env.PATH = childPath
 
-    // The mods, goals, memory, files and the composed command: one tested seam
+    // The mods, goals, memory, files, sessions and the composed command: one tested seam
     // (pty/claudeSpawnCommand.ts).
     return claudeSpawnCommand(spawnCommandDeps, {
       sessionId,
@@ -358,6 +369,7 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
       goalLaunch,
       previousSessionId,
       launch,
+      canSend,
       claudeCommand: claude.command,
       env
     })
@@ -406,6 +418,7 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
     goalSpawnExtras,
     memorySpawnExtras,
     filesSpawnExtras: deps.filesSpawnExtras,
+    sessionsSpawnExtras: deps.sessionsSpawnExtras,
     memoryResumed,
     activeWorkspaceId,
     claudeAutoMemory,

@@ -98,6 +98,14 @@ export const FILES_MCP_PATH = `${MCP_PATH_PREFIX}files`
 /** The URL a files session's `--mcp-config` file names. */
 export const FILES_MCP_URL = `http://${HOST}:${PORT}${FILES_MCP_PATH}`
 
+/** The sessions MCP endpoint (`send_to_session`, `SESSIONS_TOOLS`), on the hook listener behind its
+ *  own per-launch bearer tokens, minted only for a `Can send to sessions` launch (spec 2026-12-21
+ *  scripted sessions; `send/sessionsMcp.ts`). */
+export const SESSIONS_MCP_PATH = `${MCP_PATH_PREFIX}sessions`
+
+/** The URL a sessions server's `--mcp-config` file names. */
+export const SESSIONS_MCP_URL = `http://${HOST}:${PORT}${SESSIONS_MCP_PATH}`
+
 /** Every route of the `watcher-memory` mod starts here, on the hook listener behind the memory
  *  bearer (memory phase 3; `memory/modMemoryRoutes.ts`); one with no route is 404, never a hook
  *  (`hookServer.ts`). */

@@ -37,6 +37,7 @@ import { createPty as defaultCreatePty } from './ptyFactory'
 import type { FlowControlOptions } from './flowControl'
 import { createTerminalMirror, MIRROR_SCROLLBACK, type TerminalMirror } from './terminalMirror'
 import { createWindowSink, type Sink, type WindowSink } from './terminalSinks'
+import type { ScreenRead } from '../send/screenRead'
 import type {
   TerminalPortMainMessage,
   TerminalPortRendererMessage
@@ -184,6 +185,11 @@ export interface TerminalManager {
    *  is never read as an approval or interrupt key, nor as an operator write. False for an unknown
    *  or ended terminal, or a write that failed. NEVER log `data`. */
   writeSend(terminalId: string, data: string): boolean
+  /** The guarded send's screen read: once the terminal's mirror has parsed every chunk written
+   *  before this call, `cb(mirror.readScreen())`. `cb(null)` for an unknown or ended terminal (a
+   *  mirror disposed while it waited answers null too). The caller decides and writes inside `cb`,
+   *  with no await between the read and the write. */
+  readScreen(terminalId: string, cb: (screen: ScreenRead | null) => void): void
   /** Give every remote sink of the terminal whose socket has drained below the low mark a fresh
    *  snapshot (`code=remote_sink_resync`). The remote server calls it while a sink is stalled: a
    *  quiet pty sends no chunk to notice the drain. No-op for an unknown terminal. */
@@ -586,6 +592,15 @@ export function createTerminalManager(options: TerminalManagerOptions): Terminal
     }
   }
 
+  function readScreen(terminalId: string, cb: (screen: ScreenRead | null) => void): void {
+    const live = terminals.get(terminalId)
+    if (live === undefined || live.destroyed) {
+      cb(null)
+      return
+    }
+    live.mirror.flush(() => cb(live.mirror.readScreen()))
+  }
+
   function pollSinks(terminalId: string): void {
     const live = terminals.get(terminalId)
     if (live === undefined || live.destroyed) return
@@ -722,6 +737,7 @@ export function createTerminalManager(options: TerminalManagerOptions): Terminal
     attachSink,
     input,
     writeSend,
+    readScreen,
     pollSinks,
     detach,
     open,

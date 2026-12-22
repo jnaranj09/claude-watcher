@@ -88,6 +88,9 @@ import { createUploadStore } from './files/uploadStore'
 import { createOfferStore } from './files/offerStore'
 import { createFilesMcp } from './files/filesMcp'
 import { filesSpawnExtras } from './files/filesLaunch'
+import { createSendWiring, realSendTimers } from './send/sendWiring'
+import { createSessionsMcp } from './send/sessionsMcp'
+import { sessionsSpawnExtras } from './send/sessionsLaunch'
 import { markSessionsDeletedInFiles } from './files/filesDeleted'
 import type { OfferStore, UploadStore } from './files/types'
 import { isRunnable } from './fs/runnable'
@@ -106,7 +109,12 @@ import { createMcpTools } from './goals/mcp/mcpTools'
 import { createMcpEndpoint } from './mcp/mcpEndpoint'
 import { createProposals } from './goals/proposals'
 import { createGoalsFileExporter, nodeGoalsFileFs, type GoalsFileExporter } from './goals/goalsFile'
-import { FILES_MCP_URL, GOALS_MCP_URL, MEMORY_MCP_URL } from './hooks/hookContract'
+import {
+  FILES_MCP_URL,
+  GOALS_MCP_URL,
+  MEMORY_MCP_URL,
+  SESSIONS_MCP_URL
+} from './hooks/hookContract'
 import type { TagRuleRef } from './persistence/tags'
 import type { RulesSnapshot } from './rules/evaluateRules'
 import type { LaunchService } from './pty/launchSession'
@@ -535,7 +543,8 @@ const livePastSessions = createLivePastSessions({
   store: () => pastSessionsStore,
   now: () => Date.now(),
   couldMarkDone: (id) => goalMcp.tokens.markDoneFor(id),
-  // Scripted sessions: the launch override's `canSend` (Task 7 may read its sessions tokens).
+  // Scripted sessions: the launch override's `canSend`, the durable truth (a sessions token exists
+  // only while the hook port is ours, so it cannot stand for the flag).
   couldSend: (id) => launchService?.canSendFor(id) === true
 })
 /** Does claude still have a session's conversation? UX-08 (Open refuses) and NEW-5 (an archive
@@ -635,6 +644,25 @@ const filesMcp = createFilesMcp({
 // One run's `claude --version` reads (R37): the launch gate reads through it; a memory save reuses
 // its answer instead of a second blocking login-shell probe on main.
 const claudeVersionReads = createVersionReads(() => readClaudeVersionRaw(SHELL))
+// Scripted sessions: the ONE guarded send core (R25) behind main's session-id adapter
+// (send/sendWiring.ts). Every door shares it; every lookup is a getter read at the send.
+const sendWiring = createSendWiring({
+  hub: () => hub,
+  terminals: () => terminalManager,
+  operatorInput,
+  version: claudeVersionReads,
+  timers: realSendTimers(),
+  log: (line) => console.warn(line)
+})
+// The sessions server (`/mcp/sessions` on the hook listener, send/sessionsMcp.ts): its tokens are
+// its own, minted only for a `Can send to sessions` launch; its config files share the goals
+// server's folder (a refused write reports on the templates store, where the switch lives).
+const sessionsMcp = createSessionsMcp({
+  dir: () => app.getPath('userData'),
+  report: storageHealth.reporterFor('templates'),
+  sendToSession: sendWiring.sendToSession,
+  log: (line) => console.warn(line)
+})
 // Saving memory from sessions (memory phase 2, memory/extract/appExtractor.ts): one queue for the
 // app. Every input is a getter or Node's own function, so it is safe before memory opens and after
 // the quit closes it (and under SMOKE, where memory never opens). The hook, removal and `/clear`
@@ -826,6 +854,7 @@ function buildSessionHub(): SessionHub {
     getMemoryCommands: () => memory?.commands ?? null,
     extractor,
     filesMcp,
+    sessionsMcp,
     ...(uploadStore === null || offerStore === null
       ? {}
       : { filesStores: { offers: offerStore, uploads: uploadStore } })
@@ -1560,6 +1589,21 @@ app
           },
           sessionId,
           previousSessionId
+        ),
+      // Scripted sessions: `send_to_session` for a launch with `Can send to sessions` while the
+      // hook listener is ours (send/sessionsLaunch.ts); `canSend` comes off the durable override.
+      sessionsSpawnExtras: (sessionId, previousSessionId, canSend) =>
+        sessionsSpawnExtras(
+          {
+            hookListening: () => serverHealth.hookListening(),
+            tokens: sessionsMcp.tokens,
+            configs: sessionsMcp.configs,
+            url: SESSIONS_MCP_URL,
+            log: (line) => console.warn(line)
+          },
+          sessionId,
+          previousSessionId,
+          canSend
         ),
       // A Reopen carries the memory goal and the planner record; a planner spawn records its goal.
       carrySessionGoal: (prev, next) =>

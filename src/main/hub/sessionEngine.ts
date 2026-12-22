@@ -70,6 +70,7 @@ import type { McpConfigs } from '../goals/mcp/mcpConfigFile'
 import { appMcpRoutes, type McpEndpoint } from '../mcp/mcpEndpoint'
 import type { MemoryMcp } from '../memory/memoryLaunch'
 import type { FilesMcp } from '../files/filesMcp'
+import type { SessionsMcp } from '../send/sessionsMcp'
 import type { OfferStore, UploadStore } from '../files/types'
 import type { MemoryActivityLog } from '../memory/memoryActivity'
 import type { MemoryCommands } from '../memory/memoryCommands'
@@ -243,6 +244,10 @@ export interface SessionEngineDeps {
     offers: Pick<OfferStore, 'rebind' | 'drop'>
     uploads: Pick<UploadStore, 'rebind'>
   }
+  /** The sessions server (spec 2026-12-21 scripted sessions, `send_to_session`): the hook listener
+   *  serves its endpoint, and its token and config file follow a card on `/clear` and go with it.
+   *  Absent = no sessions server. */
+  sessionsMcp?: SessionsMcp
 }
 
 /** One desktop reminder, as the phone feed gets it (spec 2026-12-15-phone-reminders-design.md):
@@ -322,7 +327,8 @@ export function createSessionEngine(deps: SessionEngineDeps): SessionEngine {
     getMemoryCommands,
     extractor,
     filesMcp,
-    filesStores
+    filesStores,
+    sessionsMcp
   } = deps
 
   /** Set by `dispose` (quit): from then on no delta is handled and every board write is a no-op. */
@@ -618,6 +624,9 @@ export function createSessionEngine(deps: SessionEngineDeps): SessionEngine {
     ...(filesMcp === undefined || filesStores === undefined
       ? {}
       : { files: { tokens: filesMcp.tokens, configs: filesMcp.configs, ...filesStores } }),
+    ...(sessionsMcp === undefined
+      ? {}
+      : { sessions: { tokens: sessionsMcp.tokens, configs: sessionsMcp.configs } }),
     log: (line) => console.warn(line)
   })
 
@@ -643,7 +652,8 @@ export function createSessionEngine(deps: SessionEngineDeps): SessionEngine {
           {
             pastSessions: getPastSessionsStore(),
             tokens: goalMcp.tokens,
-            // Scripted sessions: read off the launch override (Task 7 may move it to its tokens).
+            // Scripted sessions: read off the launch override, the durable truth (a sessions
+            // token exists only while the hook port is ours, so it cannot stand for the flag).
             couldSend: (id) => getLaunchService()?.canSendFor(id) === true,
             now: Date.now
           },
@@ -1093,7 +1103,8 @@ export function createSessionEngine(deps: SessionEngineDeps): SessionEngine {
       {
         goals: goalMcp.endpoint,
         memory: memoryMcp.endpoint,
-        ...(filesMcp === undefined ? {} : { files: filesMcp.endpoint })
+        ...(filesMcp === undefined ? {} : { files: filesMcp.endpoint }),
+        ...(sessionsMcp === undefined ? {} : { sessions: sessionsMcp.endpoint })
       },
       (line) => console.warn(line)
     ),
