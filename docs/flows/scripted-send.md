@@ -1,6 +1,6 @@
 ---
 flow: scripted-send
-checked: 2026-12-21 — residual round: the version refresh runs the non-blocking probe (`readAsync`, one at a time, cancelled by `dispose`) and the doc says from when its 10 minutes count; earlier, final review: the quit's dispose of the core moved into `lifecycle/quitFirstStep.ts` (same order: dispose, then the extractor), the claude version is read again on a timer once it is 10 minutes old, a refusal of the text is `invalid_request`, and a settling send answers its caller before its timer or log runs; earlier, completed: both doors, actors in time order, the two phases and every refusal code; earlier, added the API door (`POST /v1/sessions/{id}/messages`, same adapter and core, the refusal code mapped to 403, 404 or 409) and the quit's dispose of the core; earlier, added the MCP door: `/mcp/sessions` with `send_to_session` for a `Can send to sessions` launch (its own tokens, minted at spawn from the launch's `canSend`), the caller's own session refused before the core, and the ONE core built once in `sendWiring.ts` behind a session id → terminal adapter, reading the screen through the terminal manager; earlier, added the guarded send core (two phases: paste into an empty box, Enter only on exactly the sent text); a throwing dependency settles the send with no further write, and a box still empty at the deadline is left alone (`send_left_in_box`)
+checked: 2026-12-22 — the first send re-checks the claude version (the launch gate's answer has no known age); earlier, 2026-12-21 residual round: the version refresh runs the non-blocking probe (`readAsync`, one at a time, cancelled by `dispose`) and the doc says from when its 10 minutes count; earlier, final review: the quit's dispose of the core moved into `lifecycle/quitFirstStep.ts` (same order: dispose, then the extractor), the claude version is read again on a timer once it is 10 minutes old, a refusal of the text is `invalid_request`, and a settling send answers its caller before its timer or log runs; earlier, completed: both doors, actors in time order, the two phases and every refusal code; earlier, added the API door (`POST /v1/sessions/{id}/messages`, same adapter and core, the refusal code mapped to 403, 404 or 409) and the quit's dispose of the core; earlier, added the MCP door: `/mcp/sessions` with `send_to_session` for a `Can send to sessions` launch (its own tokens, minted at spawn from the launch's `canSend`), the caller's own session refused before the core, and the ONE core built once in `sendWiring.ts` behind a session id → terminal adapter, reading the screen through the terminal manager; earlier, added the guarded send core (two phases: paste into an empty box, Enter only on exactly the sent text); a throwing dependency settles the send with no further write, and a box still empty at the deadline is left alone (`send_left_in_box`)
 covers:
   - src/shared/schemas/send.ts
   - src/main/send/inputLine.ts
@@ -40,11 +40,10 @@ Each screen read and the write it decides happen in one `readScreen` callback.
 
 - **Before a read:** no send already in flight on this terminal, a live card, `Scripted`, a tested
   claude (major.minor), a free status with no question open, no operator key in the last 500 ms.
-  The claude version is the launch gate's answer. Ten minutes after the send path first used it,
-  or after its last refresh answered, a send starts a refresh through the non-blocking probe on a
-  timer (claude updates itself); no send waits for it, and until it answers sends use the last
-  answer. The age of the launch gate's own read is not known, so the first window counts from
-  the first send.
+  The claude version is the launch gate's answer, which it keeps for the run, so it may be days
+  old: the first send starts a refresh through the non-blocking probe on a timer, and so does a
+  send ten minutes after the last refresh answered (claude updates itself). No send waits for
+  it; until it answers, sends use the last answer.
 - **Phase 1, paste:** the card is checked again, then the text is pasted (bracketed) only into a
   visibly empty box: one row, the cursor right after the prompt.
 - **Phase 2, confirm:** every 50 ms, for up to 1500 ms, the screen is read again. Enter is pressed

@@ -86,12 +86,14 @@ describe('the version refresh is non-blocking', () => {
     const a = adapter()
     const wiring = createSendWiring(a.deps)
     await wiring.sendToSession(ID, 'one')
+    a.probe.answer('2.1.354 (Claude Code)')
+    await turns()
     a.skew.ms = SEND_VERSION_TTL_MS
     const pending = wiring.sendToSession(ID, 'two') // schedules the refresh
     wiring.dispose()
     await pending
     await turns()
     await turns()
-    expect(a.probe.calls).toBe(0)
+    expect(a.probe.calls).toBe(1)
   })
 })

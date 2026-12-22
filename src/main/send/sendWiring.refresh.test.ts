@@ -76,7 +76,7 @@ describe('the send adapter reads the claude version again', () => {
     installed = '2.2.0 (Claude Code)'
     r.skew.ms = SEND_VERSION_TTL_MS
     await wiring.sendToSession(FIRST, LINE)
-    expect(probes).toBe(2)
+    expect(probes).toBe(3)
     expect(await wiring.sendToSession(FIRST, LINE)).toEqual({ ok: false, code: 'claude_untested' })
     wiring.dispose()
   })
@@ -93,7 +93,7 @@ describe('the send adapter reads the claude version again', () => {
     expect(await wiring.sendToSession(FIRST, LINE)).toEqual({ ok: true })
     r.skew.ms = SEND_VERSION_TTL_MS - 60_000
     expect(await wiring.sendToSession(FIRST, LINE)).toEqual({ ok: true })
-    expect(probes).toBe(1)
+    expect(probes).toBe(2)
     wiring.dispose()
   })
 
@@ -109,9 +109,9 @@ describe('the send adapter reads the claude version again', () => {
     await wiring.sendToSession(FIRST, LINE)
     r.skew.ms = SEND_VERSION_TTL_MS
     const pending = wiring.sendToSession(FIRST, LINE)
-    expect(probes).toBe(1)
-    await pending
     expect(probes).toBe(2)
+    await pending
+    expect(probes).toBe(3)
     wiring.dispose()
   })
 })

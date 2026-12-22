@@ -95,8 +95,9 @@ export function createSendWiring(deps: SendWiringDeps): SendWiring {
     }
   }
 
-  /** When this wiring last saw the version answered: a read it ran or a refresh that answered,
-   *  or, for the launch gate's answer, the first send that used it. Null before either. */
+  /** When this wiring last saw the version answered: a read it ran or a refresh that answered.
+   *  The launch gate's answer has no known age, so the first send that uses it starts a refresh
+   *  at once (and stamps this, so a later send waits for that refresh, not the time limit). */
   let versionSeenAt: number | null = null
   /** A refresh is scheduled or its probe is still running: at most one at a time. */
   let versionRefreshing = false
@@ -104,16 +105,19 @@ export function createSendWiring(deps: SendWiringDeps): SendWiring {
   let refreshTimer: unknown = null
   let disposed = false
 
-  /** `SEND_VERSION_TTL_MS` after `versionSeenAt`, read the version again through the non-blocking
-   *  probe (`readAsync`), started on a timer off the send's call; no send waits for it. Until it
+  /** At the first send, then `SEND_VERSION_TTL_MS` after the last refresh answered, read the
+   *  version again through the non-blocking probe (`readAsync`), started on a timer off the
+   *  send's call; no send waits for it. Until it
    *  answers sends use the last answer: one more send on the old binary is guarded like any
    *  other (Enter only on the exact text), where a refusal would be `claude_untested`, which
    *  tells the caller not to retry. */
   function refreshVersionIfStale(now: number): void {
+    // First sight is stale: the launch gate keeps an OK answer for the run, so it may be days old.
+    const firstSight = versionSeenAt === null
     if (versionSeenAt === null) versionSeenAt = now
     const readAsync = deps.version.readAsync
     if (readAsync === undefined || versionRefreshing) return
-    if (now - versionSeenAt < SEND_VERSION_TTL_MS) return
+    if (!firstSight && now - versionSeenAt < SEND_VERSION_TTL_MS) return
     versionRefreshing = true
     refreshTimer = deps.timers.setTimeout(() => {
       refreshTimer = null
