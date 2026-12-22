@@ -73,3 +73,13 @@ export function sessionsSpawnExtras(
     return none()
   }
 }
+
+/** The app's `sessionsSpawnExtras` dep for the launch path (`ClaudeSpawnDeps`): each spawn's
+ *  `canSend` reaches `sessionsSpawnExtras` as it is. `index.ts` builds it once with the sessions
+ *  server's tokens and configs. */
+export function sessionsSpawnLink(
+  deps: SessionsSpawnDeps
+): (sessionId: string, previousSessionId: string | null, canSend: boolean) => SessionsSpawnExtras {
+  return (sessionId, previousSessionId, canSend) =>
+    sessionsSpawnExtras(deps, sessionId, previousSessionId, canSend)
+}

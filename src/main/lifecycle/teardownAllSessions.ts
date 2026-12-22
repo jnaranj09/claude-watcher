@@ -88,7 +88,8 @@ export interface TeardownDeps {
  * @param deps Injectable seam (production: live registries; tests: fakes/spies).
  */
 export function teardownAllSessions(deps: TeardownDeps): void {
-  // -1. Memory — a running save call dies now, while the app is still here to signal it.
+  // -1. The send core is disposed (sends in flight settle) and memory's running save call dies
+  //     now, while the app is still here to signal it (lifecycle/quitFirstStep.ts).
   try {
     deps.quitExtractor()
   } catch {

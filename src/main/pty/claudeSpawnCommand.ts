@@ -17,7 +17,7 @@ import type { FilesSpawnExtras } from '../files/filesLaunch'
 import type { SessionsSpawnExtras } from '../send/sessionsLaunch'
 import { applyBridgeMod } from '../mods/bridgeModSpawn'
 import { composeClaudeCommand, loginShellRun } from './claudeBin'
-import type { ClaudeLaunchFlags } from './launchSession'
+import type { ClaudeLaunchFlags, LaunchServiceOptions } from './launchSession'
 import { spawnExtras } from './spawnExtras'
 
 export interface ClaudeSpawnDeps {
@@ -275,4 +275,44 @@ export function claudeSpawnCommand(
     })
   )
   return { file: deps.shell, args: run.args, env: { ...extras.env, ...run.env } }
+}
+
+/** What a spawn runs claude with: the resolved claude and the base child env, made fresh for each
+ *  spawn (the registrar's `resolveClaudeOnDisk` and `buildPtyEnv`). */
+export interface ClaudeToolchain {
+  claudeCommand: string
+  env: Record<string, string>
+}
+
+/** The launch service's `spawn` factory (`LaunchServiceOptions.spawn`): every argument the service
+ *  read off the durable override reaches this spawn's request as it is, `canSend` included (R12:
+ *  first spawn, Reopen and resume alike), so a resumed launch that can send gets its sessions
+ *  part. The registrar passes its toolchain; a test reaches the whole path from here. */
+export function launchSpawnFactory(
+  deps: ClaudeSpawnDeps,
+  toolchain: () => ClaudeToolchain
+): LaunchServiceOptions['spawn'] {
+  return (
+    sessionId,
+    displayName,
+    flags,
+    initialPrompt,
+    resume,
+    goalLaunch,
+    previousSessionId,
+    launch,
+    canSend
+  ) =>
+    claudeSpawnCommand(deps, {
+      sessionId,
+      displayName,
+      flags,
+      initialPrompt,
+      resume,
+      goalLaunch,
+      previousSessionId,
+      launch,
+      canSend,
+      ...toolchain()
+    })
 }

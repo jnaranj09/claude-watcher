@@ -29,7 +29,7 @@ import type { ShortcutsStore } from '../persistence/shortcuts'
 import type { PastSessionsStore } from '../persistence/pastSessions'
 import type { TagsStore } from '../persistence/tags'
 import { launchFromTemplateRequest } from './launchFromTemplateIpc'
-import type { ClaudeLaunchFlags, LaunchRequest } from '../pty/launchSession'
+import type { LaunchRequest } from '../pty/launchSession'
 // Story 3.2 (FR-11) — the in-app LAUNCH flow built ON TOP of the Story-3.1 terminal: the raw
 // `claude` launch service (reuses the terminal manager + ptyFactory) + the per-run launched-set it
 // fills at each mint. The picked dir + launch request
@@ -75,7 +75,11 @@ import type { GoalLaunch, GoalSpawnExtras } from '../goals/goalLaunch'
 import type { MemorySpawnExtras } from '../memory/memoryLaunch'
 import type { FilesSpawnExtras } from '../files/filesLaunch'
 import type { SessionsSpawnExtras } from '../send/sessionsLaunch'
-import { claudeSpawnCommand, type ClaudeSpawnDeps } from '../pty/claudeSpawnCommand'
+import {
+  launchSpawnFactory,
+  type ClaudeSpawnDeps,
+  type ClaudeToolchain
+} from '../pty/claudeSpawnCommand'
 import type { TrustedIpc } from './trustedIpc'
 import { handleSessionTag } from './tagToggleIpc'
 
@@ -330,23 +334,12 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
   // SECURITY AUDIT UPDATE: the wrapper is built by `loginShellRun` (claudeBin.ts). A POSIX login
   // shell still reads the composed command; a non-POSIX one (fish) reads only a fixed
   // `exec /bin/sh -c "$CLAUDE_WATCHER_LAUNCH_CMD"`, so the POSIX quoting is never parsed by it.
-  function rawClaudeSpawn(
-    sessionId: string,
-    displayName: string,
-    flags: ClaudeLaunchFlags,
-    initialPrompt: string | null,
-    resume: boolean,
-    goalLaunch: GoalLaunch | null,
-    previousSessionId: string | null,
-    launch: { cwd: string; workspaceId: string | null },
-    // Scripted sessions (R12): the launch's `Can send to sessions`, read off the durable override
-    // on every spawn, so a Reopen or a resume keeps `send_to_session`.
-    canSend: boolean
-  ): {
-    file: string
-    args: string[]
-    env: Record<string, string>
-  } {
+  // The toolchain of ONE spawn: a fresh env, claude resolved on disk, claude's folder first in
+  // PATH. `rawClaudeSpawn` (below, `launchSpawnFactory` in pty/claudeSpawnCommand.ts) hands it,
+  // with every argument the launch service read off the durable override (`canSend` included,
+  // R12), to the tested seam that composes the mods, goals, memory, files, sessions and the
+  // command.
+  function spawnToolchain(): ClaudeToolchain {
     const env = buildPtyEnv()
     const claude = resolveClaudeOnDisk(env)
 
@@ -357,22 +350,7 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
 
     const childPath = prependToPath(claude.dir, env.PATH)
     if (childPath !== undefined) env.PATH = childPath
-
-    // The mods, goals, memory, files, sessions and the composed command: one tested seam
-    // (pty/claudeSpawnCommand.ts).
-    return claudeSpawnCommand(spawnCommandDeps, {
-      sessionId,
-      displayName,
-      flags,
-      initialPrompt,
-      resume,
-      goalLaunch,
-      previousSessionId,
-      launch,
-      canSend,
-      claudeCommand: claude.command,
-      env
-    })
+    return { claudeCommand: claude.command, env }
   }
 
   // Hook delivery — the session's OWN settings file in userData, handed to claude with
@@ -425,6 +403,8 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
     hookSettingsPath: hookSettingsPathForSpawn,
     log: (line) => console.warn(line)
   }
+  /** The spawn factory described above: the launch service calls it once per actual pty spawn. */
+  const rawClaudeSpawn = launchSpawnFactory(spawnCommandDeps, spawnToolchain)
 
   // The launch service fills the app-global launched-set at each mint (mintSpawn). A null
   // terminal manager (a race vs app-ready) is guarded at the handler.

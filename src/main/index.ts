@@ -89,8 +89,9 @@ import { createOfferStore } from './files/offerStore'
 import { createFilesMcp } from './files/filesMcp'
 import { filesSpawnExtras } from './files/filesLaunch'
 import { createSendWiring, realSendTimers } from './send/sendWiring'
+import { quitFirstStep } from './lifecycle/quitFirstStep'
 import { createSessionsMcp } from './send/sessionsMcp'
-import { sessionsSpawnExtras } from './send/sessionsLaunch'
+import { sessionsSpawnLink } from './send/sessionsLaunch'
 import { markSessionsDeletedInFiles } from './files/filesDeleted'
 import type { OfferStore, UploadStore } from './files/types'
 import { isRunnable } from './fs/runnable'
@@ -703,17 +704,13 @@ const { extractor, start: startMemoryCatchUp } = createAppExtractor({
   now: () => Date.now(),
   log: (line) => console.warn(line)
 })
-/** The quit's first step (teardownAllSessions, both quit paths): every scripted send in flight
- *  settles before the terminals go, then a running save call gets its SIGKILL now (R17). The
- *  dispose is contained on its own, so neither can cost the other. */
-const quitExtractor = (): void => {
-  try {
-    sendWiring.dispose()
-  } catch {
-    console.warn('[claude-watcher][quit] code=send_dispose_failed')
-  }
-  extractor.quit()
-}
+/** The quit's first step (teardownAllSessions, both quit paths; lifecycle/quitFirstStep.ts). */
+const quitExtractor = (): void =>
+  quitFirstStep({
+    disposeSend: () => sendWiring.dispose(),
+    extractorQuit: () => extractor.quit(),
+    log: (line) => console.warn(line)
+  })
 /** A deleted session's save is forgotten and its memory items and commands stay, marked `Session
  *  deleted` (pastSessions.ts `onRemove` for a Forget or a card's Delete, `onDropped` for a record a
  *  cascade or the cap dropped). */
@@ -1603,19 +1600,13 @@ app
         ),
       // Scripted sessions: `send_to_session` for a launch with `Can send to sessions` while the
       // hook listener is ours (send/sessionsLaunch.ts); `canSend` comes off the durable override.
-      sessionsSpawnExtras: (sessionId, previousSessionId, canSend) =>
-        sessionsSpawnExtras(
-          {
-            hookListening: () => serverHealth.hookListening(),
-            tokens: sessionsMcp.tokens,
-            configs: sessionsMcp.configs,
-            url: SESSIONS_MCP_URL,
-            log: (line) => console.warn(line)
-          },
-          sessionId,
-          previousSessionId,
-          canSend
-        ),
+      sessionsSpawnExtras: sessionsSpawnLink({
+        hookListening: () => serverHealth.hookListening(),
+        tokens: sessionsMcp.tokens,
+        configs: sessionsMcp.configs,
+        url: SESSIONS_MCP_URL,
+        log: (line) => console.warn(line)
+      }),
       // A Reopen carries the memory goal and the planner record; a planner spawn records its goal.
       carrySessionGoal: (prev, next) =>
         memoryStep(
