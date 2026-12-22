@@ -52,6 +52,17 @@ export const API_ERROR_CODES = [
   'template_not_found',
   'workspace_not_found',
   'session_not_found',
+  // The send command's refusals (`sessions.send`, scripted sessions, ADR 0005). Each names why
+  // nothing was submitted; `send_left_in_box` says the text may still sit in the card's prompt.
+  'session_not_live',
+  'session_not_scripted',
+  'claude_untested',
+  'input_not_ready',
+  'input_has_draft',
+  'input_recent',
+  'send_in_progress',
+  'send_not_confirmed',
+  'send_left_in_box',
   // The Past session Open refusals (`past.open`, HTTP and phone): the card is already on the
   // board, claude no longer has the conversation, or a claude the app did not launch runs it.
   'already_open',
@@ -135,7 +146,10 @@ export const ApiSessionSchema = z
     pendingToolName: z.string().optional(),
     /** Name-sync — true while an in-app rename waits for claude's next prompt. State, not
      *  content. Absent = false. */
-    nameSyncPending: z.boolean().optional()
+    nameSyncPending: z.boolean().optional(),
+    /** Scripted sessions — present and true when `sessions.send` may type into this card.
+     *  Absent = off. */
+    scripted: z.literal(true).optional()
   })
   .strict()
 export type ApiSession = z.infer<typeof ApiSessionSchema>

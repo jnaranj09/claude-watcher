@@ -60,6 +60,10 @@ export const PastSessionSchema = z
      *  every resume). A flag only: no task ids or
      *  titles (the links live in the goals store). Optional like `live`: absent = off, v1. */
     tasksMarkDone: z.literal(true).optional(),
+    /** Scripted sessions (ADR 0005): the card's `scripted` and `canSend`, so a Resume keeps
+     *  them. Flags only. Absent = off, v1. */
+    scripted: z.literal(true).optional(),
+    canSend: z.literal(true).optional(),
     /** Memory (phase 2): absent = a record no save has touched. On the wire only: main keeps it in
      *  its own file (`PastSessionsMemoryFileSchema`) and merges it in when records are read, so
      *  the Past sessions file stays one an older build reads (R50). A file an earlier build of
