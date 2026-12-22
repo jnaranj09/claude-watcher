@@ -41,7 +41,6 @@ import { selectActiveWorkspaceId, useWorkspaces } from '../../stores/workspacesS
 import { ManageDialog, useManageDialog, useManageDialogContext } from '../ManageDialog/ManageDialog'
 import { TextInput } from '../TextInput/TextInput'
 import { Callout } from '../Callout/Callout'
-import { Switch } from '../Switch/Switch'
 import { GoalProgress } from '../GoalProgress/GoalProgress'
 import { GoalSessions } from './GoalSessions'
 import { TaskList } from './TaskList'
@@ -239,18 +238,15 @@ function GoalForm({
             <Callout tone="danger" title={GOAL_TERMS.noFolderYet} testId="goal-no-folder" />
           ) : (
             <>
-              <span className={styles.saveToFile}>
-                <Switch
-                  id={saveToFileId}
-                  testId="goal-save-to-file"
-                  checked={goal.saveToFile}
-                  disabled={saveToFile.busy}
-                  onChange={(on) => void saveToFile.run(on)}
-                />
-                <label className={styles.saveToFileLabel} htmlFor={saveToFileId}>
-                  {GOAL_TERMS.saveToFile}
-                </label>
-              </span>
+              <ManageDialog.SwitchRow
+                follows
+                id={saveToFileId}
+                testId="goal-save-to-file"
+                label={GOAL_TERMS.saveToFile}
+                checked={goal.saveToFile}
+                disabled={saveToFile.busy}
+                onChange={(on) => void saveToFile.run(on)}
+              />
               <ManageDialog.Hint testId="goal-save-to-file-hint">
                 {GOAL_TERMS.saveToFileHint}
               </ManageDialog.Hint>

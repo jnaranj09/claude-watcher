@@ -70,19 +70,6 @@
   padding: var(--inset-compact-y) var(--inset-item-x);
 }
 
-/* The New form's `Global` switch, then its word (Goals' `Save to GOALS.md` row). A block of its
-   own: a section under the last field. */
-.switchRow {
-  display: flex;
-  align-items: center;
-  gap: var(--gap-field);
-  margin-top: calc(var(--gap-section) - var(--gap-field));
-}
-.switchLabel {
-  color: var(--text-primary);
-  font-size: var(--font-size-body);
-}
-
 /* `[History] [Mark stale]` under the fields: a block of its own, buttons side by side. */
 .actions {
   display: flex;

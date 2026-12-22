@@ -67,17 +67,3 @@
   font-family: var(--font-mono);
   font-size: var(--font-size-mono);
 }
-
-/* A switch with its word beside it (Scripted, Can send to sessions): each row starts a new field
-   block, so it keeps the section gap a label keeps (ManageDialog .label); its hint follows at the
-   form's field gap. The look matches the Goals form's `Save to GOALS.md` row. */
-.switchRow {
-  display: flex;
-  align-items: center;
-  gap: var(--gap-field);
-  margin-top: calc(var(--gap-section) - var(--gap-field));
-}
-.switchLabel {
-  color: var(--text-primary);
-  font-size: var(--font-size-body);
-}

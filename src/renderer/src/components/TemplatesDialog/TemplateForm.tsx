@@ -15,7 +15,6 @@ import { ManageDialog, useManageDialogContext } from '../ManageDialog/ManageDial
 import { Select } from '../Select/Select'
 import { Radio } from '../Radio/Radio'
 import { Callout } from '../Callout/Callout'
-import { Switch } from '../Switch/Switch'
 import { SCRIPTED_TERMS } from '../../copy/terms'
 import { resolveTemplatePrompt } from '../../../../shared/prompt/templatePrompt'
 import { selectShortcuts, useShortcuts } from '../../stores/shortcutsStore'
@@ -339,31 +338,23 @@ export function TemplateForm({ template, onSaved, onRemoved }: TemplateFormProps
 
       {/* Scripted sessions (ADR 0005): two switches, each with its hint, both off on a new
           template. The draft holds a key only while its switch is on, and Save copies it. */}
-      <span className={styles.switchRow}>
-        <Switch
-          id="template-scripted"
-          testId="template-scripted"
-          checked={draft.scripted === true}
-          onChange={(on) => setFlag('scripted', on)}
-        />
-        <label className={styles.switchLabel} htmlFor="template-scripted">
-          {SCRIPTED_TERMS.scripted}
-        </label>
-      </span>
+      <ManageDialog.SwitchRow
+        id="template-scripted"
+        testId="template-scripted"
+        label={SCRIPTED_TERMS.scripted}
+        checked={draft.scripted === true}
+        onChange={(on) => setFlag('scripted', on)}
+      />
       <ManageDialog.Hint testId="template-scripted-hint">
         {SCRIPTED_TERMS.scriptedHint}
       </ManageDialog.Hint>
-      <span className={styles.switchRow}>
-        <Switch
-          id="template-can-send"
-          testId="template-can-send"
-          checked={draft.canSend === true}
-          onChange={(on) => setFlag('canSend', on)}
-        />
-        <label className={styles.switchLabel} htmlFor="template-can-send">
-          {SCRIPTED_TERMS.canSend}
-        </label>
-      </span>
+      <ManageDialog.SwitchRow
+        id="template-can-send"
+        testId="template-can-send"
+        label={SCRIPTED_TERMS.canSend}
+        checked={draft.canSend === true}
+        onChange={(on) => setFlag('canSend', on)}
+      />
       <ManageDialog.Hint testId="template-can-send-hint">
         {SCRIPTED_TERMS.canSendHint}
       </ManageDialog.Hint>

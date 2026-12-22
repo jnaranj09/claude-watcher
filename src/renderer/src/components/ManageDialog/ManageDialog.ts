@@ -27,7 +27,8 @@ import {
   ManageDialogRowCheck,
   ManageDialogRowFavorite,
   ManageDialogRows,
-  ManageDialogSave
+  ManageDialogSave,
+  ManageDialogSwitchRow
 } from './ManageDialogParts'
 
 export const ManageDialog = {
@@ -54,6 +55,7 @@ export const ManageDialog = {
   Save: ManageDialogSave,
   Label: ManageDialogLabel,
   Hint: ManageDialogHint,
+  SwitchRow: ManageDialogSwitchRow,
   GhostButton: ManageDialogGhostButton
 }
 
