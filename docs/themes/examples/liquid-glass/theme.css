@@ -1002,6 +1002,13 @@ section[data-column]::after,
 [data-glass='card'][data-glass][data-status] {
   border-left-color: transparent;
 }
+/* The Scripted band reaches over that clear 3px edge, so it sits flush with the card's left side
+   like its top and right ones (the app keeps it beside a coloured spine). */
+[data-scripted-band] {
+  margin-left: calc(-1 * var(--inset-card-x) - 3px);
+  padding-left: calc(var(--inset-card-x) + 3px);
+  border-top-left-radius: calc(var(--card-radius) - 1px);
+}
 
 /* Spacing after the header: 16px over the board's search row (its controls need the air), 12px
    over the focused view's body (the same 12px as above the header). */
