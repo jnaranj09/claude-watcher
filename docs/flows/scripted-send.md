@@ -1,6 +1,6 @@
 ---
 flow: scripted-send
-checked: 2026-12-21 — completed: both doors, actors in time order, the two phases and every refusal code; earlier, added the API door (`POST /v1/sessions/{id}/messages`, same adapter and core, the refusal code mapped to 403, 404 or 409) and the quit's dispose of the core; earlier, added the MCP door: `/mcp/sessions` with `send_to_session` for a `Can send to sessions` launch (its own tokens, minted at spawn from the launch's `canSend`), the caller's own session refused before the core, and the ONE core built once in `sendWiring.ts` behind a session id → terminal adapter, reading the screen through the terminal manager; earlier, added the guarded send core (two phases: paste into an empty box, Enter only on exactly the sent text); a throwing dependency settles the send with no further write, and a box still empty at the deadline is left alone (`send_left_in_box`)
+checked: 2026-12-21 — final review: the quit's dispose of the core moved into `lifecycle/quitFirstStep.ts` (same order: dispose, then the extractor), the claude version is read again on a timer once it is 10 minutes old, a refusal of the text is `invalid_request`, and a settling send answers its caller before its timer or log runs; earlier, completed: both doors, actors in time order, the two phases and every refusal code; earlier, added the API door (`POST /v1/sessions/{id}/messages`, same adapter and core, the refusal code mapped to 403, 404 or 409) and the quit's dispose of the core; earlier, added the MCP door: `/mcp/sessions` with `send_to_session` for a `Can send to sessions` launch (its own tokens, minted at spawn from the launch's `canSend`), the caller's own session refused before the core, and the ONE core built once in `sendWiring.ts` behind a session id → terminal adapter, reading the screen through the terminal manager; earlier, added the guarded send core (two phases: paste into an empty box, Enter only on exactly the sent text); a throwing dependency settles the send with no further write, and a box still empty at the deadline is left alone (`send_left_in_box`)
 covers:
   - src/shared/schemas/send.ts
   - src/main/send/inputLine.ts
@@ -13,6 +13,7 @@ covers:
   - src/main/send/sessionsMcp.ts
   - src/main/send/sessionsLaunch.ts
   - src/main/api/commands/sessionsSend.ts
+  - src/main/lifecycle/quitFirstStep.ts
 ---
 
 # Scripted send: one line into a scripted card
@@ -30,7 +31,7 @@ order: caller → door → the one core (`src/main/send/sendWiring.ts`) → the 
   and answers `Sent.` or `Not sent: <code>. <line>.`, never the text.
 
 Both check the text against the same rule first (one plain line, 1 to 500 characters; a refusal
-names the rule, never the text) and hand the session id to one adapter, which finds the terminal
+is `invalid_request`, never the text) and hand the session id to one adapter, which finds the terminal
 the session runs in and calls the one guarded send.
 
 ## 2. The core, in two phases
@@ -39,6 +40,8 @@ Each screen read and the write it decides happen in one `readScreen` callback.
 
 - **Before a read:** no send already in flight on this terminal, a live card, `Scripted`, a tested
   claude (major.minor), a free status with no question open, no operator key in the last 500 ms.
+  The claude version is the launch gate's answer, read again on a timer once it is 10 minutes old
+  (claude updates itself); until that read answers, sends use the last answer.
 - **Phase 1, paste:** the card is checked again, then the text is pasted (bracketed) only into a
   visibly empty box: one row, the cursor right after the prompt.
 - **Phase 2, confirm:** every 50 ms, for up to 1500 ms, the screen is read again. Enter is pressed

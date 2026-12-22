@@ -31,7 +31,8 @@ rejected idea.
    hooks say the card is free (`WaitingForInput`, `YourTurn` or `Working`, no question open), the
    operator has not typed for 500 ms (a lone terminal focus report is not typing), the mirror shows
    claude's input box empty (one row, the cursor right after the prompt), main pastes, and main
-   presses Enter only when the box shows exactly the sent text. Otherwise it refuses with a code.
+   presses Enter only when the box shows exactly the sent text and no operator write since the
+   paste. Otherwise it refuses with a code.
    The core never answers a permission prompt, a question or a `Needs you` ask.
    - A box still empty at the deadline answers `send_left_in_box` (not to be retried): the paste
      may still be queued in the pty and land later.

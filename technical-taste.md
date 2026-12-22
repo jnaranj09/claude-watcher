@@ -75,7 +75,9 @@ For everything else, decide, record it, and continue.
 2. **The app tells the truth.** Status comes from deterministic signals (hooks), never from
    guessing. The UI never claims what it cannot verify.
 3. **The operator stays in control.** No background event steals the view. Nothing is
-   auto-submitted into claude. claude keeps every key typed in its terminal.
+   auto-submitted into claude, except a template's initial prompt (claude's start argument,
+   skippable in-app) and a send into a `Scripted` card (ADR 0005). claude keeps every key typed in
+   its terminal.
 4. **One standard per job.** One component, one token set, one layout, each enforced by a guard
    test. Two ways of doing one thing is a defect.
 5. **Production-grade polish.** "Every action ends in a visible result." It must "look like a real

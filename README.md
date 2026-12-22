@@ -487,8 +487,9 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/
   -d '{"text":"/pm claim 3"}' http://127.0.0.1:9281/v1/sessions/<sessionId>/messages
 ```
 
-It answers `202 { "sent": true }` once the line is submitted. The line is at most 500 characters,
-with no line breaks, no leading `!` and no bare slash command. A refusal answers a code (the card
+It answers `202 { "sent": true }` once the line is submitted. The line is 1 to 500 characters,
+not blank, with no line breaks or other control characters (U+2028 and U+2029 included), no
+leading `!`, and not a bare slash command (`/usage`; `/pm claim 3` is fine). A refusal answers a code (the card
 is not scripted, is busy asking you something, holds your draft, ...); `/docs` says which ones to
 retry. `send_left_in_box` means the line may still sit in the card's prompt: clear it by hand. The
 send works only with a tested Claude version (2.1).
