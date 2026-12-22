@@ -76,6 +76,8 @@ interface Flight {
   timer: unknown
   /** When the paste was written (step 6); operator writes at or after it are "since phase 1". */
   t1: number
+  /** The paste write was attempted: from here a throw cannot say the box holds nothing of ours. */
+  pasted: boolean
   done: boolean
   resolve: (result: SendResult) => void
 }
@@ -90,11 +92,11 @@ function inputReady(card: GuardedSendCard): boolean {
   return SEND_STATUSES.includes(card.status) && !card.questionOpen
 }
 
-/** Step 8's choice: our exact text in the box → clear it; an empty box → nothing left; else the
- *  text may sit in the box. The caller has already ruled out an operator write since `t1`. */
-function notConfirmedOutcome(line: InputLine, text: string): 'clear' | 'nothing' | 'left' {
-  if (line.kind === 'draft' && boxTextMatches(line.text, text)) return 'clear'
-  return line.kind === 'empty' ? 'nothing' : 'left'
+/** Step 8: the last read showed exactly our text, so Ctrl+U clears it (`send_not_confirmed`).
+ *  Anything else, an empty box included (the paste may still be queued in the pty and land
+ *  later), may leave our text in the box: write nothing (`send_left_in_box`). */
+function lastReadIsOurs(line: InputLine, text: string): boolean {
+  return line.kind === 'draft' && boxTextMatches(line.text, text)
 }
 
 /** Step 7's stops: the card check (2, 4) fails, a dialog, or a suggestion list is drawn. */
@@ -125,11 +127,26 @@ export function createGuardedSend(deps: GuardedSendDeps): GuardedSend {
 
   const refuse = (flight: Flight, code: SendRefusal): void => finish(flight, { ok: false, code })
 
-  /** Steps 2, 4 and 5 (the version is the install's, read once in step 3). */
-  function checkCard(terminalId: string): SendRefusal | null {
-    const card = deps.card(terminalId)
-    if (card === null) return 'session_not_live'
-    if (!card.scripted) return 'session_not_scripted'
+  /** A dep threw (a bug, never an answer): settle with no further write. Before the paste the
+   *  box holds nothing of ours (`session_not_live`); from the paste write on it may
+   *  (`send_left_in_box`, not retryable). The error itself is never logged: it may carry text. */
+  function internalError(flight: Flight): void {
+    if (flight.done) return
+    deps.log(`[claude-watcher][send] code=send_internal_error session=${flight.terminalId}`)
+    refuse(flight, flight.pasted ? 'send_left_in_box' : 'session_not_live')
+  }
+
+  /** Run one step of a flight; a throw settles it (no stuck entry, nothing escapes a timer). */
+  function step(flight: Flight, body: () => void): void {
+    try {
+      body()
+    } catch {
+      internalError(flight)
+    }
+  }
+
+  /** Steps 4 and 5 on a card already found live (the version is the install's, step 3). */
+  function readyRefusal(terminalId: string, card: GuardedSendCard): SendRefusal | null {
     if (!inputReady(card)) return 'input_not_ready'
     const last = deps.lastOperatorWriteAt(terminalId)
     if (last !== null && deps.now() - last < SEND_QUIET_MS) return 'input_recent'
@@ -144,7 +161,7 @@ export function createGuardedSend(deps: GuardedSendDeps): GuardedSend {
     if (card === null) return 'session_not_live'
     if (!card.scripted) return 'session_not_scripted'
     if (!claudeTested(deps.claudeVersion())) return 'claude_untested'
-    return checkCard(terminalId)
+    return readyRefusal(terminalId, card)
   }
 
   /** Step 6, inside the read callback: paste only into a visibly empty box. */
@@ -152,12 +169,15 @@ export function createGuardedSend(deps: GuardedSendDeps): GuardedSend {
     if (flight.done) return
     if (screen === null) return refuse(flight, 'session_not_live')
     // The read may come later than the checks (a mirror flush): check the card again.
-    const again = checkCard(flight.terminalId)
+    const card = deps.card(flight.terminalId)
+    if (card === null) return refuse(flight, 'session_not_live')
+    const again = card.scripted ? readyRefusal(flight.terminalId, card) : 'session_not_scripted'
     if (again !== null) return refuse(flight, again)
     const { line } = readInputLine(screen)
     if (line.kind === 'draft') return refuse(flight, 'input_has_draft')
     if (line.kind !== 'empty') return refuse(flight, 'input_not_ready')
     flight.t1 = deps.now()
+    flight.pasted = true
     if (!deps.write(flight.terminalId, `${PASTE_START}${flight.text}${PASTE_END}`)) {
       return refuse(flight, 'session_not_live')
     }
@@ -167,8 +187,10 @@ export function createGuardedSend(deps: GuardedSendDeps): GuardedSend {
   function schedulePoll(flight: Flight): void {
     flight.timer = deps.setTimeout(() => {
       flight.timer = null
-      if (flight.done) return
-      deps.readScreen(flight.terminalId, (screen) => phase2(flight, screen))
+      step(flight, () => {
+        if (flight.done) return
+        deps.readScreen(flight.terminalId, (screen) => step(flight, () => phase2(flight, screen)))
+      })
     }, SEND_CONFIRM_POLL_MS)
   }
 
@@ -198,25 +220,39 @@ export function createGuardedSend(deps: GuardedSendDeps): GuardedSend {
 
   /** Step 8: no operator write since `t1` here (phase 2 checked it in this same callback). */
   function notConfirmed(flight: Flight, line: InputLine): void {
-    const outcome = notConfirmedOutcome(line, flight.text)
-    if (outcome === 'left') return refuse(flight, 'send_left_in_box')
-    if (outcome === 'clear' && !deps.write(flight.terminalId, CLEAR_LINE)) {
-      return refuse(flight, 'session_not_live')
-    }
+    if (!lastReadIsOurs(line, flight.text)) return refuse(flight, 'send_left_in_box')
+    if (!deps.write(flight.terminalId, CLEAR_LINE)) return refuse(flight, 'session_not_live')
     refuse(flight, 'send_not_confirmed')
   }
 
   return {
     send(terminalId, text) {
-      const refusal = precheck(terminalId)
+      let refusal: SendRefusal | null
+      try {
+        refusal = precheck(terminalId)
+      } catch {
+        // A dep threw before any flight or write: nothing to clean up, nothing of ours in the box.
+        deps.log(`[claude-watcher][send] code=send_internal_error session=${terminalId}`)
+        refusal = 'session_not_live'
+      }
       if (refusal !== null) {
         logCode(refusal, terminalId)
         return Promise.resolve({ ok: false, code: refusal })
       }
       return new Promise<SendResult>((resolve) => {
-        const flight: Flight = { terminalId, text, timer: null, t1: 0, done: false, resolve }
+        const flight: Flight = {
+          terminalId,
+          text,
+          timer: null,
+          t1: 0,
+          pasted: false,
+          done: false,
+          resolve
+        }
         inFlight.set(terminalId, flight)
-        deps.readScreen(terminalId, (screen) => phase1(flight, screen))
+        step(flight, () =>
+          deps.readScreen(terminalId, (screen) => step(flight, () => phase1(flight, screen)))
+        )
       })
     },
     dispose() {

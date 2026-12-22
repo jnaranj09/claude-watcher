@@ -1,6 +1,6 @@
 ---
 flow: scripted-send
-checked: 2026-12-21 — added the guarded send core (two phases: paste into an empty box, Enter only on exactly the sent text). Partial: the request shape, the text rule, the reader, the writer, the recorder and the guarded send are built; the doors and the card flags follow
+checked: 2026-12-21 — added the guarded send core (two phases: paste into an empty box, Enter only on exactly the sent text); a throwing dependency settles the send with no further write, and a box still empty at the deadline is left alone (`send_left_in_box`). Partial: the request shape, the text rule, the reader, the writer, the recorder and the guarded send are built; the doors and the card flags follow
 covers:
   - src/shared/schemas/send.ts
   - src/main/send/inputLine.ts
@@ -20,8 +20,8 @@ permission prompt; what does reach the observer is noted, by time only, as the o
 (a lone focus report is not). The guarded send checks the card (scripted, a tested claude, a free
 status, no question open, no operator key in the last 500 ms), pastes only into an empty box, then
 polls the screen and presses Enter only when the box shows exactly the sent text and the operator
-has typed nothing since the paste; otherwise it clears its own text (Ctrl+U) or leaves the box
-alone, and answers a refusal code.
+has typed nothing since the paste; otherwise it clears its own text (Ctrl+U) only when the last read
+showed exactly that text, else leaves the box alone, and answers a refusal code.
 
 ```mermaid
 flowchart LR

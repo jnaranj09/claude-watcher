@@ -359,7 +359,7 @@ describe('guarded send: phase 2 (the confirm poll)', () => {
     core.dispose()
   })
 
-  it('1500 ms of an empty box → send_not_confirmed, nothing more written', async () => {
+  it('1500 ms of an empty box → send_left_in_box (the paste may still land), nothing more written', async () => {
     const rig = makeRig()
     rig.cooperative = false
     const core = createGuardedSend(rig.deps)
@@ -368,7 +368,7 @@ describe('guarded send: phase 2 (the confirm poll)', () => {
     await vi.advanceTimersByTimeAsync(SEND_CONFIRM_MS - SEND_CONFIRM_POLL_MS)
     expect(result).toBeNull()
     await vi.advanceTimersByTimeAsync(SEND_CONFIRM_POLL_MS)
-    expect(result).toEqual({ ok: false, code: 'send_not_confirmed' })
+    expect(result).toEqual({ ok: false, code: 'send_left_in_box' })
     expect(rig.writes).toEqual([PASTE])
     expect(vi.getTimerCount()).toBe(0)
     core.dispose()
@@ -559,9 +559,179 @@ describe('guarded send: logs', () => {
     await settle(core.send(TERMINAL, marker))
     core.dispose()
     expect(rig.logs).toEqual([
-      `[claude-watcher][send] code=send_not_confirmed session=${TERMINAL}`,
+      `[claude-watcher][send] code=send_left_in_box session=${TERMINAL}`,
       `[claude-watcher][send] code=session_not_scripted session=${TERMINAL}`
     ])
     expect(rig.logs.join('\n')).not.toContain('MARKER')
+  })
+})
+
+describe('guarded send: a throwing dep settles the send (fix round 1)', () => {
+  /** The send settled with `code`, the terminal is free again, and no timer is left. */
+  async function expectSettledFree(rig: Rig, result: SendResult, code: string): Promise<void> {
+    expect(result).toEqual({ ok: false, code })
+    expect(vi.getTimerCount()).toBe(0)
+    expect(rig.logs).toContain(
+      `[claude-watcher][send] code=send_internal_error session=${TERMINAL}`
+    )
+  }
+
+  it('a throwing card dep → session_not_live, no write, the terminal free', async () => {
+    const rig = makeRig()
+    const card = rig.deps.card
+    let broken = true
+    const core = createGuardedSend({
+      ...rig.deps,
+      card: (id) => {
+        if (broken) throw new Error(`boom ${TEXT}`)
+        return card(id)
+      }
+    })
+    await expectSettledFree(rig, await settle(core.send(TERMINAL, TEXT)), 'session_not_live')
+    expect(rig.writes).toEqual([])
+    broken = false
+    expect(await settle(core.send(TERMINAL, TEXT))).toEqual({ ok: true })
+    expect(rig.logs.join('\n')).not.toContain(TEXT)
+    core.dispose()
+  })
+
+  it('a synchronous throw from readScreen → session_not_live, no write, the terminal free', async () => {
+    const rig = makeRig()
+    let broken = true
+    const core = createGuardedSend({
+      ...rig.deps,
+      readScreen: (id, cb) => {
+        if (broken) throw new Error('mirror broke')
+        rig.deps.readScreen(id, cb)
+      }
+    })
+    await expectSettledFree(rig, await settle(core.send(TERMINAL, TEXT)), 'session_not_live')
+    expect(rig.writes).toEqual([])
+    broken = false
+    expect(await settle(core.send(TERMINAL, TEXT))).not.toEqual({
+      ok: false,
+      code: 'send_in_progress'
+    })
+    core.dispose()
+  })
+
+  it('a throwing write on the paste → send_left_in_box (the bytes may be in), no more writes', async () => {
+    const rig = makeRig()
+    let broken = true
+    const core = createGuardedSend({
+      ...rig.deps,
+      write: (id, data) => {
+        if (broken) throw new Error('pty broke')
+        return rig.deps.write(id, data)
+      }
+    })
+    await expectSettledFree(rig, await settle(core.send(TERMINAL, TEXT)), 'send_left_in_box')
+    expect(rig.writes).toEqual([])
+    broken = false
+    expect(await settle(core.send(TERMINAL, TEXT))).not.toEqual({
+      ok: false,
+      code: 'send_in_progress'
+    })
+    core.dispose()
+  })
+
+  it('a throw on the phase-2 poll after the paste → send_left_in_box, no Enter, the terminal free', async () => {
+    const rig = makeRig()
+    let reads = 0
+    const core = createGuardedSend({
+      ...rig.deps,
+      readScreen: (id, cb) => {
+        reads += 1
+        if (reads === 2) throw new Error('mirror broke')
+        rig.deps.readScreen(id, cb)
+      }
+    })
+    await expectSettledFree(rig, await settle(core.send(TERMINAL, TEXT)), 'send_left_in_box')
+    expect(rig.writes).toEqual([PASTE])
+    expect(await settle(core.send(TERMINAL, TEXT))).not.toEqual({
+      ok: false,
+      code: 'send_in_progress'
+    })
+    core.dispose()
+  })
+
+  it('a throw inside the phase-2 read callback → send_left_in_box, no Enter', async () => {
+    const rig = makeRig()
+    rig.onRead = (n) => {
+      if (n === 2) rig.cardGone = true
+      return undefined
+    }
+    const core = createGuardedSend({
+      ...rig.deps,
+      card: (id) => {
+        if (rig.cardGone) throw new Error('board broke')
+        return rig.deps.card(id)
+      }
+    })
+    await expectSettledFree(rig, await settle(core.send(TERMINAL, TEXT)), 'send_left_in_box')
+    expect(rig.writes).toEqual([PASTE])
+    core.dispose()
+  })
+})
+
+describe('guarded send: more phase-2 and terminal cases (fix round 1)', () => {
+  it('a different draft → send_left_in_box and the writes are exactly the paste', async () => {
+    const rig = makeRig()
+    rig.onRead = (n) => {
+      if (n === 2) rig.fake.write('\x1b[200~zz\x1b[201~')
+      return undefined
+    }
+    const core = createGuardedSend(rig.deps)
+    expect(await settle(core.send(TERMINAL, TEXT))).toEqual({
+      ok: false,
+      code: 'send_left_in_box'
+    })
+    expect(rig.writes).toEqual([PASTE])
+    core.dispose()
+  })
+
+  it('a second live card on another terminal is not send_in_progress while the first polls', async () => {
+    const first = createFakeClaude({ now: () => Date.now() })
+    const second = createFakeClaude({ now: () => Date.now() })
+    const fakes = new Map([
+      [TERMINAL, { fake: first, cooperative: false }],
+      ['term-2', { fake: second, cooperative: true }]
+    ])
+    const writes: Array<[string, string]> = []
+    const core = createGuardedSend({
+      card: (id) =>
+        fakes.has(id) ? { scripted: true, status: 'WaitingForInput', questionOpen: false } : null,
+      claudeVersion: () => ({ major: 2, minor: 1 }),
+      readScreen: (id, cb) => {
+        const entry = fakes.get(id)
+        if (entry === undefined) return cb(null)
+        if (entry.cooperative) {
+          while (entry.fake.step());
+          entry.fake.draw()
+        }
+        cb(entry.fake.screen())
+      },
+      lastOperatorWriteAt: () => null,
+      operatorWritesSince: () => 0,
+      write: (id, data) => {
+        writes.push([id, data])
+        fakes.get(id)?.fake.write(data)
+        return true
+      },
+      now: () => Date.now(),
+      setTimeout: (fn, ms) => setTimeout(fn, ms),
+      clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+      log: () => undefined
+    })
+    const polling = core.send(TERMINAL, TEXT)
+    await vi.advanceTimersByTimeAsync(SEND_CONFIRM_POLL_MS * 2)
+    expect(await settle(core.send('term-2', TEXT))).toEqual({ ok: true })
+    expect(writes).toEqual([
+      [TERMINAL, PASTE],
+      ['term-2', PASTE],
+      ['term-2', '\r']
+    ])
+    core.dispose()
+    expect(await polling).toEqual({ ok: false, code: 'session_not_live' })
   })
 })
