@@ -362,6 +362,14 @@ a name. `+ New session` (the header button and the empty board's) opens a menu:
 as `*.corrupt-<timestamp>.json` and the list starts empty. Templates saved before the effort
 field existed load unchanged, with effort left on _Default_.
 
+Two switches, off by default, let sessions work without you typing. A card keeps them for its
+life (`/clear`, Reopen, Resume).
+
+- **Scripted** — the local API, and sessions that can send, may type one line into this session
+  and submit it, only while its prompt is empty. A draft or a question is never touched. The card
+  shows a `Scripted` band.
+- **Can send to sessions** — the session gets a tool that types a message into a scripted session.
+
 ## Phrase shortcuts
 
 Type the lines you repeat all day ("I explicitly approve", "continue", "run the tests and report
@@ -452,7 +460,8 @@ An optional HTTP API lets your own automation launch a session from a template a
 move. It is **off by default**: turn it on in **☰ → Settings → Local API**. It listens on
 `127.0.0.1` only (port 9281 by default), every request needs the bearer token shown in Settings,
 and the interactive docs are at `http://127.0.0.1:<port>/docs`. A caller can run a template's own
-prompt and read session state — never a session's prompts, Claude's replies or tool input. A
+prompt and read session state — never a session's prompts, Claude's replies or tool input. Its own
+words reach Claude in one place only: a line sent into a `Scripted` card (below). A
 launch is refused while session status is off (the banner above), so a caller never gets a card
 that cannot move.
 
@@ -470,6 +479,19 @@ The reopen answers `{ "sessionId", "terminalId", "workspaceId" }`, like a create
 watch the card with `GET /v1/sessions/<sessionId>/events`. The card comes back in its own workspace
 with its folder, name and tags, runs no prompt, and never takes the window's view. A record that
 is already open answers `409 already_open`; the `/docs` page lists every error.
+
+A script can send a line into a card from a **Scripted** template (see Session templates):
+
+```bash
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"text":"/pm claim 3"}' http://127.0.0.1:9281/v1/sessions/<sessionId>/messages
+```
+
+It answers `202 { "sent": true }` once the line is submitted. The line is at most 500 characters,
+with no line breaks, no leading `!` and no bare slash command. A refusal answers a code (the card
+is not scripted, is busy asking you something, holds your draft, ...); `/docs` says which ones to
+retry. `send_left_in_box` means the line may still sit in the card's prompt: clear it by hand. The
+send works only with a tested Claude version (2.1).
 
 ## Recommended IDE Setup
 

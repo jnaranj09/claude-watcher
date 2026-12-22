@@ -190,6 +190,9 @@ instead tolerates EADDRINUSE.)
   claude's prompt. The caller still never reaches a flag (leading-dash guard, ` -- `), and the
   operator chose it. Threat row T-A6. Main accepts a blank Any text value; the desktop and phone
   forms refuse one (messages only, main decides).
+- **A send is a real prompt:** the token holder can run any prompt, or a slash command with an
+  argument, in a `Scripted` card (ADR 0005). The operator turns the switch on per template. Threat
+  row T-A8 (the MCP door: T-A9). Sensor: `src/main/send/sendDoors.invariant.test.ts`.
 - **No rate limit:** each create is a real claude. First thing to add if the token leaves the box.
 - **`overrides` map grows per create** (504s too): recipes are what Reopen re-spawns from; fix with
   a rate limit, not by clearing recipes.
@@ -206,6 +209,6 @@ already opened in claude once.
   owner-approved exception is `sessions.send` into a `Scripted` card (ADR 0005); add no other.
 - Don't run a regex before the length check; don't anchor by hand (`compileParamPattern` compiles
   standalone first — `a)|(.*` escapes naive anchors).
-- Don't add a third listener to this API (the MCP paths `/mcp/goals`, `/mcp/memory` and `/mcp/files` and the memory mod's `/mod/memory/*` live on the :9279 hook listener, not here); don't bind `0.0.0.0` or make the host a setting; don't add CORS.
+- Don't add a third listener to this API (the MCP paths `/mcp/goals`, `/mcp/memory`, `/mcp/files` and `/mcp/sessions` and the memory mod's `/mod/memory/*` live on the :9279 hook listener, not here); don't bind `0.0.0.0` or make the host a setting; don't add CORS.
 - Don't widen `ApiSession` with content; don't drop `.strict()` from `api.ts` schemas.
 - Don't return an unvalidated 200; don't pass `writeError` a runtime value.

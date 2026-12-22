@@ -1849,7 +1849,8 @@ app.on('before-quit', (e) => {
   const showed = handleBeforeQuit(quitGuardState, {
     teardownAllSessions,
     teardownDeps: {
-      // Memory — a running save call is killed first (teardownAllSessions' order).
+      // First (teardownAllSessions' order): sends in flight settle, a running save call is
+      // killed.
       quitExtractor,
       // Past sessions (D-3) — the nothing-live quit archives too (a bound session the guard's
       // count did not see still gets its record). Runs only when this quit goes ahead.

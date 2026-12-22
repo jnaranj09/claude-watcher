@@ -100,7 +100,9 @@ For everything else, decide, record it, and continue.
   notification click). "So if I'm working and an API call creates a session I'm taken out of
   focus?" → that was fixed before merge.
 - **Type, never submit.** Shortcuts, the expander and the API's template prompt never press Enter
-  for the operator, except where the API passes the prompt as claude's positional argument.
+  for the operator, except where the API passes the prompt as claude's positional argument, and a
+  send into a `Scripted` card (owner, ADR 0005): one line, submitted only when claude's input box
+  shows exactly it.
 - **Every exit is Archive or Delete.** Archive is the default: it is reversible and has no
   confirm. Delete is explicit: red, with a confirm, and keeps nothing, except the memory items
   the session saved: they stay, marked `Session deleted` (owner, 2026-11-11).
@@ -527,7 +529,9 @@ global` (one value for every config list), the rail's collapse (`railCollapsed`)
   - Localhost only, off by default, bearer token, no CORS, no LAN (HTTP `/v1` stays so; the
     remote server below is separate).
   - **No caller prose.** The owner's own instinct was "Params would allow injection wouldn't
-    they?". Prompts come only from templates the operator wrote, with validated `$1..$n`.
+    they?". Prompts come only from templates the operator wrote, with validated `$1..$n`. The one
+    exception (owner, ADR 0005): `sessions.send` / `send_to_session` type a caller's line into a
+    card the operator marked `Scripted`.
 - **The remote server may carry session content** (session state and terminal bytes) to the
   owner's paired phone only (owner, 2026-11-25). The API above stays a control surface. Prose only.
 - **A typed launch path, checked by main, may become a spawn cwd** for the phone's launch action
@@ -660,7 +664,7 @@ Specs and plans are git-ignored. Write them there and never `git add` them.
 | Library or build it?                       | Build a small primitive. No UI kit                                                                                                                              |
 | New key binding?                           | Avoid. Never global. Never steal a key from claude's terminal                                                                                                   |
 | Background event takes focus?              | Never                                                                                                                                                           |
-| Auto-submit into claude?                   | Never, except a template's initial prompt passed as claude's start argument (API, phone, desktop), which the operator can skip in-app.                          |
+| Auto-submit into claude?                   | Never, except a template's initial prompt (claude's start argument, skippable in-app) and a send into a `Scripted` card (ADR 0005).                             |
 | File watcher or live reload?               | No. Rescan on open, plus a Reload button                                                                                                                        |
 | Per-workspace or per-terminal override?    | Out of scope. One global choice                                                                                                                                 |
 | Light-theme support?                       | Yes, with tested contrast floors                                                                                                                                |
@@ -736,6 +740,7 @@ Specs and plans are git-ignored. Write them there and never `git add` them.
 | API and everything else loopback only, one reader per pty, renderer-owned pty                       | A separate remote server on the Tailscale address (device token); one main-owned pty with many readers; HTTP `/v1` stays loopback     | Owner, 2026-11-25: answer a permission prompt from an Android phone                                          |
 | The app's mod only reports; it never changes claude                                                 | `watcher-bridge` still only reports; `watcher-memory` adds memory to what claude reads (four ways, never a rewrite or a deny)         | Owner 2026-11-11: the mod is for recall                                                                      |
 | A Reopen re-runs the template's initial prompt (the override is the durable recipe)                 | A Reopen runs no initial prompt; only the first spawn of a launch passes it                                                           | Owner, 2026-12-14 (G9): a resumed session must not re-send a prompt                                          |
+| Caller text never reaches claude, and the app never presses Enter for anyone                        | Both, for a card marked `Scripted`: `sessions.send` and `send_to_session` through the one guarded send                                | Owner, 2026-12-21 (ADR 0005): PM sessions that run without him typing                                        |
 
 ## 13. Rejected — don't propose these again
 
@@ -744,8 +749,9 @@ Specs and plans are git-ignored. Write them there and never `git add` them.
 - More statuses or custom statuses (use tags and rules). A drag-and-drop kanban. Hiding empty
   columns.
 - OS-global hotkeys, app self-raise on session events, hide-to-tray, KWin or Konsole focus tricks.
-- Auto-submit (`\r`), `term.paste()`, echo-then-backspace expansion.
-- Free-text prompts from API callers. LAN binding (the one exception: the remote server on the Tailscale address, §7). CORS. Swagger saving the token.
+- Auto-submit (`\r`), `term.paste()`, echo-then-backspace expansion. Reversed for scripted cards
+  only, for the guarded send's Enter and bracketed paste (ADR 0005).
+- Free-text prompts from API callers (reversed for scripted cards only, ADR 0005). LAN binding (the one exception: the remote server on the Tailscale address, §7). CORS. Swagger saving the token.
 - A workspace-level default template (template ordering belongs to a future favourites feature).
 - An "All workspaces" board. Auto-assigning a workspace by folder.
 - Coloured dots for identity. Empty New forms. A second create button. A toast library or UI kit.

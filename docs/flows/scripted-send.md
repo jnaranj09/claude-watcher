@@ -1,6 +1,6 @@
 ---
 flow: scripted-send
-checked: 2026-12-21 — added the API door (`POST /v1/sessions/{id}/messages`, same adapter and core, the refusal code mapped to 403, 404 or 409) and the quit's dispose of the core; earlier, added the MCP door: `/mcp/sessions` with `send_to_session` for a `Can send to sessions` launch (its own tokens, minted at spawn from the launch's `canSend`), the caller's own session refused before the core, and the ONE core built once in `sendWiring.ts` behind a session id → terminal adapter, reading the screen through the terminal manager; earlier, added the guarded send core (two phases: paste into an empty box, Enter only on exactly the sent text); a throwing dependency settles the send with no further write, and a box still empty at the deadline is left alone (`send_left_in_box`). Partial: the request shape, the text rule, the reader, the writer, the recorder, the guarded send and both doors are built
+checked: 2026-12-21 — completed: both doors, actors in time order, the two phases and every refusal code; earlier, added the API door (`POST /v1/sessions/{id}/messages`, same adapter and core, the refusal code mapped to 403, 404 or 409) and the quit's dispose of the core; earlier, added the MCP door: `/mcp/sessions` with `send_to_session` for a `Can send to sessions` launch (its own tokens, minted at spawn from the launch's `canSend`), the caller's own session refused before the core, and the ONE core built once in `sendWiring.ts` behind a session id → terminal adapter, reading the screen through the terminal manager; earlier, added the guarded send core (two phases: paste into an empty box, Enter only on exactly the sent text); a throwing dependency settles the send with no further write, and a box still empty at the deadline is left alone (`send_left_in_box`)
 covers:
   - src/shared/schemas/send.ts
   - src/main/send/inputLine.ts
@@ -17,28 +17,60 @@ covers:
 
 # Scripted send: one line into a scripted card
 
-A send carries one line of text. The shape refuses anything that is not one plain line before any
-card is looked at, and a refusal names the rule's code, never the text (ADR 0005). Before it
-pastes, the send reads claude's input box off the terminal's screen mirror: only a visibly empty
-box takes a send. A send writes to the pty past the input observer, so its Enter never answers a
-permission prompt; what does reach the observer is noted, by time only, as the operator writing
-(a lone focus report is not). The guarded send checks the card (scripted, a tested claude, a free
-status, no question open, no operator key in the last 500 ms), pastes only into an empty box, then
-polls the screen and presses Enter only when the box shows exactly the sent text and the operator
-has typed nothing since the paste; otherwise it clears its own text (Ctrl+U) only when the last read
-showed exactly that text, else leaves the box alone, and answers a refusal code.
+A send carries one line of text into a card the operator marked `Scripted` (ADR 0005). In time
+order: caller → door → the one core (`src/main/send/sendWiring.ts`) → the terminal's screen mirror
+(`readScreen`) → the pty writer (`writeSend`) → claude.
 
-The MCP door: a session launched with `Can send to sessions` gets its own bearer token and the
-`send_to_session` tool at spawn. The tool checks its arguments (the same text rule), refuses the
-caller's own session, and hands the target's session id to main's adapter, which finds the
-terminal the session runs in and calls the one guarded send. The answer reaches the calling agent
-as `Sent.` or `Not sent: <code>. <line>.`, never the text.
+## 1. Caller and door
 
-The API door: `sessions.send` takes the session id from the path and the strict `{ text }` body,
-hands both to the same adapter and checks nothing about the card itself. It answers 202
-`{ sent: true }`, or the code alone: 404 `session_not_found`, 403 `session_not_scripted`, 409 for
-every other refusal. On quit the app disposes the core before the terminals are stopped, so a send
-in flight writes nothing more.
+- **HTTP:** `sessions.send` takes the session id from the path and the strict `{ text }` body and
+  checks nothing about the card itself. It answers 202 `{ sent: true }`, or the code alone.
+- **MCP:** a session launched with `Can send to sessions` gets its own bearer token and the
+  `send_to_session` tool at spawn. The tool checks its arguments, refuses the caller's own session,
+  and answers `Sent.` or `Not sent: <code>. <line>.`, never the text.
+
+Both check the text against the same rule first (one plain line, 1 to 500 characters; a refusal
+names the rule, never the text) and hand the session id to one adapter, which finds the terminal
+the session runs in and calls the one guarded send.
+
+## 2. The core, in two phases
+
+Each screen read and the write it decides happen in one `readScreen` callback.
+
+- **Before a read:** no send already in flight on this terminal, a live card, `Scripted`, a tested
+  claude (major.minor), a free status with no question open, no operator key in the last 500 ms.
+- **Phase 1, paste:** the card is checked again, then the text is pasted (bracketed) only into a
+  visibly empty box: one row, the cursor right after the prompt.
+- **Phase 2, confirm:** every 50 ms, for up to 1500 ms, the screen is read again. Enter is pressed
+  only when the box shows exactly the sent text and the operator has typed nothing since the paste.
+  A dialog, a suggestion list, a card that stopped being free, or the deadline ends the send with no
+  Enter: Ctrl+U clears the box only when the last read showed exactly our text, else the box is left
+  alone.
+
+A send writes to the pty past the input observer (`writeSend`), so its Enter never counts as the
+operator answering a permission prompt. What does reach the observer is noted, by time only, as the
+operator writing (a lone focus report is not). A throw inside a send settles it with no further
+write. On quit the app disposes the core before the terminals are stopped, so a send in flight
+writes nothing more.
+
+## Refusals
+
+| code                   | when                                                                      | HTTP |
+| ---------------------- | ------------------------------------------------------------------------- | ---- |
+| `invalid_request`      | the text or body breaks the rule                                          | 400  |
+| `cannot_send_to_self`  | MCP only: the target is the caller's own session                          | —    |
+| `session_not_found`    | no terminal runs that session id                                          | 404  |
+| `session_not_scripted` | the card was not launched as `Scripted`                                   | 403  |
+| `session_not_live`     | the card or terminal is gone, or the app is quitting                      | 409  |
+| `claude_untested`      | the installed claude is untested, or its version cannot be read           | 409  |
+| `input_not_ready`      | not a free status, a question or dialog is open, or no input box is drawn | 409  |
+| `input_has_draft`      | the box already holds text                                                | 409  |
+| `input_recent`         | the operator typed in the last 500 ms                                     | 409  |
+| `send_in_progress`     | another send to this terminal is running                                  | 409  |
+| `send_not_confirmed`   | stopped before Enter; our text was cleared, nothing is left               | 409  |
+| `send_left_in_box`     | stopped before Enter; the text may still be, or later appear, in the box  | 409  |
+
+`claude_untested` and `send_left_in_box` are not to be retried.
 
 ```mermaid
 flowchart LR
