@@ -25,7 +25,8 @@ export interface AppIpcDeps {
   externalLinks: ExternalLinks
   quitGuardState: QuitGuardState
   archiveLiveSessions: () => void
-  /** Stops saving memory for good (`Extractor.quit`: SIGKILL to a running save call, R17).
+  /** The quit's first step: disposes the send core (no scripted send writes after it), then
+   *  stops saving memory for good (`Extractor.quit`: SIGKILL to a running save call, R17).
    *  `teardownAllSessions` runs it first, only once the quit goes ahead. */
   quitExtractor: () => void
   getTerminalManager: () => TerminalManager | null
@@ -116,7 +117,8 @@ export function createAppIpc(deps: AppIpcDeps): AppIpc {
       handleQuitConfirm(quitGuardState, {
         teardownAllSessions,
         teardownDeps: {
-          // Memory — a running save call is killed first (teardownAllSessions' order).
+          // First (teardownAllSessions' order): sends in flight settle, a running save call is
+          // killed.
           quitExtractor,
           // Past sessions (D-3) — "Quit anyway" archives every live session before the kill.
           archiveLiveSessions: () => archiveLiveSessions(),

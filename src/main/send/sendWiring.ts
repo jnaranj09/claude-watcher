@@ -1,0 +1,173 @@
+// The ONE guarded send core of the app (ruling R25) and main's adapter in front of it (spec
+// 2026-12-21 scripted sessions). Both doors share this instance, so its per-terminal in-flight
+// entry stops two sends into one pty: the sessions MCP server's `send_to_session`
+// (`sessionsMcp.ts`) and the API's `sessions.send` (`ApiContext.sendToSession`). `index.ts` builds
+// it once and calls `dispose` on quit.
+//
+// The adapter turns the caller's session id into the terminal it runs in (the hub's binding; an
+// id with none is `session_not_found`). The core then works by terminal id, so a send in flight
+// keeps its terminal across a `/clear`: `card()` reads the card the terminal is bound to NOW.
+// `scripted` is the card's optional flag mapped with `=== true` (absent = off, ruling R1). The
+// claude version is the one installed binary's, the answer the launch gate already read
+// (`createVersionReads`, ruling R3), read again on a timer once it is `SEND_VERSION_TTL_MS` old.
+// Screen reads flush the terminal's mirror first (`terminalManager.readScreen`); writes go past the
+// operator-input observer (`terminalManager.writeSend`). Every getter is read at the call, so this
+// is built before the hub and the terminal manager exist.
+import type { SessionHub } from '../hub/sessionHub'
+import { parseClaudeVersion } from '../pty/claudeVersion'
+import type { OperatorInput } from '../pty/operatorInput'
+import type { TerminalManager } from '../pty/terminalManager'
+import {
+  createGuardedSend,
+  type GuardedSendCard,
+  type GuardedSendDeps,
+  type SendToSession
+} from './guardedSend'
+
+/** How long a send trusts the installed claude's version before it reads it again (claude
+ *  auto-updates under a running app). Not in `constants.ts`: those are the spec's values. */
+export const SEND_VERSION_TTL_MS = 10 * 60_000
+
+export interface SendWiringDeps {
+  /** The hub, or null before app-ready and under SMOKE (every send is then `session_not_found`). */
+  hub: () => Pick<
+    SessionHub,
+    'terminalIdFor' | 'sessionIdForTerminal' | 'getSession' | 'questionOpenFor'
+  > | null
+  /** The terminal manager, or null before app-ready (a read is then null, a write false). */
+  terminals: () => Pick<TerminalManager, 'readScreen' | 'writeSend'> | null
+  operatorInput: Pick<OperatorInput, 'lastWriteAt' | 'writesSince'>
+  /** The run's `claude --version` reads (`createVersionReads`): `last` is the launch gate's answer
+   *  (undefined before any read: then `read` runs it once); `readAsync` is the non-blocking probe
+   *  the refresh uses. Without `readAsync` the answer is never refreshed. */
+  version: {
+    last: () => string | null | undefined
+    read: () => string | null
+    readAsync?: () => Promise<string | null>
+  }
+  timers: Pick<GuardedSendDeps, 'now' | 'setTimeout' | 'clearTimeout'>
+  /** Code-only log sink. */
+  log: (line: string) => void
+}
+
+export interface SendWiring {
+  /** Session id → terminal → the one core. */
+  sendToSession: SendToSession
+  /** App quit: every send in flight settles `session_not_live`; no more writes. */
+  dispose(): void
+}
+
+/** The core's clock on Node's own timers. A handle is cleared only when it is one this made, so
+ *  the core's opaque handle needs no cast. */
+export function realSendTimers(): SendWiringDeps['timers'] {
+  const live = new Set<ReturnType<typeof setTimeout>>()
+  return {
+    now: () => Date.now(),
+    setTimeout: (fn, ms) => {
+      const handle = setTimeout(() => {
+        live.delete(handle)
+        fn()
+      }, ms)
+      live.add(handle)
+      return handle
+    },
+    clearTimeout: (handle) => {
+      for (const own of live) {
+        if (own !== handle) continue
+        clearTimeout(own)
+        live.delete(own)
+      }
+    }
+  }
+}
+
+export function createSendWiring(deps: SendWiringDeps): SendWiring {
+  function card(terminalId: string): GuardedSendCard | null {
+    const hub = deps.hub()
+    const sessionId = hub?.sessionIdForTerminal(terminalId) ?? null
+    if (hub === null || sessionId === null) return null
+    const session = hub.getSession(sessionId)
+    if (session === undefined) return null
+    return {
+      scripted: session.scripted === true,
+      status: session.status,
+      questionOpen: hub.questionOpenFor(sessionId)
+    }
+  }
+
+  /** When this wiring last saw the version answered: a read it ran or a refresh that answered.
+   *  The launch gate's answer has no known age, so the first send that uses it starts a refresh
+   *  at once (and stamps this, so a later send waits for that refresh, not the time limit). */
+  let versionSeenAt: number | null = null
+  /** A refresh is scheduled or its probe is still running: at most one at a time. */
+  let versionRefreshing = false
+  /** The scheduled refresh's timer, until it fires; `dispose` clears it. */
+  let refreshTimer: unknown = null
+  let disposed = false
+
+  /** At the first send, then `SEND_VERSION_TTL_MS` after the last refresh answered, read the
+   *  version again through the non-blocking probe (`readAsync`), started on a timer off the
+   *  send's call; no send waits for it. Until it
+   *  answers sends use the last answer: one more send on the old binary is guarded like any
+   *  other (Enter only on the exact text), where a refusal would be `claude_untested`, which
+   *  tells the caller not to retry. */
+  function refreshVersionIfStale(now: number): void {
+    // First sight is stale: the launch gate keeps an OK answer for the run, so it may be days old.
+    const firstSight = versionSeenAt === null
+    if (versionSeenAt === null) versionSeenAt = now
+    const readAsync = deps.version.readAsync
+    if (readAsync === undefined || versionRefreshing) return
+    if (!firstSight && now - versionSeenAt < SEND_VERSION_TTL_MS) return
+    versionRefreshing = true
+    refreshTimer = deps.timers.setTimeout(() => {
+      refreshTimer = null
+      if (disposed) return
+      const answered = (): void => {
+        versionSeenAt = deps.timers.now()
+        versionRefreshing = false
+      }
+      readAsync().then(answered, () => {
+        deps.log('[claude-watcher][send] code=send_version_read_failed')
+        answered()
+      })
+    }, 0)
+  }
+
+  function claudeVersion(): { major: number; minor: number } | null {
+    // `null` is an answer (unreadable): only "never read" runs the blocking probe.
+    const last = deps.version.last()
+    if (last === undefined) versionSeenAt = deps.timers.now()
+    else refreshVersionIfStale(deps.timers.now())
+    const raw = last === undefined ? deps.version.read() : last
+    return raw === null ? null : parseClaudeVersion(raw)
+  }
+
+  const core = createGuardedSend({
+    card,
+    claudeVersion,
+    readScreen: (terminalId, cb) => {
+      const terminals = deps.terminals()
+      if (terminals === null) cb(null)
+      else terminals.readScreen(terminalId, cb)
+    },
+    lastOperatorWriteAt: (terminalId) => deps.operatorInput.lastWriteAt(terminalId),
+    operatorWritesSince: (terminalId, t) => deps.operatorInput.writesSince(terminalId, t),
+    write: (terminalId, data) => deps.terminals()?.writeSend(terminalId, data) ?? false,
+    ...deps.timers,
+    log: deps.log
+  })
+
+  return {
+    sendToSession: (sessionId, text) => {
+      const terminalId = deps.hub()?.terminalIdFor(sessionId) ?? null
+      if (terminalId === null) return Promise.resolve({ ok: false, code: 'session_not_found' })
+      return core.send(terminalId, text)
+    },
+    dispose: () => {
+      disposed = true
+      if (refreshTimer !== null) deps.timers.clearTimeout(refreshTimer)
+      refreshTimer = null
+      core.dispose()
+    }
+  }
+}

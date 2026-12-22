@@ -511,6 +511,9 @@ export type SessionUpdatedEvent = {
   /** Session filters — epoch millis of the launch (main's `Session.launchedAt`). Absent = unknown;
    *  the Launched filter then hides the card. */
   launchedAt?: number
+  /** Scripted sessions (ADR 0005) — the card's Scripted band, on the window and the phone.
+   *  Absent = off. */
+  scripted?: true
 }
 
 /**

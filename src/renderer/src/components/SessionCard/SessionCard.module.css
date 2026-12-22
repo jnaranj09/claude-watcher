@@ -4,17 +4,24 @@
  * Keyboard-focusable with a lavender AA focus ring. */
 
 .root {
+  /* The card's own box, written once and read by the card AND its Scripted band, so a theme that
+   * re-spaces or re-rounds the card sets these (not `padding` / `gap` / `border-radius`) and the
+   * band follows it (THEMES.md, the card box properties). */
+  --inset-card-y: var(--inset-card);
+  --inset-card-x: var(--inset-card);
+  --gap-card-stack: var(--gap-row);
+  --card-radius: var(--rounded-md);
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--gap-row);
+  gap: var(--gap-card-stack);
   min-height: var(--card-min-height);
-  padding: var(--inset-card);
+  padding: var(--inset-card-y) var(--inset-card-x);
   border: 1px solid var(--border-card);
   /* The status spine. Width lives here so BOTH variants get it; only the COLOUR varies, via
    * the `[data-status]` rules below. */
   border-left-width: 3px;
-  border-radius: var(--rounded-md);
+  border-radius: var(--card-radius);
   font-family: var(--font-ui);
   color: var(--text-primary);
   cursor: pointer;
@@ -112,6 +119,29 @@
 }
 
 /* ── Anatomy ───────────────────────────────────────────────────────────────── */
+/* Scripted sessions (ADR 0005, spec 2026-12-21 option D): the lit band on top of a scripted card.
+ * It runs edge to edge inside the card's border: the negative margins hand back the card's own
+ * inset (`--inset-card-y/-x`, the box `.root` owns, so a theme's padding moves both), so the band
+ * reads as the card's head, not a chip inside it; the status spine keeps the full left edge beside
+ * it. Its corners are the card's radius less the border beside them (the 1px rim, the 3px spine
+ * on the left). Colours are the LIT pair (`--text-primary` fill, `--text-on-lit` ink), not a new
+ * colour: a card's colours already mean status, workspace and tags. The bottom margin makes
+ * band → name the card's own top inset. Themes target `[data-scripted-band]`. */
+.scriptedBand {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline-tight);
+  margin: calc(-1 * var(--inset-card-y)) calc(-1 * var(--inset-card-x))
+    calc(var(--inset-card-y) - var(--gap-card-stack));
+  padding: var(--inset-compact-y) var(--inset-card-x);
+  border-radius: calc(var(--card-radius) - 3px) calc(var(--card-radius) - 1px) 0 0 /
+    calc(var(--card-radius) - 1px) calc(var(--card-radius) - 1px) 0 0;
+  background: var(--text-primary);
+  color: var(--text-on-lit);
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-heading);
+}
+
 /* The name, the action slots (pencil, move, tags, Archive, Delete), the status dot, in a row.
  *
  * This used to be `justify-content: space-between`, which spread all three across the full card

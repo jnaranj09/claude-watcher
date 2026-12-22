@@ -1,11 +1,11 @@
 // The command and env of ONE claude spawn, after the registrar resolved claude and built the base
 // env (`rawClaudeSpawn`, ipc/registerLaunchIpc.ts). It lives here, not inline in the registrar,
 // because the registrar is only reachable through Electron's ipc: a test can reach this, so the
-// mod folders, the goals, files and memory parts and the order they are asked in each have a
-// test. Order: the hook channel token (a Reopen's old one revoked first), then the bridge mod (its
-// env var goes into `env`), then the Reopen carry of the memory goal and the planner record (both
-// before goals), then goals (links the tasks to the minted id), then files, then memory (inside
-// `spawnExtras`), then the hook settings file.
+// mod folders, the goals, files, sessions and memory parts and the order they are asked in each
+// have a test. Order: the hook channel token (a Reopen's old one revoked first), then the bridge
+// mod (its env var goes into `env`), then the Reopen carry of the memory goal and the planner
+// record (both before goals), then goals (links the tasks to the minted id), then files, then
+// sessions, then memory (inside `spawnExtras`), then the hook settings file.
 import type { ClaudeVersion } from '../../shared/launch/claudeVersion'
 import type { ModSkipReason } from '../../shared/schemas/contextIpc'
 import type { ClaudeAutoMemory } from '../../shared/schemas/settings'
@@ -14,9 +14,10 @@ import type { HookChannel } from '../hooks/hookChannel'
 import type { HookSettingsFiles } from '../hooks/hookSettingsFile'
 import type { MemorySpawnExtras } from '../memory/memoryLaunch'
 import type { FilesSpawnExtras } from '../files/filesLaunch'
+import type { SessionsSpawnExtras } from '../send/sessionsLaunch'
 import { applyBridgeMod } from '../mods/bridgeModSpawn'
 import { composeClaudeCommand, loginShellRun } from './claudeBin'
-import type { ClaudeLaunchFlags } from './launchSession'
+import type { ClaudeLaunchFlags, LaunchServiceOptions } from './launchSession'
 import { spawnExtras } from './spawnExtras'
 
 export interface ClaudeSpawnDeps {
@@ -65,6 +66,16 @@ export interface ClaudeSpawnDeps {
   filesSpawnExtras?:
     | ((sessionId: string, previousSessionId: string | null) => FilesSpawnExtras)
     | undefined
+  /** The sessions part (`send/sessionsLaunch.ts` `sessionsSpawnExtras`): the sessions server's
+   *  config and `send_to_session` for a spawn whose launch can send. Absent: no sessions part, and
+   *  the command is what it was before scripted sessions existed. */
+  sessionsSpawnExtras?:
+    | ((
+        sessionId: string,
+        previousSessionId: string | null,
+        canSend: boolean
+      ) => SessionsSpawnExtras)
+    | undefined
   /** A resume spawn: memory records where the transcript ends now when the session has no save
    *  row (`Extractor.resumed`), so its history is never saved. Never throws. */
   memoryResumed: (sessionId: string, workspaceId: string) => void
@@ -89,6 +100,9 @@ export interface ClaudeSpawnRequest {
   goalLaunch: GoalLaunch | null
   previousSessionId: string | null
   launch: { cwd: string; workspaceId: string | null }
+  /** The launch's `Can send to sessions` (R12: read off the durable override on every spawn).
+   *  Absent = false. */
+  canSend?: boolean
   /** The resolved claude (`resolveClaudeOnDisk`). */
   claudeCommand: string
   /** The base child env (`buildPtyEnv`, claude's folder first in PATH). The bridge mod's var is
@@ -105,6 +119,19 @@ function filesPart(
   previousSessionId: string | null
 ): FilesSpawnExtras | undefined {
   return deps.filesSpawnExtras?.(sessionId, previousSessionId)
+}
+
+/** The sessions part of this spawn, or undefined when the app gives none; out of line for the same
+ *  reason as `filesPart`. A Reopen drops the replaced id's token and file inside it. */
+function sessionsPart(
+  deps: Pick<ClaudeSpawnDeps, 'sessionsSpawnExtras'>,
+  request: Pick<ClaudeSpawnRequest, 'sessionId' | 'previousSessionId' | 'canSend'>
+): SessionsSpawnExtras | undefined {
+  return deps.sessionsSpawnExtras?.(
+    request.sessionId,
+    request.previousSessionId,
+    request.canSend === true
+  )
 }
 
 /** The hook settings file, and the folders still left for `--add-dir`. The settings file lists
@@ -174,6 +201,9 @@ export function claudeSpawnCommand(
   // Files: the uploads folder while the phone remote feature is on, and `send_to_phone` while the
   // hook listener is ours too (a Reopen's old token and config file go first).
   const files = filesPart(deps, sessionId, previousSessionId)
+  // Sessions: `send_to_session` for a launch with `Can send to sessions` while the hook listener is
+  // ours (a Reopen's old token and config file go first).
+  const sessions = sessionsPart(deps, request)
   // Memory: the memory tools for this launch with either the folder's index (no recall) or the
   // `watcher-memory` mod folder and its config var (recall: the mod sends the index as a section,
   // so the command carries none), or nothing at all (memory off, hook port not ours, database
@@ -194,6 +224,7 @@ export function claudeSpawnCommand(
       )
     },
     files,
+    sessions,
     launch: request.launch,
     activeWorkspaceId: deps.activeWorkspaceId,
     autoMemory: deps.claudeAutoMemory(),
@@ -244,4 +275,44 @@ export function claudeSpawnCommand(
     })
   )
   return { file: deps.shell, args: run.args, env: { ...extras.env, ...run.env } }
+}
+
+/** What a spawn runs claude with: the resolved claude and the base child env, made fresh for each
+ *  spawn (the registrar's `resolveClaudeOnDisk` and `buildPtyEnv`). */
+export interface ClaudeToolchain {
+  claudeCommand: string
+  env: Record<string, string>
+}
+
+/** The launch service's `spawn` factory (`LaunchServiceOptions.spawn`): every argument the service
+ *  read off the durable override reaches this spawn's request as it is, `canSend` included (R12:
+ *  first spawn, Reopen and resume alike), so a resumed launch that can send gets its sessions
+ *  part. The registrar passes its toolchain; a test reaches the whole path from here. */
+export function launchSpawnFactory(
+  deps: ClaudeSpawnDeps,
+  toolchain: () => ClaudeToolchain
+): LaunchServiceOptions['spawn'] {
+  return (
+    sessionId,
+    displayName,
+    flags,
+    initialPrompt,
+    resume,
+    goalLaunch,
+    previousSessionId,
+    launch,
+    canSend
+  ) =>
+    claudeSpawnCommand(deps, {
+      sessionId,
+      displayName,
+      flags,
+      initialPrompt,
+      resume,
+      goalLaunch,
+      previousSessionId,
+      launch,
+      canSend,
+      ...toolchain()
+    })
 }

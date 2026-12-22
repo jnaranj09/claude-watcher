@@ -251,6 +251,21 @@ watcher-bridge` right after `--settings` (new and `--resume`), and the env gets
   folder, and never offers a file inside `<userData>` but outside `uploads/` (`not_allowed`,
   `files/offerStore.ts`). A files failure never fails a launch (`code=files_launch_failed`).
   Sensor: `src/main/files/filesLaunch.test.ts`, `src/main/files/filesTools.test.ts`.
+- **Sessions (spec 2026-12-21 scripted sessions):** every actual spawn calls `sessionsSpawnExtras`
+  (`send/sessionsLaunch.ts`) with the launch's `canSend`, read off the durable override on every
+  spawn (first, Reopen, resume: R12). With `canSend` and the hook port ours (SEC-6), the session
+  gets its own bearer token, a `--mcp-config` file for `claude-watcher-sessions` and
+  `send_to_session` in `--allowedTools` (joined after files' in `pty/spawnExtras.ts`); any other
+  spawn gets nothing, and a Reopen drops the replaced id's token and file first. A failure never
+  fails a launch (`code=sessions_mcp_launch_failed`). Served at `SESSIONS_MCP_PATH`
+  (`/mcp/sessions`) by `send/sessionsMcp.ts` on the shared endpoint, whose `tools/call` awaits a
+  tool that answers later. The tool refuses the caller's own session (`cannot_send_to_self`), then
+  calls the ONE guarded send core (`send/sendWiring.ts`: session id → terminal via the hub, the
+  card read through the terminal's current session) and answers `Sent.` or
+  `Not sent: <code>. <line>.`, never the text. `/clear` moves the token and file, a removed card
+  revokes and deletes them (`window/cardState.ts`). Sensor: `src/main/send/sessionsLaunch.test.ts`,
+  `src/main/send/sessionsTools.test.ts`, `src/main/send/sessionsMcp.test.ts`,
+  `src/main/send/sendWiring.test.ts`.
 - **Memory (spec 2026-11-11 and its phase 2 addendum):** every actual spawn (new, resume,
   Reopen) calls `memorySpawnExtras` (`memory/memoryLaunch.ts`), all or nothing: with `settings.memoryEnabled`
   (read at each spawn), the hook port ours (SEC-6) and the database open, the session gets its
@@ -588,7 +603,9 @@ watcher-bridge` right after `--settings` (new and `--resume`), and the env gets
   the terminal id only → main uses `lastSessionId` (`resumeTerminalSession`); renderer opens the
   new terminal and forgets the dead one.
 - **Live records (UX-01):** `livePastSessions.ts` writes a `live` record at launch and on every
-  name/folder/workspace/tags/transcript change (+ ≤1/min `endedAt` refresh). `list()` hides live
+  name/folder/workspace/tags/transcript change, and when its `tasksMarkDone`, `scripted` or
+  `canSend` flag changes (+ ≤1/min `endedAt` refresh). The record keeps `scripted` (off the card) and
+  `canSend` (`launchService.canSendFor`), so a crash then Resume stays scripted and able to send. `list()` hides live
   records; cap never evicts/counts them. Hidden records have their own cap
   (`PAST_SESSIONS_HIDDEN_MAX` 200, `code=past_sessions_hidden_trimmed`); visible cap logs
   `code=past_sessions_trimmed`. `/clear` drops the old id (`dropLive`). Next start turns leftover
@@ -620,7 +637,8 @@ watcher-bridge` right after `--settings` (new and `--resume`), and the env gets
   `hook_session_id_rebound proof=pid|cwd`, `hook_rebind_window_expired`. The card's state moves
   with it (`window/cardState.ts` `moveCardState`): rename, setup, hook channel token and file, the
   goals and memory tokens and files, and, with the phone remote's files given, the files server's
-  token and config file, the open offers and the uploads folder's index (`files/`). A removed card
+  token and config file, the open offers and the uploads folder's index (`files/`), and the
+  sessions server's token and config file (`send/`). A removed card
   drops the files token, file and offers but keeps its uploads; only a delete removes them
   (`files/filesDeleted.ts`, from the past-sessions delete hooks).
   **Agent view (←) parks the conversation** into a background job outside the pty: the

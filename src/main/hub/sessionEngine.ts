@@ -70,6 +70,7 @@ import type { McpConfigs } from '../goals/mcp/mcpConfigFile'
 import { appMcpRoutes, type McpEndpoint } from '../mcp/mcpEndpoint'
 import type { MemoryMcp } from '../memory/memoryLaunch'
 import type { FilesMcp } from '../files/filesMcp'
+import type { SessionsMcp } from '../send/sessionsMcp'
 import type { OfferStore, UploadStore } from '../files/types'
 import type { MemoryActivityLog } from '../memory/memoryActivity'
 import type { MemoryCommands } from '../memory/memoryCommands'
@@ -131,6 +132,9 @@ export interface LaunchBoardSeam {
    *  memory tools and the extractor stamp what they save from it (memory/memoryLaunch.ts
    *  `liveSessionMeta`). */
   sessionOf(sessionId: string): Session | undefined
+  /** Scripted sessions: is an AskUserQuestion prompt open on this live card? Read-only (the
+   *  reducer's ST-2 check); an unknown id is false. The guarded send's `card()` reads it. */
+  questionOpenFor(sessionId: string): boolean
   /** Story 6.3 removal, now with the exit's REASON (D-3): `archive` snapshots the card into the
    *  past-sessions store BEFORE it goes; `delete` drops any record. Idempotent either way. */
   removeLaunched(sessionId: string, reason: RemovalReason): void
@@ -240,6 +244,10 @@ export interface SessionEngineDeps {
     offers: Pick<OfferStore, 'rebind' | 'drop'>
     uploads: Pick<UploadStore, 'rebind'>
   }
+  /** The sessions server (spec 2026-12-21 scripted sessions, `send_to_session`): the hook listener
+   *  serves its endpoint, and its token and config file follow a card on `/clear` and go with it.
+   *  Absent = no sessions server. */
+  sessionsMcp?: SessionsMcp
 }
 
 /** One desktop reminder, as the phone feed gets it (spec 2026-12-15-phone-reminders-design.md):
@@ -319,7 +327,8 @@ export function createSessionEngine(deps: SessionEngineDeps): SessionEngine {
     getMemoryCommands,
     extractor,
     filesMcp,
-    filesStores
+    filesStores,
+    sessionsMcp
   } = deps
 
   /** Set by `dispose` (quit): from then on no delta is handled and every board write is a no-op. */
@@ -615,6 +624,9 @@ export function createSessionEngine(deps: SessionEngineDeps): SessionEngine {
     ...(filesMcp === undefined || filesStores === undefined
       ? {}
       : { files: { tokens: filesMcp.tokens, configs: filesMcp.configs, ...filesStores } }),
+    ...(sessionsMcp === undefined
+      ? {}
+      : { sessions: { tokens: sessionsMcp.tokens, configs: sessionsMcp.configs } }),
     log: (line) => console.warn(line)
   })
 
@@ -637,7 +649,14 @@ export function createSessionEngine(deps: SessionEngineDeps): SessionEngine {
       log: (line) => console.warn(line),
       recordRemoval: () =>
         recordRemoval(
-          { pastSessions: getPastSessionsStore(), tokens: goalMcp.tokens, now: Date.now },
+          {
+            pastSessions: getPastSessionsStore(),
+            tokens: goalMcp.tokens,
+            // Scripted sessions: read off the launch override, the durable truth (a sessions
+            // token exists only while the hook port is ours, so it cannot stand for the flag).
+            couldSend: (id) => getLaunchService()?.canSendFor(id) === true,
+            now: Date.now
+          },
           reason,
           sessionId,
           stored
@@ -662,6 +681,7 @@ export function createSessionEngine(deps: SessionEngineDeps): SessionEngine {
     },
     hasSession: (sessionId) => reducer.snapshotMap().has(sessionId),
     sessionOf: (sessionId) => reducer.snapshotMap().get(sessionId),
+    questionOpenFor: (sessionId) => reducer.questionOpen(sessionId),
     // Story 6.3 — the fast stop/exit removal rides the HOOK-REMOVAL reducer path (REUSE,
     // not a new reducer API): applyHookStatus(id, removed) deletes the session + emits
     // `session.removed`, and the delta takes the SAME handleDelta chokepoint (tracker →
@@ -882,8 +902,10 @@ export function createSessionEngine(deps: SessionEngineDeps): SessionEngine {
     // The card keeps its open permission prompt across the rebind: no second
     // `permission_requested` for the same wait.
     permissionMetric.rebind(oldSessionId, newSessionId)
-    reducer.upsertLaunched({ ...stored, id: newSessionId }).forEach(handleDelta)
+    // Rebind BEFORE the upsert: the upsert's delta writes the new id's live record, which asks
+    // the launch service whether that id can send (`canSendFor`, by the moved `lastSessionId`).
     launchService.rebind(terminalId, newSessionId)
+    reducer.upsertLaunched({ ...stored, id: newSessionId }).forEach(handleDelta)
     // D-10 — a rename waiting for the next prompt follows the card to its new id, or the next
     // prompt's read-back reverts it to claude's stale title (pendingTitles.ts `rebind`).
     // Context's setup follows the card too; the mod's next report arrives under the new id. So do
@@ -1081,7 +1103,8 @@ export function createSessionEngine(deps: SessionEngineDeps): SessionEngine {
       {
         goals: goalMcp.endpoint,
         memory: memoryMcp.endpoint,
-        ...(filesMcp === undefined ? {} : { files: filesMcp.endpoint })
+        ...(filesMcp === undefined ? {} : { files: filesMcp.endpoint }),
+        ...(sessionsMcp === undefined ? {} : { sessions: sessionsMcp.endpoint })
       },
       (line) => console.warn(line)
     ),

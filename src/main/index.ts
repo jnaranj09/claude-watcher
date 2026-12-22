@@ -40,7 +40,7 @@ import {
   type PastSessionsMemoryBlobStore,
   type PastSessionsStore
 } from './persistence/pastSessions'
-import { createLivePastSessions } from './persistence/livePastSessions'
+import { createAppLivePastSessions } from './persistence/appLivePastSessions'
 import { pastTasksMarkDone } from './persistence/pastSessionRecord'
 import {
   createElectronPastSessionsBlobStore,
@@ -88,6 +88,10 @@ import { createUploadStore } from './files/uploadStore'
 import { createOfferStore } from './files/offerStore'
 import { createFilesMcp } from './files/filesMcp'
 import { filesSpawnExtras } from './files/filesLaunch'
+import { createSendWiring, realSendTimers } from './send/sendWiring'
+import { quitFirstStep } from './lifecycle/quitFirstStep'
+import { createSessionsMcp } from './send/sessionsMcp'
+import { sessionsSpawnLink } from './send/sessionsLaunch'
 import { markSessionsDeletedInFiles } from './files/filesDeleted'
 import type { OfferStore, UploadStore } from './files/types'
 import { isRunnable } from './fs/runnable'
@@ -106,7 +110,12 @@ import { createMcpTools } from './goals/mcp/mcpTools'
 import { createMcpEndpoint } from './mcp/mcpEndpoint'
 import { createProposals } from './goals/proposals'
 import { createGoalsFileExporter, nodeGoalsFileFs, type GoalsFileExporter } from './goals/goalsFile'
-import { FILES_MCP_URL, GOALS_MCP_URL, MEMORY_MCP_URL } from './hooks/hookContract'
+import {
+  FILES_MCP_URL,
+  GOALS_MCP_URL,
+  MEMORY_MCP_URL,
+  SESSIONS_MCP_URL
+} from './hooks/hookContract'
 import type { TagRuleRef } from './persistence/tags'
 import type { RulesSnapshot } from './rules/evaluateRules'
 import type { LaunchService } from './pty/launchSession'
@@ -160,6 +169,7 @@ import { createFsTelemetryLineStore } from './persistence/fsTelemetryLineStore'
 // pty.kill) — NEVER via an incidental renderer unmount. See App.tsx ~199-203 (M-2 latch
 // WARNING) and App.launch.test.tsx (the B-1 guardrail that MUST stay green).
 import { teardownAllSessions } from './lifecycle/teardownAllSessions'
+import { createOperatorInput } from './pty/operatorInput'
 // Story 4.2 (FR-14) — the Quit-guard: liveness compute + cancel-safe decision helper.
 // The before-quit is REFACTORED from the 4-1 unconditional teardown into guard-then-teardown
 // in ONE handler (FROZEN #1: cancel-must-not-kill). The liveness compute is the same
@@ -198,6 +208,7 @@ import { createAppIpc } from './ipc/registerAppIpc'
 import {
   isExistingDirectory,
   readClaudeVersionRaw,
+  readClaudeVersionRawAsync,
   registerLaunchIpc,
   resolveClaudeOnDisk,
   type LaunchIpc
@@ -352,6 +363,10 @@ const ptys = new Map<Electron.WebContents, IPty>()
 // (the engine and terminal transports are separate). Constructed in registerTerminalIpc
 // (after app-ready).
 let terminalManager: TerminalManager | null = null
+
+// Scripted sessions — when the operator last typed into each terminal (memory only, app-global like
+// the manager whose input path feeds it).
+const operatorInput = createOperatorInput(() => Date.now())
 
 // Card shell pane — the plain-shell companions of launched terminals (shellCompanion.ts). Built in
 // registerLaunchIpc (it needs the launch service); read at call time by the terminal:open/stop
@@ -526,10 +541,12 @@ function requireTemplatesStore(): TemplatesStore {
 let pastSessionsStore: PastSessionsStore | null = null
 // UX-01 — every card on the board also has a `live` record in the history file, so a crash
 // still leaves it in Past sessions. App-global like the store (records are keyed by session id).
-const livePastSessions = createLivePastSessions({
+// The `tasksMarkDone` and `canSend` flags it carries: persistence/appLivePastSessions.ts.
+const livePastSessions = createAppLivePastSessions({
   store: () => pastSessionsStore,
   now: () => Date.now(),
-  couldMarkDone: (id) => goalMcp.tokens.markDoneFor(id)
+  goalTokens: () => goalMcp.tokens,
+  launchService: () => launchService
 })
 /** Does claude still have a session's conversation? UX-08 (Open refuses) and NEW-5 (an archive
  *  writes no record) — the archive side only trusts a no-path scan while the hooks are bound. */
@@ -626,8 +643,31 @@ const filesMcp = createFilesMcp({
   log: (line) => console.warn(line)
 })
 // One run's `claude --version` reads (R37): the launch gate reads through it; a memory save reuses
-// its answer instead of a second blocking login-shell probe on main.
-const claudeVersionReads = createVersionReads(() => readClaudeVersionRaw(SHELL))
+// its answer instead of a second blocking login-shell probe on main; the scripted send's refresh
+// reads through the non-blocking probe.
+const claudeVersionReads = createVersionReads(
+  () => readClaudeVersionRaw(SHELL),
+  () => readClaudeVersionRawAsync(SHELL)
+)
+// Scripted sessions: the ONE guarded send core (R25) behind main's session-id adapter
+// (send/sendWiring.ts). Every door shares it; every lookup is a getter read at the send.
+const sendWiring = createSendWiring({
+  hub: () => hub,
+  terminals: () => terminalManager,
+  operatorInput,
+  version: claudeVersionReads,
+  timers: realSendTimers(),
+  log: (line) => console.warn(line)
+})
+// The sessions server (`/mcp/sessions` on the hook listener, send/sessionsMcp.ts): its tokens are
+// its own, minted only for a `Can send to sessions` launch; its config files share the goals
+// server's folder (a refused write reports on the templates store, where the switch lives).
+const sessionsMcp = createSessionsMcp({
+  dir: () => app.getPath('userData'),
+  report: storageHealth.reporterFor('templates'),
+  sendToSession: sendWiring.sendToSession,
+  log: (line) => console.warn(line)
+})
 // Saving memory from sessions (memory phase 2, memory/extract/appExtractor.ts): one queue for the
 // app. Every input is a getter or Node's own function, so it is safe before memory opens and after
 // the quit closes it (and under SMOKE, where memory never opens). The hook, removal and `/clear`
@@ -668,8 +708,13 @@ const { extractor, start: startMemoryCatchUp } = createAppExtractor({
   now: () => Date.now(),
   log: (line) => console.warn(line)
 })
-/** The quit's first step (teardownAllSessions): a running save call gets its SIGKILL now (R17). */
-const quitExtractor = (): void => extractor.quit()
+/** The quit's first step (teardownAllSessions, both quit paths; lifecycle/quitFirstStep.ts). */
+const quitExtractor = (): void =>
+  quitFirstStep({
+    disposeSend: () => sendWiring.dispose(),
+    extractorQuit: () => extractor.quit(),
+    log: (line) => console.warn(line)
+  })
 /** A deleted session's save is forgotten and its memory items and commands stay, marked `Session
  *  deleted` (pastSessions.ts `onRemove` for a Forget or a card's Delete, `onDropped` for a record a
  *  cascade or the cap dropped). */
@@ -819,6 +864,7 @@ function buildSessionHub(): SessionHub {
     getMemoryCommands: () => memory?.commands ?? null,
     extractor,
     filesMcp,
+    sessionsMcp,
     ...(uploadStore === null || offerStore === null
       ? {}
       : { filesStores: { offers: offerStore, uploads: uploadStore } })
@@ -984,6 +1030,8 @@ function buildCommandContext(): ApiContext {
       item: (target, itemId) =>
         chatService?.item(target, itemId) ?? Promise.resolve(CHAT_NO_SERVICE)
     },
+    // Scripted sessions (`sessions.send`): the one send core's adapter, the MCP tool's too.
+    sendToSession: sendWiring.sendToSession,
     tagToggle: buildTagToggle({
       hub: () => hub,
       pastSessions: requirePastSessionsStore,
@@ -1457,7 +1505,8 @@ app
       orphanRegistry,
       getTerminalManager: () => terminalManager,
       getLaunchService: () => launchService,
-      getShellCompanions: () => shellCompanions
+      getShellCompanions: () => shellCompanions,
+      operatorInput
     })
 
     // The drive and e2e profiles' fake-phone hook (`CH.driveFakePhoneView`): registered by `registerDriveIpc`
@@ -1553,6 +1602,15 @@ app
           sessionId,
           previousSessionId
         ),
+      // Scripted sessions: `send_to_session` for a launch with `Can send to sessions` while the
+      // hook listener is ours (send/sessionsLaunch.ts); `canSend` comes off the durable override.
+      sessionsSpawnExtras: sessionsSpawnLink({
+        hookListening: () => serverHealth.hookListening(),
+        tokens: sessionsMcp.tokens,
+        configs: sessionsMcp.configs,
+        url: SESSIONS_MCP_URL,
+        log: (line) => console.warn(line)
+      }),
       // A Reopen carries the memory goal and the planner record; a planner spawn records its goal.
       carrySessionGoal: (prev, next) =>
         memoryStep(
@@ -1786,7 +1844,8 @@ app.on('before-quit', (e) => {
   const showed = handleBeforeQuit(quitGuardState, {
     teardownAllSessions,
     teardownDeps: {
-      // Memory — a running save call is killed first (teardownAllSessions' order).
+      // First (teardownAllSessions' order): sends in flight settle, a running save call is
+      // killed.
       quitExtractor,
       // Past sessions (D-3) — the nothing-live quit archives too (a bound session the guard's
       // count did not see still gets its record). Runs only when this quit goes ahead.

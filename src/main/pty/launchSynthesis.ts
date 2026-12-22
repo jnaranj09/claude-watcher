@@ -66,6 +66,9 @@ export function buildLaunchedSession(
     templateId: minted.templateId,
     // Past sessions — the archive record reads it off the card, because the pty-exit path
     // unbinds the terminal before the removal runs.
-    launchedAt: minted.launchedAt
+    launchedAt: minted.launchedAt,
+    // Scripted sessions (ADR 0005) — rides the override like the template; absent = off. A
+    // `/clear` adoption spreads the card, so the new id keeps it.
+    ...(minted.scripted === true ? { scripted: true as const } : {})
   }
 }

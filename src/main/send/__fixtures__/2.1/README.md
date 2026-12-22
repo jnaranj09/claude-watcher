@@ -1,0 +1,39 @@
+# claude 2.1 captures for the input-line reader
+
+Raw pty output of a real claude, replayed by `../../inputLine.test.ts` into a headless mirror
+(`createTerminalMirror(120, 40, 500)`) and read with `readInputLine`.
+
+- claude: **2.1.354** (Claude Code), the one installed on 2026-12-21. The folder is named by
+  major.minor, as `SEND_TESTED_CLAUDE` lists it.
+- Size: **120 columns × 40 rows**, `TERM=xterm-256color`.
+- Made with Python `pty.fork` driving `claude` in a throwaway folder `/tmp/cw-spike/work`, so no
+  home path, user name or internal name is inside. Each file is every byte claude wrote from its
+  start up to the moment named below (it replays to that screen).
+- Edits after capture, made only inside printable text runs (escape sequences untouched), each
+  with a placeholder of the same cell width so every screen keeps its layout:
+  - the remote-control link (an OSC 8 hyperlink, not drawn) has its session id replaced with
+    `session_REDACTED`;
+  - account text is redacted: the plan name (`Claude ---`), the model and effort (`Model`), the
+    status line's usage limits (`usage-limits: --`) and the clock in `done …` lines (`00:00`).
+
+  Replayed, the box rows, the cursor and the reader's result are the same before and after.
+
+- Text is pasted as a bracketed paste (`ESC[200~ … ESC[201~`); Ctrl+U (`\x15`) clears the line.
+
+| File                    | What it is                                                                                                                                                                                                                                                                           | Reader                            |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- |
+| `placeholder.bin`       | Fresh start (`--permission-mode default`): the box shows the dim placeholder `Try "refactor <filepath>"`.                                                                                                                                                                            | `empty`                           |
+| `empty.bin`             | After a draft was cleared with Ctrl+U. On 2.1.354 Ctrl+U redraws the dim placeholder, so this screen looks like `placeholder` (the footer says `ctrl+y to paste deleted text`). The truly blank box (`❯` and nothing after it) is covered by `working-empty` and `marker-in-output`. | `empty`                           |
+| `suggested-prompt.bin`  | After one model turn (a Write of `hello.py`, default mode): claude's suggested next prompt `run hello.py` is drawn dim in the box.                                                                                                                                                   | `empty`                           |
+| `draft.bin`             | `hello draft` pasted, not sent.                                                                                                                                                                                                                                                      | `draft` `hello draft`             |
+| `multiline-draft.bin`   | `line one\nline two` pasted: two box rows, the second starts with two spaces.                                                                                                                                                                                                        | `draft` (`line one` / `line two`) |
+| `working-empty.bin`     | 0.7 s after sending a prompt: claude is Working (`Churning…`, footer `esc to interrupt`), the box is drawn and empty.                                                                                                                                                                | `empty`                           |
+| `permission-dialog.bin` | A Bash permission prompt (`touch made.txt`, default mode): no input box, cursor hidden.                                                                                                                                                                                              | `absent`                          |
+| `dialog-with-draft.bin` | The same prompt, then `later please` pasted: a box opens under the dialog with `Send or clear your message to answer` right above it.                                                                                                                                                | `dialog`                          |
+| `slash-list.bin`        | Bare `/cost` pasted: a suggestion list under the box, `❯ /usage (cost)` first.                                                                                                                                                                                                       | `draft` `/cost`, `suggestionList` |
+| `shell-mode.bin`        | `!echo hi` pasted: the box's prompt character is `!` (shell mode).                                                                                                                                                                                                                   | `absent`                          |
+| `marker-in-output.bin`  | After a model answer whose first line is `esc to cancel`, followed by 11 more lines, so the words sit 15 rows above the empty box (outside the 8 rows the reader checks).                                                                                                            | `empty`                           |
+| `ours-pasted.bin`       | `/pm claim 3` pasted, not sent: a slash command with an argument draws no list.                                                                                                                                                                                                      | `draft` `/pm claim 3`             |
+
+A new claude minor gets its own folder of the same captures before it joins `SEND_TESTED_CLAUDE`
+(guard: `../../testedClaude.guard.test.ts`).

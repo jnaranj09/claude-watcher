@@ -33,7 +33,6 @@ import { Button } from '../Button/Button'
 import filterChipStyles from '../FilterChips/FilterChips.module.css'
 import { ManageDialog, useManageDialogContext } from '../ManageDialog/ManageDialog'
 import { Select, type SelectOption } from '../Select/Select'
-import { Switch } from '../Switch/Switch'
 import { TagRowField } from '../TagPicker/TagRowField'
 import { TextArea } from '../TextArea/TextArea'
 import { TextInput } from '../TextInput/TextInput'
@@ -243,12 +242,13 @@ export function MemoryForm({
       />
 
       {item === null ? (
-        <span className={styles.switchRow}>
-          <Switch id={globalId} testId="memory-global" checked={global} onChange={switchGlobal} />
-          <label className={styles.switchLabel} htmlFor={globalId}>
-            {MEMORY_COPY.global}
-          </label>
-        </span>
+        <ManageDialog.SwitchRow
+          id={globalId}
+          testId="memory-global"
+          label={MEMORY_COPY.global}
+          checked={global}
+          onChange={switchGlobal}
+        />
       ) : (
         <>
           <div className={styles.actions}>

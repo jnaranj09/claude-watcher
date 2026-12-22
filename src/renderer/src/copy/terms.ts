@@ -160,5 +160,16 @@ export const HISTORY_TERMS = {
   versionGone: 'That version is no longer in the history.'
 } as const
 
+/** Scripted sessions (spec 2026-12-21, ADR 0005): the template form's two switches and their
+ *  hints, and the board card's band. `Scripted` names the same thing in the form and on the card. */
+export const SCRIPTED_TERMS = {
+  scripted: 'Scripted',
+  scriptedHint:
+    'The API and sessions that can send may type a message into this session, only while its prompt is empty. A draft or a question is never touched.',
+  canSend: 'Can send to sessions',
+  canSendHint: 'This session gets a tool that types a message into a scripted session.',
+  bandTitle: 'Scripted: the API and other sessions can type here'
+} as const
+
 // The phone remote's words live in `src/shared/copy/remoteTerms.ts`, so the phone app shares them.
 export { REMOTE_TERMS } from '../../../shared/copy/remoteTerms'

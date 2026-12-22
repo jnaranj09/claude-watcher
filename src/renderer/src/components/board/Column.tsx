@@ -160,6 +160,7 @@ function EmphasizedSessionCard(props: {
         ? { pendingToolDetail: session.pendingToolDetail }
         : {})}
       {...(session.nameSyncPending === true ? { nameSyncPending: true } : {})}
+      {...(session.scripted === true ? { scripted: true } : {})}
       {...(onActivateCard ? { onActivate: () => onActivateCard(session.id) } : {})}
       {...(onRenameCard ? { onRename: () => onRenameCard(session.id) } : {})}
       {...(onMoveCardToWorkspace

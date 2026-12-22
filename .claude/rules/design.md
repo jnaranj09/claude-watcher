@@ -685,7 +685,9 @@ Reopen the app to try again.`); each dialog says `Could not load <x>.`
   string. `inputRef` for focus-on-open only. `invalid` sets `aria-invalid` (never the only signal).
   Placeholder `--text-secondary`. Same box as Select's `field` — change one, change both.
   `TextInput.test.tsx` fails on any other `.input`/`.search`/`.textField` class. An on/off setting is
-  `components/Switch` (guard in `Settings.test.tsx`); a checkbox that SELECTS things is
+  `components/Switch` (guard in `Settings.test.tsx`); in a Manage form a switch with its word beside
+  it is `ManageDialog.SwitchRow` (`follows` under its field), never a copied row
+  (`ManageDialog.switchRow.test.tsx`); a checkbox that SELECTS things is
   `components/Checkbox` (lit square, 4px corners in every theme, its text `--gap-field` after the
   box), and a radio is `components/Radio` (lit circle in every theme; what it names sits
   `--gap-field` beside it in the caller's `<label>`). Guard for both:

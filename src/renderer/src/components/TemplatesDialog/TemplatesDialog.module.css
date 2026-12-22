@@ -1,6 +1,7 @@
 /* Session templates — what is Templates' own in the Manage dialog: the folder and model rows, the
-   picked path and the list's empty copy. The shell, list rail, form, footer and every button are
-   ManageDialog.module.css (.claude/rules/design.md). */
+   picked path, the list's empty copy, the prompt source and preview, and the switch rows. The
+   shell, list rail, form, footer and every button are ManageDialog.module.css
+   (.claude/rules/design.md). */
 .folderRow,
 .modelRow {
   display: flex;

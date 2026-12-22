@@ -8,13 +8,14 @@ import { sessionsCreateCommand } from './sessionsCreate'
 import { sessionsListCommand } from './sessionsList'
 import { sessionsGetCommand } from './sessionsGet'
 import { sessionsEventsCommand } from './sessionsEvents'
+import { sessionsSendCommand } from './sessionsSend'
 import { workspacesListCommand } from './workspacesList'
 import { templatesListCommand } from './templatesList'
 import { pastSessionsListCommand } from './pastSessionsList'
 import { pastSessionsOpenCommand } from './pastSessionsOpen'
 
 /** Order = the order in the OpenAPI document: create first (the one thing a client comes here to
- *  do), then the two reads, then the stream, then the two catalog reads a caller uses to find a
+ *  do), then the two reads, then the stream, then the send into a scripted card, then the two catalog reads a caller uses to find a
  *  template to create from, then the Past sessions list and its reopen. The ROUTER does not depend on it — it matches the
  *  path and then the method, so `POST /v1/sessions` and `GET /v1/sessions` cannot shadow each
  *  other however they are ordered. */
@@ -23,6 +24,7 @@ export const apiCommands: readonly AnyApiCommand[] = [
   sessionsListCommand,
   sessionsGetCommand,
   sessionsEventsCommand,
+  sessionsSendCommand,
   workspacesListCommand,
   templatesListCommand,
   pastSessionsListCommand,

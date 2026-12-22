@@ -3,6 +3,7 @@
 // already (the desktop door in `ipc/launchFromTemplateIpc.ts`, the phone in `sessionsLaunch.ts`);
 // existence is the store's call.
 import { TEMPLATE_ERROR, type TemplatesStore } from '../persistence/templates'
+import { scriptedFlagsOf } from '../../shared/launch/scriptedFlags'
 import type { LaunchRequest } from './launchSession'
 
 /** `cwdOverride` (the phone's launch folder, already checked by the caller) replaces the template's
@@ -22,6 +23,8 @@ export function resolveTemplateLaunch(
       model: template.model,
       permissionMode: template.permissionMode,
       effort: template.effort
-    }
+    },
+    // Scripted sessions (ADR 0005): the template's flags ride the launch; absent stays absent.
+    ...scriptedFlagsOf(template)
   }
 }

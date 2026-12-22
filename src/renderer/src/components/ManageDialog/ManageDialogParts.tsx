@@ -31,6 +31,7 @@ import { useOverflowEnd } from './useOverflowEnd'
 import { FooterSlotContext } from './footerSlot'
 import styles from './ManageDialog.module.css'
 import { Checkbox } from '../Checkbox/Checkbox'
+import { Switch, type SwitchProps } from '../Switch/Switch'
 import { Button, type ButtonSize } from '../Button/Button'
 import { workspaceTintClass, type WorkspaceTone } from '../WorkspaceTint/workspaceTint'
 import { leavingProps, useLeaving } from '../Presence/leaving'
@@ -428,6 +429,26 @@ export function ManageDialogHint({
     <p className={styles.hint} data-testid={testId}>
       {children}
     </p>
+  )
+}
+
+/** The shell's ONE switch row: a `Switch` with its word beside it, the label naming the switch
+ *  (Templates' `Scripted` and `Can send to sessions`, Memory's `Global`, Goals' `Save to GOALS.md`).
+ *  It starts a field block, at the section gap a `Label` keeps; `follows` puts it at the form's
+ *  field gap, right under the field it belongs to (Goals: under the folder row). Its hint, when it
+ *  has one, is the caller's `Hint` after it. */
+export function ManageDialogSwitchRow({
+  label,
+  follows = false,
+  ...control
+}: SwitchProps & { label: ReactNode; follows?: boolean }): JSX.Element {
+  return (
+    <span className={styles.switchRow} {...(follows ? { 'data-follows': '' } : {})}>
+      <Switch {...control} />
+      <label className={styles.switchLabel} htmlFor={control.id}>
+        {label}
+      </label>
+    </span>
   )
 }
 

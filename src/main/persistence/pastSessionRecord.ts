@@ -1,6 +1,8 @@
 // Past sessions (D-7) — the ONE place a board session becomes an archive record. Field by field,
 // never a spread: `Session` carries prompts, claude's prose and a tool's input, and none of that
 // may reach the history file. The strict PastSessionSchema is the second guard.
+// Scripted sessions (ADR 0005): `scripted` is read off the card; `canSend` is not on a card, so
+// the caller asks main whether this session's launch could send (`launchService.canSendFor`).
 import type { Session } from '../../shared/schemas/session'
 import type { PastSession } from '../../shared/schemas/pastSession'
 import type { RemovalReason } from '../pty/launchRemoval'
@@ -8,7 +10,8 @@ import type { RemovalReason } from '../pty/launchRemoval'
 export function buildPastSessionRecord(
   session: Session,
   endedAt: number,
-  tasksMarkDone = false
+  tasksMarkDone = false,
+  canSend = false
 ): PastSession {
   return {
     id: session.id, // claude's LATEST id — adoptCard re-keys the card on /clear (D-8)
@@ -18,7 +21,9 @@ export function buildPastSessionRecord(
     tagIds: [...session.tagIds],
     launchedAt: session.launchedAt ?? endedAt,
     endedAt,
-    ...(tasksMarkDone ? { tasksMarkDone: true as const } : {})
+    ...(tasksMarkDone ? { tasksMarkDone: true as const } : {}),
+    ...(session.scripted === true ? { scripted: true as const } : {}),
+    ...(canSend ? { canSend: true as const } : {})
   }
 }
 
@@ -49,7 +54,8 @@ export interface PastSessionsWriteSeam {
  * earlier one for `sessionId` instead (D-4: the app's own record only, never claude's files). A
  * null `store` (no store yet) is a no-op either way — never-crash. `couldMarkDone` (could run `mark_task_done` without asking) is asked
  * ONLY for an archive, and the caller runs this BEFORE `dropCardState` revokes the token, so
- * the grant is still readable (`tokens.markDoneFor` outlives a revoke anyway).
+ * the grant is still readable (`tokens.markDoneFor` outlives a revoke anyway). `couldSend` (the
+ * launch carried the template's `canSend`) is asked the same way, only for an archive.
  */
 export function applyRemovalReason(
   reason: RemovalReason,
@@ -57,11 +63,14 @@ export function applyRemovalReason(
   stored: Session | undefined,
   store: PastSessionsWriteSeam | null,
   endedAt: number,
-  couldMarkDone: (sessionId: string) => boolean = () => false
+  couldMarkDone: (sessionId: string) => boolean = () => false,
+  couldSend: (sessionId: string) => boolean = () => false
 ): void {
   if (reason === 'archive') {
     if (stored !== undefined) {
-      store?.archive(buildPastSessionRecord(stored, endedAt, couldMarkDone(stored.id)))
+      store?.archive(
+        buildPastSessionRecord(stored, endedAt, couldMarkDone(stored.id), couldSend(stored.id))
+      )
     }
   } else {
     store?.remove(sessionId)

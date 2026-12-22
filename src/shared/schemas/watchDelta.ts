@@ -54,7 +54,9 @@ export const EnrichedSessionUpdatedSchema = z.object({
   nameSyncPending: z.boolean().optional(),
   /** Session filters (spec 2026-10-16) — epoch millis the launch was registered; absent for a
    *  session with no launch record. The board's Launched filter reads it. */
-  launchedAt: z.number().int().nonnegative().optional()
+  launchedAt: z.number().int().nonnegative().optional(),
+  /** Scripted sessions (ADR 0005) — drives the card's Scripted band; absent = off. */
+  scripted: z.literal(true).optional()
 })
 
 /**

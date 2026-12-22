@@ -1,9 +1,10 @@
 // What one spawn adds to the claude command and its env from goals (`goals/goalLaunch.ts`),
-// memory (`memory/memoryLaunch.ts`) and files (`files/filesLaunch.ts`) together. claude takes ONE
+// memory (`memory/memoryLaunch.ts`), files (`files/filesLaunch.ts`) and sessions
+// (`send/sessionsLaunch.ts`) together. claude takes ONE
 // `--append-system-prompt`, and one `--mcp-config` flag followed by a file per server (probed on
 // claude 2.1.322: both servers connect), so they are joined here: the question nudge, the task
 // block, then the memory index (which leaves out the tasks the block lists); the goals file first,
-// then memory's, then files'; one comma-joined `--allowedTools` in the same order; the mod
+// then memory's, then files', then sessions'; one comma-joined `--allowedTools` in the same order; the mod
 // folders, the bridge mod's first, then the memory mod's (a session given it), one `--plugin-dir`
 // each; the files part's extra folders (the uploads folder; `claudeSpawnCommand` puts them in the hook
 // settings file, else on `--add-dir`). The child env is the
@@ -18,6 +19,7 @@ import { joinSystemPrompt } from '../goals/goalPrompt'
 import type { GoalSpawnExtras } from '../goals/goalLaunch'
 import type { MemorySpawnExtras } from '../memory/memoryLaunch'
 import type { FilesSpawnExtras } from '../files/filesLaunch'
+import type { SessionsSpawnExtras } from '../send/sessionsLaunch'
 
 type SpawnCommandFields = Pick<
   ClaudeCommandSpec,
@@ -39,14 +41,13 @@ function spawnCommandFields(
   goal: GoalSpawnExtras,
   memory: MemorySpawnExtras,
   files: FilesSpawnExtras | undefined,
+  sessions: SessionsSpawnExtras | undefined,
   bridgePluginDir: string | null
 ): SpawnCommandFields {
-  const paths = [goal.mcpConfigPath, memory.mcpConfigPath, files?.mcpConfigPath ?? null].filter(
-    (p): p is string => p !== null
-  )
-  const tools = [goal.allowedTools, memory.allowedTools, files?.allowedTools ?? null].filter(
-    (t): t is string => t !== null
-  )
+  // Each server's part in order; a part the app does not give is left out.
+  const parts = [goal, memory, files, sessions].filter((part) => part !== undefined)
+  const paths = parts.map((part) => part.mcpConfigPath).filter((p): p is string => p !== null)
+  const tools = parts.map((part) => part.allowedTools).filter((t): t is string => t !== null)
   return {
     appendSystemPrompt: joinSystemPrompt(
       QUESTION_FORMAT_PROMPT,
@@ -63,7 +64,7 @@ function spawnCommandFields(
 
 /** Asks memory for the launch's folder and workspace (main's active one when the launch names
  *  none), leaving out of its index the tasks the goal block already lists, then joins it with
- *  goals and the files part. `env` is not changed: the result holds a new one, with the
+ *  goals, the files part and the sessions part. `env` is not changed: the result holds a new one, with the
  *  auto memory choice last (it is the operator's setting, so nothing before it wins). */
 export function spawnExtras(input: {
   goal: GoalSpawnExtras
@@ -81,6 +82,8 @@ export function spawnExtras(input: {
   bridgePluginDir: string | null
   /** The files part (`filesSpawnExtras`), or absent when the app gives none. */
   files?: FilesSpawnExtras | undefined
+  /** The sessions part (`sessionsSpawnExtras`), or absent when the app gives none. */
+  sessions?: SessionsSpawnExtras | undefined
 }): { fields: SpawnCommandFields; env: Record<string, string> } {
   const { goal, launch } = input
   const memory = input.memory({
@@ -89,7 +92,7 @@ export function spawnExtras(input: {
     excludeTaskIds: goal.taskIds
   })
   return {
-    fields: spawnCommandFields(goal, memory, input.files, input.bridgePluginDir),
+    fields: spawnCommandFields(goal, memory, input.files, input.sessions, input.bridgePluginDir),
     env: { ...input.env, ...memory.env, ...AUTO_MEMORY_ENV[input.autoMemory] }
   }
 }

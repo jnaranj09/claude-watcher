@@ -211,6 +211,7 @@ export function makeFakeContext(over: Partial<FakeContextSeed> = {}): {
         return over.pastTagOutcome ?? notFound
       }
     },
+    sendToSession: () => Promise.resolve({ ok: false, code: 'session_not_found' }),
     now: () => 1000,
     spawnTimeoutMs: 50,
     log: (m) => log.push(m)

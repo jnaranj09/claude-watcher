@@ -37,6 +37,7 @@ import { createPty as defaultCreatePty } from './ptyFactory'
 import type { FlowControlOptions } from './flowControl'
 import { createTerminalMirror, MIRROR_SCROLLBACK, type TerminalMirror } from './terminalMirror'
 import { createWindowSink, type Sink, type WindowSink } from './terminalSinks'
+import type { ScreenRead } from '../send/screenRead'
 import type {
   TerminalPortMainMessage,
   TerminalPortRendererMessage
@@ -106,15 +107,21 @@ export interface TerminalManagerOptions {
   /**
    * Observe terminal INPUT on its way to the pty, before it is written.
    *
-   * The one consumer is the Escape-interrupt detector: interrupting a claude turn fires
+   * Two consumers, both wired in `terminalInputHooks` (ipc/terminalEvents.ts). The key
+   * router, mainly for the Escape-interrupt detector: interrupting a claude turn fires
    * no hook and (when interrupted early) leaves no transcript trace, so the keypress the
-   * app is already forwarding is the only evidence the session went idle. Purely an
+   * app is already forwarding is the only evidence the session went idle (it reads
+   * permission-prompt answers too). And the operator-input recorder, which notes when the
+   * operator last typed. `writeSend` bypasses this observer. Purely an
    * observer — it cannot alter or block the write, and a throw from it is swallowed so a
    * consumer fault can never break typing. NEVER log `data` (it is what the operator is
    * typing). [pty/interruptKey.ts] `source` is the screen the key came from (a window sink:
    * `desktop`); it only labels the metric line `code=permission_answered_key`.
    */
   onInput?: (terminalId: string, data: string, source: InputSource) => void
+  /** A terminal is gone, by any path (its pty exited, `stop`, `destroyAll`). Fires once per spawn;
+   *  a throw from it is logged by code. */
+  onEnded?: (terminalId: string) => void
   /** The phone's current view (the hub's remote viewer), read at call time. The size owner is
    *  derived from it (spec §4). Absent: the desktop always owns. */
   remoteView?: () => RemoteView
@@ -174,6 +181,15 @@ export interface TerminalManager {
    *  the same input path a window's keystrokes take, so the observer (`onInput`) sees it labelled
    *  with `source`. False for an unknown terminal (nothing is written). NEVER log `data`. */
   input(terminalId: string, data: string, source: InputSource): boolean
+  /** The guarded send's writer: `data` goes to the pty WITHOUT the `onInput` observer, so its Enter
+   *  is never read as an approval or interrupt key, nor as an operator write. False for an unknown
+   *  or ended terminal, or a write that failed. NEVER log `data`. */
+  writeSend(terminalId: string, data: string): boolean
+  /** The guarded send's screen read: once the terminal's mirror has parsed every chunk written
+   *  before this call, `cb(mirror.readScreen())`. `cb(null)` for an unknown or ended terminal (a
+   *  mirror disposed while it waited answers null too). The caller decides and writes inside `cb`,
+   *  with no await between the read and the write. */
+  readScreen(terminalId: string, cb: (screen: ScreenRead | null) => void): void
   /** Give every remote sink of the terminal whose socket has drained below the low mark a fresh
    *  snapshot (`code=remote_sink_resync`). The remote server calls it while a sink is stalled: a
    *  quiet pty sends no chunk to notice the drain. No-op for an unknown terminal. */
@@ -306,6 +322,11 @@ export function createTerminalManager(options: TerminalManagerOptions): Terminal
       live.pty.kill()
     } catch {
       log('[c9watch][term] code=pty_kill_failed')
+    }
+    try {
+      options.onEnded?.(terminalId)
+    } catch {
+      log('[claude-watcher][term] code=ended_observer_failed')
     }
   }
 
@@ -559,6 +580,27 @@ export function createTerminalManager(options: TerminalManagerOptions): Terminal
     return true
   }
 
+  function writeSend(terminalId: string, data: string): boolean {
+    const live = terminals.get(terminalId)
+    if (live === undefined || live.destroyed) return false
+    try {
+      live.pty.write(data)
+      return true
+    } catch {
+      log('[claude-watcher][term] code=pty_write_failed')
+      return false
+    }
+  }
+
+  function readScreen(terminalId: string, cb: (screen: ScreenRead | null) => void): void {
+    const live = terminals.get(terminalId)
+    if (live === undefined || live.destroyed) {
+      cb(null)
+      return
+    }
+    live.mirror.flush(() => cb(live.mirror.readScreen()))
+  }
+
   function pollSinks(terminalId: string): void {
     const live = terminals.get(terminalId)
     if (live === undefined || live.destroyed) return
@@ -694,6 +736,8 @@ export function createTerminalManager(options: TerminalManagerOptions): Terminal
     attach,
     attachSink,
     input,
+    writeSend,
+    readScreen,
     pollSinks,
     detach,
     open,

@@ -94,6 +94,9 @@ export const SessionSchema = z
      *  the watch delta for the board's Launched filter (spec 2026-10-16). Optional: an older
      *  stored session has none. */
     launchedAt: z.number().int().nonnegative().optional(),
+    /** Scripted sessions (ADR 0005) — present and true when a send may type into this card.
+     *  Absent = off. */
+    scripted: z.literal(true).optional(),
     // --- full shape (safe to mark optional) ---
     firstPrompt: z.string().optional(),
     latestMessage: z.string().optional(),

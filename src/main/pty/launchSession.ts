@@ -18,6 +18,7 @@ import { randomUUID } from 'node:crypto'
 import type { LaunchedSet } from './launchedSet'
 import type { EffortLevel, PermissionMode } from '../../shared/schemas/template'
 import type { GoalLaunch } from '../goals/goalLaunch'
+import { scriptedFlagsOf, type ScriptedFlags } from '../../shared/launch/scriptedFlags'
 
 /** Session templates — the three claude flags a launch may carry. Nullable, never undefined. */
 export interface ClaudeLaunchFlags {
@@ -64,6 +65,13 @@ export interface LaunchRequest {
    *  goal a planner plans). Omitted/null ⇒ a launch that is not from tasks. Rides the durable
    *  override, so a Reopen starts claude with the same tasks. */
   goalLaunch?: GoalLaunch | null
+  /** Scripted sessions (ADR 0005) — the template's `scripted`: a send may type into this card.
+   *  Omitted ⇒ off (the one "off" form). Rides the durable override, so the card stays scripted
+   *  across a Reopen; a Resume reads it back off the Past record. */
+  scripted?: true
+  /** Scripted sessions — the template's `canSend`: this session may send to scripted ones. Rides
+   *  the durable override and is passed to EVERY spawn of the terminal (R12). Omitted ⇒ off. */
+  canSend?: true
 }
 
 /** The per-terminal launch recipe, set once at launch and read on EVERY spawn of that terminal. */
@@ -85,6 +93,12 @@ export interface LaunchOverride {
   resume: { sessionId: string; tagIds: string[] } | null
   /** Goals — the launch's goal tasks, or null. Durable like `cwd`. */
   goalLaunch: GoalLaunch | null
+  /** Scripted sessions — the launch's `scripted`, stamped on every card a spawn synthesizes.
+   *  Absent = off. */
+  scripted?: true
+  /** Scripted sessions (R10) — the launch's `canSend`, read on every spawn (first, Reopen,
+   *  resume) and handed to the spawn factory. Absent = off. */
+  canSend?: true
   /** Past sessions (D-3) — the session id this terminal was LAST bound to: written by every
    *  `mintSpawn`, moved by `rebind` (`/clear`), and — unlike the binding — never cleared by
    *  `unbind`. It is what a Delete on a pane whose claude already exited reaches: that exit
@@ -137,6 +151,9 @@ export interface MintedLaunchSpawn {
   /** Past sessions — the override's resume decision, read back verbatim. Null for a normal
    *  launch; set for a resume (the exact session id + the record's surviving tags). */
   resume: { sessionId: string; tagIds: string[] } | null
+  /** Scripted sessions — the override's `scripted`, read back like `templateId` so
+   *  `buildLaunchedSession` can stamp the card. Absent = off. */
+  scripted?: true
 }
 
 export interface LaunchServiceOptions {
@@ -181,7 +198,10 @@ export interface LaunchServiceOptions {
    *
    *  Memory: `launch` is the override's folder and the workspace it names (null = main's active
    *  workspace at spawn, which the factory resolves), so the factory can give the session the
-   *  memory index for that folder (`memorySpawnExtras`, memory/memoryLaunch.ts). */
+   *  memory index for that folder (`memorySpawnExtras`, memory/memoryLaunch.ts).
+   *
+   *  Scripted sessions (R12): `canSend` is the override's `canSend` (false when absent), read on
+   *  EVERY spawn (first, Reopen, resume), so a Reopen keeps the right to send. */
   spawn: (
     sessionId: string,
     displayName: string,
@@ -190,7 +210,8 @@ export interface LaunchServiceOptions {
     resume: boolean,
     goalLaunch: GoalLaunch | null,
     previousSessionId: string | null,
-    launch: { cwd: string; workspaceId: string | null }
+    launch: { cwd: string; workspaceId: string | null },
+    canSend: boolean
   ) => { file: string; args?: string[]; env?: Record<string, string> }
   /** Mint a fresh opaque terminalId per launch (NOT the session id, NOT a pid — F6). Injected
    *  for deterministic tests; defaults to a crypto-random id in main. */
@@ -279,6 +300,17 @@ export interface LaunchService {
    *  per-process adoption proof (hooks/sessionRebind.ts `claimByProcess`): when an unknown id
    *  posts a hook, each launched terminal's process tree is asked whether it now runs that id. */
   bindings(): ReadonlyArray<{ terminalId: string; sessionId: string }>
+  /** Scripted sessions — did the launch running `sessionId` carry `canSend`? The terminal the id
+   *  is bound to now answers; with no binding (a pty exit consumed it before the archive asks),
+   *  the newest launch whose `lastSessionId` it is (moved by `rebind` on `/clear`, never cleared
+   *  by `unbind`). False for an id no launch ran. */
+  canSendFor(sessionId: string): boolean
+}
+
+/** The `scripted` half of the flags (a card carries no `canSend`). */
+function pickScripted(source: ScriptedFlags): { scripted?: true } {
+  const { scripted } = scriptedFlagsOf(source)
+  return scripted === undefined ? {} : { scripted }
 }
 
 let idCounter = 0
@@ -354,6 +386,8 @@ export function createLaunchService(options: LaunchServiceOptions): LaunchServic
           ? { sessionId: req.resumeSessionId, tagIds: [...(req.tagIds ?? [])] }
           : null,
       goalLaunch: req.goalLaunch ?? null,
+      // Scripted sessions — absent stays absent (one "off" form), read on every spawn.
+      ...scriptedFlagsOf(req),
       lastSessionId: null // nothing spawned yet — mintSpawn writes it
     })
     return { terminalId }
@@ -396,7 +430,9 @@ export function createLaunchService(options: LaunchServiceOptions): LaunchServic
       override.resume !== null,
       override.goalLaunch,
       override.lastSessionId,
-      { cwd: override.cwd, workspaceId: override.workspaceId }
+      { cwd: override.cwd, workspaceId: override.workspaceId },
+      // Scripted sessions (R12): every spawn of this terminal, a Reopen and a resume too.
+      override.canSend === true
     )
     const spawn: LaunchSpawnConfig = {
       file: base.file,
@@ -433,7 +469,9 @@ export function createLaunchService(options: LaunchServiceOptions): LaunchServic
       initialPrompt,
       workspaceId: override.workspaceId,
       launchedAt: override.launchedAt,
-      resume: override.resume
+      resume: override.resume,
+      // Scripted sessions — the card's flag only; `canSend` went to the factory above.
+      ...pickScripted(override)
     }
   }
 
@@ -503,6 +541,18 @@ export function createLaunchService(options: LaunchServiceOptions): LaunchServic
     return [...bindings].map(([terminalId, sessionId]) => ({ terminalId, sessionId }))
   }
 
+  function canSendFor(sessionId: string): boolean {
+    // The terminal the id is bound to now wins; else (a pty exit unbound it) the NEWEST launch
+    // whose last id it is (a Map keeps insertion order). Bounded by this run's launches.
+    const bound = terminalIdFor(sessionId)
+    if (bound !== null) return overrides.get(bound)?.canSend === true
+    let newest: LaunchOverride | undefined
+    for (const override of overrides.values()) {
+      if (override.lastSessionId === sessionId) newest = override
+    }
+    return newest?.canSend === true
+  }
+
   return {
     launch,
     peekSpawnOverride,
@@ -512,6 +562,7 @@ export function createLaunchService(options: LaunchServiceOptions): LaunchServic
     terminalIdFor,
     rebind,
     unbind,
-    bindings: listBindings
+    bindings: listBindings,
+    canSendFor
   }
 }

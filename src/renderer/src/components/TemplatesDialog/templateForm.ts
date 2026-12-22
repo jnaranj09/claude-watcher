@@ -65,6 +65,24 @@ export interface TemplateDraft {
   promptSource: PromptSource
   /** The picked shortcut; null while nothing is picked (or the saved link is broken). */
   promptShortcutId: string | null
+  /** Scripted sessions (ADR 0005): the two switches. Present (`true`) only while the switch is
+   *  on, absent when off: the same one "off" form the template schema has, so Save copies them. */
+  scripted?: true
+  canSend?: true
+}
+
+export type ScriptedFlag = 'scripted' | 'canSend'
+
+/** The draft with one scripted switch turned on (the key, `true`) or off (the key removed). */
+export function withScriptedFlag(
+  draft: TemplateDraft,
+  flag: ScriptedFlag,
+  on: boolean
+): TemplateDraft {
+  const next = { ...draft }
+  if (on) next[flag] = true
+  else delete next[flag]
+  return next
 }
 
 export type PromptSource = 'inline' | 'shortcut'
@@ -189,7 +207,9 @@ export function toDraft(template: Template, shortcuts: readonly Shortcut[] = [])
       template.promptShortcutId !== null &&
       resolveTemplatePrompt(template, shortcuts).kind === 'ready'
         ? template.promptShortcutId
-        : null
+        : null,
+    ...(template.scripted === true ? { scripted: true as const } : {}),
+    ...(template.canSend === true ? { canSend: true as const } : {})
   }
 }
 
@@ -311,7 +331,11 @@ export function validateDraft(
     // reasoning as workspaceId: main's save() replaces the whole row, so these always ship.
     initialPrompt: prompt,
     params,
-    promptShortcutId: picked === undefined ? null : picked.id
+    promptShortcutId: picked === undefined ? null : picked.id,
+    // Scripted sessions — a key only when its switch is on: absent is the one "off" form, and
+    // main's save() replaces the whole row, so leaving a key out is what turns it off.
+    ...(draft.scripted === true ? { scripted: true as const } : {}),
+    ...(draft.canSend === true ? { canSend: true as const } : {})
   }
   const parsed = TemplateSaveSchema.safeParse(candidate)
   if (parsed.success) return { ok: true, request: parsed.data }
@@ -345,7 +369,9 @@ function normalize(d: TemplateDraft): string {
     d.initialPrompt,
     d.params,
     d.promptSource,
-    d.promptShortcutId
+    d.promptShortcutId,
+    d.scripted === true,
+    d.canSend === true
   ])
 }
 

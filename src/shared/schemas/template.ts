@@ -150,6 +150,11 @@ const TemplateObjectSchema = z.object({
   // for the SAME backward-compat reason as `effort`: an older file has no key. Never bump the
   // version.
   promptShortcutId: ShortcutIdSchema.nullable().default(null),
+  // Scripted sessions (ADR 0005). `scripted`: a send may type into this template's cards.
+  // `canSend`: its cards may send to scripted ones. Absent = off, so there is one "off" form and
+  // an older file loads unchanged. Never bump the version.
+  scripted: z.literal(true).optional(),
+  canSend: z.literal(true).optional(),
   // Favorites — additive with `.default(false)` for the SAME backward-compat reason as `effort`:
   // an older file has no key and must still load. Never bump the version. Not in the save arg:
   // only `templates:set-favorite` changes it, so a form Save can never reset a pin.

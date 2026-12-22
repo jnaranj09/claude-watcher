@@ -9,6 +9,7 @@
 // `serialize()` the screen as of that moment (the snapshot invariant, §3).
 import { Terminal } from '@xterm/headless'
 import { SerializeAddon } from '@xterm/addon-serialize'
+import type { ScreenCell, ScreenRead } from '../send/screenRead'
 
 /** Lines kept above the screen. Spec Constants: 1,000, lowered to 500 by the step 4 measurement
  *  (10 mirrors at 1,000 lines cost about 50 MB of RSS, the ceiling; at 500, about 28 MB). */
@@ -26,6 +27,10 @@ export interface TerminalMirror {
   /** The current screen and scrollback as bytes a terminal of the same size can replay. `''` after
    *  `dispose`. Call it from a `flush` callback. */
   serialize(): string
+  /** The viewport of the active buffer as cells (character + dim flag), the cursor and whether it
+   *  is hidden: what the guarded send's input-line reader reads (spec 2026-12-21). `null` after
+   *  `dispose`. Call it from a `flush` callback. */
+  readScreen(): ScreenRead | null
   /** Free the parser. Idempotent. */
   dispose(): void
 }
@@ -81,6 +86,30 @@ export function createTerminalMirror(
     serialize() {
       if (disposed) return ''
       return serializer.serialize() + (cursorHidden ? '\x1b[?25l' : '')
+    },
+    readScreen() {
+      if (disposed) return null
+      const buffer = term.buffer.active
+      const rows: ScreenCell[][] = []
+      for (let y = 0; y < term.rows; y++) {
+        const line = buffer.getLine(buffer.viewportY + y)
+        const row: ScreenCell[] = []
+        for (let x = 0; x < term.cols; x++) {
+          const cell = line?.getCell(x)
+          // An empty cell reads as a space; the second column of a wide character (width 0) as ''.
+          const ch = cell === undefined ? ' ' : cell.getWidth() === 0 ? '' : cell.getChars() || ' '
+          row.push({ ch, dim: (cell?.isDim() ?? 0) !== 0 })
+        }
+        rows.push(row)
+      }
+      return {
+        rows,
+        // `cursorY` counts from the bottom page (`baseY`); the rows count from `viewportY`.
+        cursorRow: buffer.baseY + buffer.cursorY - buffer.viewportY,
+        cursorCol: buffer.cursorX,
+        cursorHidden,
+        cols: term.cols
+      }
     },
     dispose() {
       if (disposed) return

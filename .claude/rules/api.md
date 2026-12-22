@@ -12,7 +12,8 @@ a webhook) can create a card and watch it. OFF by default (`settings.apiEnabled`
 
 **A CONTROL surface, not a content one:** a caller can run a prompt the operator wrote and read
 STATE — never prompts, assistant prose or tool input. Config (workspaces, templates incl. their
-resolved prompt and a linked shortcut's text) is readable; session content never is.
+resolved prompt and a linked shortcut's text) is readable; session content never is. One exception
+takes caller text IN, never out: `sessions.send`, into a `Scripted` card (ADR 0005).
 
 - A second, separate remote server (`src/main/remote/`: Tailscale address only, device token) is
   allowed; HTTP `/v1` rules below are unchanged. Its commands are their own list, `remoteCommands`
@@ -101,8 +102,19 @@ export const sessionsGetCommand = defineCommand({
   R25) → 503 `hooks_unavailable` (`ctx.hooksListening()`, SEC-6) → 400 `template_workspace_gone`. A create needs no window (main owns the pty); `no_window` only without a hub (SMOKE).
 - **Wire session is STATE ONLY** (`apiSession.ts` → `.strict()` `ApiSessionSchema`): `id`,
   `sessionName`, `status`, `column`, `enteredColumnAt`, `workspaceId`, `tagIds`, `projectPath`,
-  `pendingToolName`. A new `Session` field DROPS the frame (`code=session_projection_failed`)
+  `pendingToolName`, and `scripted` (only when on). A new `Session` field DROPS the frame (`code=session_projection_failed`)
   rather than leaking.
+- **Send** (`POST /v1/sessions/{id}/messages`, `sessions.send`, ADR 0005): body `{ text }`
+  (`SendTextSchema`: one line, 1–500), 202 `{ sent: true }`. The only route that takes caller text,
+  and only for a `Scripted` card. No pre-check of its own: it calls `ctx.sendToSession`, the ONE
+  guarded send core (`src/main/send/`, shared with the `send_to_session` MCP tool), and maps the
+  code: 404 `session_not_found`, 403 `session_not_scripted` (the only 403), 409 for the rest
+  (`session_not_live`, `input_not_ready`, `input_has_draft`, `input_recent`, `send_in_progress`,
+  `send_not_confirmed` are retryable; `send_left_in_box` and `claude_untested`, which also means an
+  unreadable claude version, are not). A bad body is 400 with the path. The text is never logged or
+  echoed. No window needed; it never takes the view. Sensor:
+  `src/main/api/commands/sessionsSend.test.ts`, `src/main/send/oneInstance.test.ts`,
+  `src/main/send/sendDoors.invariant.test.ts`, `src/main/send/sendNoEcho.invariant.test.ts`.
 - **Past sessions** (`GET /v1/past-sessions`, `POST /v1/past-sessions/{id}/open`, ids `past.list` /
   `past.open` like the phone's): one selection and one Open answer for both doors,
   `api/pastSessions.ts` (`selectPastSessions`, `openPastSessionForCaller`); each door keeps only its
@@ -178,6 +190,9 @@ instead tolerates EADDRINUSE.)
   claude's prompt. The caller still never reaches a flag (leading-dash guard, ` -- `), and the
   operator chose it. Threat row T-A6. Main accepts a blank Any text value; the desktop and phone
   forms refuse one (messages only, main decides).
+- **A send is a real prompt:** the token holder can run any prompt, or a slash command with an
+  argument, in a `Scripted` card (ADR 0005). The operator turns the switch on per template. Threat
+  row T-A8 (the MCP door: T-A9). Sensor: `src/main/send/sendDoors.invariant.test.ts`.
 - **No rate limit:** each create is a real claude. First thing to add if the token leaves the box.
 - **`overrides` map grows per create** (504s too): recipes are what Reopen re-spawns from; fix with
   a rate limit, not by clearing recipes.
@@ -190,9 +205,10 @@ already opened in claude once.
 
 ## Don't
 
-- Don't accept caller prose (no free-text `prompt` field — that is RCE behind one token).
+- Don't accept caller prose (no free-text `prompt` field — that is RCE behind one token). The one
+  owner-approved exception is `sessions.send` into a `Scripted` card (ADR 0005); add no other.
 - Don't run a regex before the length check; don't anchor by hand (`compileParamPattern` compiles
   standalone first — `a)|(.*` escapes naive anchors).
-- Don't add a third listener to this API (the MCP paths `/mcp/goals`, `/mcp/memory` and `/mcp/files` and the memory mod's `/mod/memory/*` live on the :9279 hook listener, not here); don't bind `0.0.0.0` or make the host a setting; don't add CORS.
+- Don't add a third listener to this API (the MCP paths `/mcp/goals`, `/mcp/memory`, `/mcp/files` and `/mcp/sessions` and the memory mod's `/mod/memory/*` live on the :9279 hook listener, not here); don't bind `0.0.0.0` or make the host a setting; don't add CORS.
 - Don't widen `ApiSession` with content; don't drop `.strict()` from `api.ts` schemas.
 - Don't return an unvalidated 200; don't pass `writeError` a runtime value.

@@ -62,6 +62,12 @@ useEffect(() => {
   that never acks pauses the pty, so a sink whose port closes is dropped. Never kill a session pty
   or archive a card from an unmount. Sensor: `src/main/pty/terminalManager.attach.test.ts`,
   `src/main/ipc/terminalOpenCases.test.ts`.
+- **A scripted send writes past the input observer** (`terminalManager.writeSend`): its Enter is
+  never an approval or interrupt key, nor an operator write. Every other write goes through
+  `onInput` (`terminalInputHooks`), which notes the time in `pty/operatorInput.ts` (memory only,
+  never the bytes; a chunk that is exactly a focus report, `ESC[I` / `ESC[O`, is not counted;
+  `onEnded` drops the entry). Sensor: `src/main/pty/terminalManager.writeSend.test.ts`,
+  `src/main/ipc/terminalEvents.operatorInput.test.ts`.
 - **A reload gets its board and terminals back from main.** On every load of the page the window's
   view (`hub/windowView.ts`) sends `CH.watchSnapshot` (the cards and the live session terminals,
   with label, workspace and session binding), then `CH.watchStatus`; a crashed renderer is
@@ -97,6 +103,11 @@ useEffect(() => {
   `src/main/pty/terminalSinks.test.ts`, `src/main/pty/terminalMirror.test.ts`,
   `src/renderer/src/terminal/EmbeddedTerminal.snapshot.test.tsx`,
   `tests/e2e/reloadKeepsTerminals.e2e.ts`.
+- **The mirror is also read as cells.** `readScreen()` gives the viewport of the active buffer
+  (character + dim flag per cell), the cursor and `cursorHidden` (`null` after `dispose`); call it
+  from a `flush` callback. The scripted send's input-line reader (`send/inputLine.ts`) reads it;
+  the reader is tested on real claude captures in `send/__fixtures__/<major.minor>/`. Sensor:
+  `src/main/pty/terminalMirror.readScreen.test.ts`, `src/main/send/inputLine.test.ts`.
 - **Size ownership: the phone owns a pty's size while it views that terminal.** The owner is derived
   in main from the hub's remote viewer (`hub.setRemoteViewer`, spec 2026-11-25 §4): the phone while
   the viewer's terminal is this one (its cols×rows), the desktop otherwise. `CH.terminalResize`

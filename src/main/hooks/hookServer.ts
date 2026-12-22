@@ -43,7 +43,7 @@ import {
 import { buildHookResponseBody } from './hookResponse'
 import { channelAllows, parseChannelPath, type HookGrant } from './hookChannel'
 import type { BoundaryErrorRecord } from '../c9watch/reducer'
-import type { McpRoute } from '../mcp/mcpEndpoint'
+import type { JsonRpcResponse, McpRoute } from '../mcp/mcpEndpoint'
 import { hasOriginHeader } from '../net/requestGuards'
 
 /** A token route's answer: 200 with its JSON body, or 400 whose path and code the server logs as a
@@ -63,14 +63,39 @@ export interface TokenRoute {
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const
 
+/** Writes one response. */
+type Respond = (res: ServerResponse) => void
+
 /** An MCP route or a token route, as the request handler drives it: `area` names its log lines
  *  (`route=<area> code=unauthorized`, `code=<area>_handler_error`); a handler's result writes the
  *  response. The handler turns its answer into JSON before it returns, so an answer that cannot
- *  be serialised throws inside the request's `try` (500), never while the response is written. */
+ *  be serialised throws inside the request's `try` (500), never while the response is written.
+ *  An MCP tool that answers later (the sessions server's send) gives a promise of the writer;
+ *  its rejection is a 500 like a throw. */
 interface BearerRoute {
   area: 'mcp' | 'mod_memory'
-  open(authorization: string | undefined): ((body: unknown) => (res: ServerResponse) => void) | null
+  open(authorization: string | undefined): ((body: unknown) => Respond | Promise<Respond>) | null
   log(line: string): void
+}
+
+/** The writer for one MCP response: 202 and no body for a notification. */
+function mcpRespond(response: JsonRpcResponse | null): Respond {
+  const json = response === null ? null : JSON.stringify(response)
+  return (res) => {
+    if (json === null) res.writeHead(202).end()
+    else res.writeHead(200, JSON_HEADERS).end(json)
+  }
+}
+
+/** Writes a bearer handler's answer: now, or once a tool that answers later settles; a rejection
+ *  goes to `failed` (a 500, like a throw). */
+function writeBearerAnswer(
+  respond: Respond | Promise<Respond>,
+  res: ServerResponse,
+  failed: () => void
+): void {
+  if (respond instanceof Promise) respond.then((r) => r(res)).catch(failed)
+  else respond(res)
 }
 
 function fromMcpRoute(route: McpRoute): BearerRoute {
@@ -81,12 +106,7 @@ function fromMcpRoute(route: McpRoute): BearerRoute {
       if (handle === null) return null
       return (body) => {
         const response = handle(body)
-        // A notification gets 202 and no body.
-        const json = response === null ? null : JSON.stringify(response)
-        return (res) => {
-          if (json === null) res.writeHead(202).end()
-          else res.writeHead(200, JSON_HEADERS).end(json)
-        }
+        return response instanceof Promise ? response.then(mcpRespond) : mcpRespond(response)
       }
     },
     log: (line) => route.log(line)
@@ -313,15 +333,18 @@ export function createHookServer(options: HookServerOptions): HookServer {
           res.writeHead(401).end()
           return
         }
-        let respond: (r: ServerResponse) => void
+        const handlerFailed = (): void => {
+          bearer.log(`route=${bearer.area} code=${bearer.area}_handler_error`)
+          if (!res.headersSent) res.writeHead(500).end()
+        }
+        let respond: Respond | Promise<Respond>
         try {
           respond = live(parsed)
         } catch {
-          bearer.log(`route=${bearer.area} code=${bearer.area}_handler_error`)
-          res.writeHead(500).end()
+          handlerFailed()
           return
         }
-        respond(res)
+        writeBearerAnswer(respond, res, handlerFailed)
         return
       }
 

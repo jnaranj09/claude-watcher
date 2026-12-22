@@ -27,10 +27,11 @@ import { removeBoundSession } from '../pty/launchRemoval'
 // shellCompanion.test.ts). The four-case open decision is terminalOpenCases.ts.
 import { isOrphanCompanionId, type ShellCompanionRegistry } from '../pty/shellCompanion'
 import { buildPtyEnv } from '../pty/ptyEnv'
+import type { OperatorInput } from '../pty/operatorInput'
 import type { OrphanRegistry } from '../hooks/sessionRebind'
 import type { SessionHub } from '../hub/sessionHub'
 import type { TrustedIpc } from './trustedIpc'
-import { handleTerminalExit, routeTerminalInput, sizeOwnerReplay } from './terminalEvents'
+import { handleTerminalExit, sizeOwnerReplay, terminalInputHooks } from './terminalEvents'
 import {
   openTerminalCase,
   type TerminalOpenDeps,
@@ -50,6 +51,8 @@ export interface TerminalIpcDeps {
   getTerminalManager: () => TerminalManager | null
   getLaunchService: () => LaunchService | null
   getShellCompanions: () => ShellCompanionRegistry | null
+  /** When the operator last typed into each terminal; the terminal events feed it. */
+  operatorInput: Pick<OperatorInput, 'note' | 'drop'>
 }
 
 // Story 3.1 (FR-10) — adapt an Electron `MessagePortMain` (the MAIN end, port1) to the
@@ -104,7 +107,8 @@ export function registerTerminalIpc(deps: TerminalIpcDeps): TerminalManager {
     orphanRegistry,
     getTerminalManager,
     getLaunchService,
-    getShellCompanions
+    getShellCompanions,
+    operatorInput
   } = deps
   // Dead-pane push (validate at source): a malformed exit never crosses the seam. `send` is the
   // target: the attached window, or the opening webContents. UX-10 — the signal (when one ended it)
@@ -163,8 +167,8 @@ export function registerTerminalIpc(deps: TerminalIpcDeps): TerminalManager {
   const manager = createTerminalManager({
     spawnDefaults: { file: SHELL, cwd: os.homedir(), env: buildPtyEnv() },
     // ESCAPE / CTRL+C = INTERRUPT and permission-prompt answers: `routeTerminalInput` (why, and
-    // what the board does about it).
-    onInput: (terminalId, data, source) => routeTerminalInput(getHub(), terminalId, data, source),
+    // what the board does about it). Also feeds the operator-input recorder.
+    ...terminalInputHooks(operatorInput, getHub),
     onExit: (terminalId, exitCode, signal) =>
       handleTerminalExit(terminalId, exitCode, signal, {
         clearOrphan: (id) => orphanRegistry.clear(id),

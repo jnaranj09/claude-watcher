@@ -223,9 +223,12 @@ button[data-variant][data-lit]:hover:not(:disabled) {
 /* ── Cards: radius 8, a 3 px status edge on the left only. Working and idle sit sunk with no
    shadow; needs-you is white and lifted by its shadow, never by a colour. ── */
 [data-glass='card'] {
-  border-radius: var(--rounded-lg);
-  padding: 14px 16px;
-  gap: 8px;
+  /* The card's box through its own properties (THEMES.md, the card box properties), so the
+     Scripted band follows the padding and the radius. */
+  --card-radius: var(--rounded-lg);
+  --inset-card-y: 14px;
+  --inset-card-x: 16px;
+  --gap-card-stack: 8px;
   border-top-color: transparent;
   border-right-color: transparent;
   border-bottom-color: transparent;

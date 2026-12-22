@@ -23,6 +23,7 @@ import {
   type StorageReporter
 } from './persistedBlob'
 import { STORE_WRITE_FAILED } from '../../shared/schemas/storageHealth'
+import { scriptedFlagsOf } from '../../shared/launch/scriptedFlags'
 
 export type TemplatesBlobStore = PersistedBlobStore<TemplatesFile>
 
@@ -153,6 +154,8 @@ export function createTemplatesStore(options: TemplatesStoreOptions = {}): Templ
       initialPrompt: input.initialPrompt,
       params: input.params,
       promptShortcutId: input.promptShortcutId,
+      // Scripted sessions (ADR 0005): kept only when on; a Save without them turns them off.
+      ...scriptedFlagsOf(input),
       // Not in the save arg: a form Save keeps the pin; only setFavorite changes it.
       favorite: previous?.favorite ?? false
     }

@@ -2,7 +2,7 @@ import { BrowserWindow, dialog } from 'electron'
 import { accessSync, constants as fsConstants } from 'fs'
 import { statSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import * as os from 'os'
 import { CH } from '../../shared/ipc/contract'
 import type { PastSessionOpenResult, ShellOpenResult } from '../../shared/ipc/contract'
@@ -29,7 +29,7 @@ import type { ShortcutsStore } from '../persistence/shortcuts'
 import type { PastSessionsStore } from '../persistence/pastSessions'
 import type { TagsStore } from '../persistence/tags'
 import { launchFromTemplateRequest } from './launchFromTemplateIpc'
-import type { ClaudeLaunchFlags, LaunchRequest } from '../pty/launchSession'
+import type { LaunchRequest } from '../pty/launchSession'
 // Story 3.2 (FR-11) — the in-app LAUNCH flow built ON TOP of the Story-3.1 terminal: the raw
 // `claude` launch service (reuses the terminal manager + ptyFactory) + the per-run launched-set it
 // fills at each mint. The picked dir + launch request
@@ -74,7 +74,12 @@ import {
 import type { GoalLaunch, GoalSpawnExtras } from '../goals/goalLaunch'
 import type { MemorySpawnExtras } from '../memory/memoryLaunch'
 import type { FilesSpawnExtras } from '../files/filesLaunch'
-import { claudeSpawnCommand, type ClaudeSpawnDeps } from '../pty/claudeSpawnCommand'
+import type { SessionsSpawnExtras } from '../send/sessionsLaunch'
+import {
+  launchSpawnFactory,
+  type ClaudeSpawnDeps,
+  type ClaudeToolchain
+} from '../pty/claudeSpawnCommand'
 import type { TrustedIpc } from './trustedIpc'
 import { handleSessionTag } from './tagToggleIpc'
 
@@ -125,6 +130,30 @@ export function readClaudeVersionRaw(shell: string): string | null {
     console.warn('[c9watch][version] code=claude_version_unreadable')
     return null
   }
+}
+
+/** The same probe without blocking main (`execFile`): the scripted send's version refresh runs it
+ *  while sends and ptys keep going (`send/sendWiring.ts`). Never rejects: a failure is null, with
+ *  the same `code=` as the blocking read. */
+export function readClaudeVersionRawAsync(shell: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    const unreadable = (): void => {
+      console.warn('[c9watch][version] code=claude_version_unreadable')
+      resolve(null)
+    }
+    try {
+      const claude = resolveClaudeOnDisk(process.env)
+      const run = loginShellRun(shell, `${shellQuote(claude.command)} --version`)
+      execFile(
+        shell,
+        run.args,
+        { env: { ...process.env, ...run.env }, encoding: 'utf8', timeout: 10_000 },
+        (err, stdout) => (err === null ? resolve(stdout) : unreadable())
+      )
+    } catch {
+      unreadable()
+    }
+  })
 }
 
 /** UX-11 — the launch preflight's folder check. Never throws; never logs the path. */
@@ -197,6 +226,15 @@ export interface LaunchIpcDeps {
    *  is ours too), or nothing (files/filesLaunch.ts). Read at spawn time; `previousSessionId` as
    *  for goals. Absent: no files part. */
   filesSpawnExtras?: (sessionId: string, previousSessionId: string | null) => FilesSpawnExtras
+  /** Scripted sessions: the sessions server's config and `send_to_session` for a spawn whose
+   *  launch can send (`canSend`, read off the durable override on every spawn, R12) while the hook
+   *  listener is ours, else the null pair (send/sessionsLaunch.ts). `previousSessionId` as for
+   *  goals. Absent: no sessions part. */
+  sessionsSpawnExtras?: (
+    sessionId: string,
+    previousSessionId: string | null,
+    canSend: boolean
+  ) => SessionsSpawnExtras
   /** Memory: a resume spawn of `sessionId` into `workspaceId` (`Extractor.resumed`: a session
    *  with no save row starts its save at the transcript's current end). Never throws. */
   memoryResumed: (sessionId: string, workspaceId: string) => void
@@ -320,20 +358,12 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
   // SECURITY AUDIT UPDATE: the wrapper is built by `loginShellRun` (claudeBin.ts). A POSIX login
   // shell still reads the composed command; a non-POSIX one (fish) reads only a fixed
   // `exec /bin/sh -c "$CLAUDE_WATCHER_LAUNCH_CMD"`, so the POSIX quoting is never parsed by it.
-  function rawClaudeSpawn(
-    sessionId: string,
-    displayName: string,
-    flags: ClaudeLaunchFlags,
-    initialPrompt: string | null,
-    resume: boolean,
-    goalLaunch: GoalLaunch | null,
-    previousSessionId: string | null,
-    launch: { cwd: string; workspaceId: string | null }
-  ): {
-    file: string
-    args: string[]
-    env: Record<string, string>
-  } {
+  // The toolchain of ONE spawn: a fresh env, claude resolved on disk, claude's folder first in
+  // PATH. `rawClaudeSpawn` (below, `launchSpawnFactory` in pty/claudeSpawnCommand.ts) hands it,
+  // with every argument the launch service read off the durable override (`canSend` included,
+  // R12), to the tested seam that composes the mods, goals, memory, files, sessions and the
+  // command.
+  function spawnToolchain(): ClaudeToolchain {
     const env = buildPtyEnv()
     const claude = resolveClaudeOnDisk(env)
 
@@ -344,21 +374,7 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
 
     const childPath = prependToPath(claude.dir, env.PATH)
     if (childPath !== undefined) env.PATH = childPath
-
-    // The mods, goals, memory, files and the composed command: one tested seam
-    // (pty/claudeSpawnCommand.ts).
-    return claudeSpawnCommand(spawnCommandDeps, {
-      sessionId,
-      displayName,
-      flags,
-      initialPrompt,
-      resume,
-      goalLaunch,
-      previousSessionId,
-      launch,
-      claudeCommand: claude.command,
-      env
-    })
+    return { claudeCommand: claude.command, env }
   }
 
   // Hook delivery — the session's OWN settings file in userData, handed to claude with
@@ -404,12 +420,15 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
     goalSpawnExtras,
     memorySpawnExtras,
     filesSpawnExtras: deps.filesSpawnExtras,
+    sessionsSpawnExtras: deps.sessionsSpawnExtras,
     memoryResumed,
     activeWorkspaceId,
     claudeAutoMemory,
     hookSettingsPath: hookSettingsPathForSpawn,
     log: (line) => console.warn(line)
   }
+  /** The spawn factory described above: the launch service calls it once per actual pty spawn. */
+  const rawClaudeSpawn = launchSpawnFactory(spawnCommandDeps, spawnToolchain)
 
   // The launch service fills the app-global launched-set at each mint (mintSpawn). A null
   // terminal manager (a race vs app-ready) is guarded at the handler.

@@ -17,7 +17,7 @@ import { TagSchema } from '../schemas/tag'
  * the desktop's own `protocolVersion` and `appVersion`, so the phone can tell which side is older
  * and which app to update.
  */
-export const PROTOCOL_VERSION = 7
+export const PROTOCOL_VERSION = 8
 
 /** The most tags one `tags` frame carries (the store has no cap): main sends the first ones in the
  *  phone's draw order (global first, then each workspace's, catalog order) and logs the cut. */
