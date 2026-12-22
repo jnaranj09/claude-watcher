@@ -160,6 +160,7 @@ import { createFsTelemetryLineStore } from './persistence/fsTelemetryLineStore'
 // pty.kill) — NEVER via an incidental renderer unmount. See App.tsx ~199-203 (M-2 latch
 // WARNING) and App.launch.test.tsx (the B-1 guardrail that MUST stay green).
 import { teardownAllSessions } from './lifecycle/teardownAllSessions'
+import { createOperatorInput } from './pty/operatorInput'
 // Story 4.2 (FR-14) — the Quit-guard: liveness compute + cancel-safe decision helper.
 // The before-quit is REFACTORED from the 4-1 unconditional teardown into guard-then-teardown
 // in ONE handler (FROZEN #1: cancel-must-not-kill). The liveness compute is the same
@@ -352,6 +353,10 @@ const ptys = new Map<Electron.WebContents, IPty>()
 // (the engine and terminal transports are separate). Constructed in registerTerminalIpc
 // (after app-ready).
 let terminalManager: TerminalManager | null = null
+
+// Scripted sessions — when the operator last typed into each terminal (memory only, app-global like
+// the manager whose input path feeds it).
+const operatorInput = createOperatorInput(() => Date.now())
 
 // Card shell pane — the plain-shell companions of launched terminals (shellCompanion.ts). Built in
 // registerLaunchIpc (it needs the launch service); read at call time by the terminal:open/stop
@@ -1457,7 +1462,8 @@ app
       orphanRegistry,
       getTerminalManager: () => terminalManager,
       getLaunchService: () => launchService,
-      getShellCompanions: () => shellCompanions
+      getShellCompanions: () => shellCompanions,
+      operatorInput
     })
 
     // The drive and e2e profiles' fake-phone hook (`CH.driveFakePhoneView`): registered by `registerDriveIpc`

@@ -115,6 +115,9 @@ export interface TerminalManagerOptions {
    * `desktop`); it only labels the metric line `code=permission_answered_key`.
    */
   onInput?: (terminalId: string, data: string, source: InputSource) => void
+  /** A terminal is gone, by any path (its pty exited, `stop`, `destroyAll`). Fires once per spawn;
+   *  a throw from it is logged by code. */
+  onEnded?: (terminalId: string) => void
   /** The phone's current view (the hub's remote viewer), read at call time. The size owner is
    *  derived from it (spec §4). Absent: the desktop always owns. */
   remoteView?: () => RemoteView
@@ -174,6 +177,10 @@ export interface TerminalManager {
    *  the same input path a window's keystrokes take, so the observer (`onInput`) sees it labelled
    *  with `source`. False for an unknown terminal (nothing is written). NEVER log `data`. */
   input(terminalId: string, data: string, source: InputSource): boolean
+  /** The guarded send's writer: `data` goes to the pty WITHOUT the `onInput` observer, so its Enter
+   *  is never read as an approval or interrupt key, nor as an operator write. False for an unknown
+   *  or ended terminal, or a write that failed. NEVER log `data`. */
+  writeSend(terminalId: string, data: string): boolean
   /** Give every remote sink of the terminal whose socket has drained below the low mark a fresh
    *  snapshot (`code=remote_sink_resync`). The remote server calls it while a sink is stalled: a
    *  quiet pty sends no chunk to notice the drain. No-op for an unknown terminal. */
@@ -306,6 +313,11 @@ export function createTerminalManager(options: TerminalManagerOptions): Terminal
       live.pty.kill()
     } catch {
       log('[c9watch][term] code=pty_kill_failed')
+    }
+    try {
+      options.onEnded?.(terminalId)
+    } catch {
+      log('[claude-watcher][term] code=ended_observer_failed')
     }
   }
 
@@ -559,6 +571,18 @@ export function createTerminalManager(options: TerminalManagerOptions): Terminal
     return true
   }
 
+  function writeSend(terminalId: string, data: string): boolean {
+    const live = terminals.get(terminalId)
+    if (live === undefined || live.destroyed) return false
+    try {
+      live.pty.write(data)
+      return true
+    } catch {
+      log('[claude-watcher][term] code=pty_write_failed')
+      return false
+    }
+  }
+
   function pollSinks(terminalId: string): void {
     const live = terminals.get(terminalId)
     if (live === undefined || live.destroyed) return
@@ -694,6 +718,7 @@ export function createTerminalManager(options: TerminalManagerOptions): Terminal
     attach,
     attachSink,
     input,
+    writeSend,
     pollSinks,
     detach,
     open,

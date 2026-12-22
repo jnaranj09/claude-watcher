@@ -62,6 +62,11 @@ useEffect(() => {
   that never acks pauses the pty, so a sink whose port closes is dropped. Never kill a session pty
   or archive a card from an unmount. Sensor: `src/main/pty/terminalManager.attach.test.ts`,
   `src/main/ipc/terminalOpenCases.test.ts`.
+- **A scripted send writes past the input observer** (`terminalManager.writeSend`): its Enter is
+  never an approval or interrupt key, nor an operator write. Every other write goes through
+  `onInput` (`terminalInputHooks`), which notes the time in `pty/operatorInput.ts` (memory only,
+  never the bytes; `onEnded` drops the entry). Sensor: `src/main/pty/terminalManager.writeSend.test.ts`,
+  `src/main/ipc/terminalEvents.operatorInput.test.ts`.
 - **A reload gets its board and terminals back from main.** On every load of the page the window's
   view (`hub/windowView.ts`) sends `CH.watchSnapshot` (the cards and the live session terminals,
   with label, workspace and session binding), then `CH.watchStatus`; a crashed renderer is
