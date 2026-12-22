@@ -703,8 +703,12 @@ const { extractor, start: startMemoryCatchUp } = createAppExtractor({
   now: () => Date.now(),
   log: (line) => console.warn(line)
 })
-/** The quit's first step (teardownAllSessions): a running save call gets its SIGKILL now (R17). */
-const quitExtractor = (): void => extractor.quit()
+/** The quit's first step (teardownAllSessions, both quit paths): a running save call gets its
+ *  SIGKILL now (R17), and every scripted send in flight settles before the terminals go. */
+const quitExtractor = (): void => {
+  extractor.quit()
+  sendWiring.dispose()
+}
 /** A deleted session's save is forgotten and its memory items and commands stay, marked `Session
  *  deleted` (pastSessions.ts `onRemove` for a Forget or a card's Delete, `onDropped` for a record a
  *  cascade or the cap dropped). */
@@ -1020,6 +1024,8 @@ function buildCommandContext(): ApiContext {
       item: (target, itemId) =>
         chatService?.item(target, itemId) ?? Promise.resolve(CHAT_NO_SERVICE)
     },
+    // Scripted sessions (`sessions.send`): the one send core's adapter, the MCP tool's too.
+    sendToSession: sendWiring.sendToSession,
     tagToggle: buildTagToggle({
       hub: () => hub,
       pastSessions: requirePastSessionsStore,

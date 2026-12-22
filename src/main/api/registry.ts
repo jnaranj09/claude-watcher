@@ -16,11 +16,12 @@ import type { ChatService } from '../chat/chatPage'
 import type { ApiSeam } from './apiSeam'
 import type { TagToggle } from '../../shared/schemas/tag'
 import type { TagToggleResult } from '../tags/tagToggle'
+import type { SendToSession } from '../send/sessionsTools'
 
-export type ApiOk<O> = { ok: true; status: 200 | 201; body: O }
+export type ApiOk<O> = { ok: true; status: 200 | 201 | 202; body: O }
 export type ApiErr = {
   ok: false
-  status: 400 | 401 | 404 | 405 | 409 | 413 | 500 | 503 | 504
+  status: 400 | 401 | 403 | 404 | 405 | 409 | 413 | 500 | 503 | 504
   /** An HTTP code, or one only the remote commands answer (`REMOTE_ONLY_ERROR_CODES`). */
   code: ApiErrorCode | RemoteOnlyErrorCode
   /** The Zod issue PATH that failed — never the value that failed it. */
@@ -89,6 +90,9 @@ export interface ApiContext {
   /** The phone's Chat view (`chat.page`, `chat.item`): the chat service's two reads. A target
    *  names a terminal or a Past record id; main finds the transcript itself (I6). */
   chat: Pick<ChatService, 'page' | 'item'>
+  /** `sessions.send` only: type one line into the scripted card of a session, through the ONE
+   *  guarded send core behind main's session-id adapter (`send/sendWiring.ts`). */
+  sendToSession: SendToSession
   now(): number
   spawnTimeoutMs: number
   /** Code-only log sink. */
@@ -118,7 +122,7 @@ export interface ApiCommand<P, Q, B, O> {
   body: ZodType<B> | null
   /** The success body's schema, validated AT SOURCE before the write; or the SSE marker. */
   output: ZodType<O> | 'text/event-stream'
-  successStatus: 200 | 201
+  successStatus: 200 | 201 | 202
   /** For the OpenAPI document: every error status this command can answer. */
   errorStatuses: readonly number[]
   handler?(ctx: ApiContext, input: ApiInput<P, Q, B>): Promise<ApiResult<O>>

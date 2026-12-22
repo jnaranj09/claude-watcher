@@ -75,6 +75,7 @@ describe('apiCommands', () => {
       'sessions.list',
       'sessions.get',
       'sessions.events',
+      'sessions.send',
       'workspaces.list',
       'templates.list',
       'past.list',

@@ -37,6 +37,7 @@ describe('remoteCommands', () => {
       'sessions.list',
       'sessions.get',
       'sessions.events',
+      'sessions.send',
       'workspaces.list',
       'templates.list',
       'past.list',

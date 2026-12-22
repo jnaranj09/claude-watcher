@@ -31,6 +31,7 @@ import {
   SessionsCreateBodySchema,
   SessionsCreateOutputSchema
 } from '../../shared/schemas/api'
+import { SEND_TEXT_MAX, SessionsSendBodySchema } from '../../shared/schemas/send'
 import { API_HOST } from './apiContract'
 import type { AnyApiCommand } from './registry'
 
@@ -49,6 +50,12 @@ const NAME_RULES =
   'The card name shown on the board. 1–60 characters after trimming, and no control ' +
   'characters — the trim and the control-character check are enforced by the server but ' +
   'cannot be expressed in JSON Schema.'
+
+/** The rules `SendTextSchema` enforces with refinements, which the conversion drops whole. */
+const SEND_TEXT_RULES =
+  `The line to type: 1 to ${SEND_TEXT_MAX} characters (code points), not blank, no control ` +
+  'characters or line separators, not starting with `!`, not a bare slash command. The server ' +
+  'enforces these; JSON Schema does not carry them.'
 
 interface NamedSchema {
   schema: ZodType
@@ -71,6 +78,12 @@ const NAMED: readonly NamedSchema[] = [
     notes: { name: NAME_RULES }
   },
   { schema: SessionsCreateOutputSchema, name: 'SessionsCreateOutput', io: 'output', notes: {} },
+  {
+    schema: SessionsSendBodySchema,
+    name: 'SessionsSendBody',
+    io: 'input',
+    notes: { text: SEND_TEXT_RULES }
+  },
   { schema: ApiWorkspaceSchema, name: 'ApiWorkspace', io: 'output', notes: {} },
   { schema: ApiTemplateSchema, name: 'ApiTemplate', io: 'output', notes: {} },
   { schema: ApiPastSessionSchema, name: 'ApiPastSession', io: 'output', notes: {} },
@@ -144,6 +157,7 @@ function parameters(command: AnyApiCommand): Json[] {
 const ERROR_TEXT: Record<number, string> = {
   400: 'Bad request',
   401: 'Missing or wrong bearer token',
+  403: 'Forbidden',
   404: 'Not found',
   405: 'Method not allowed',
   409: 'Conflict',
