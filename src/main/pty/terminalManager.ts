@@ -106,9 +106,12 @@ export interface TerminalManagerOptions {
   /**
    * Observe terminal INPUT on its way to the pty, before it is written.
    *
-   * The one consumer is the Escape-interrupt detector: interrupting a claude turn fires
+   * Two consumers, both wired in `terminalInputHooks` (ipc/terminalEvents.ts). The key
+   * router, mainly for the Escape-interrupt detector: interrupting a claude turn fires
    * no hook and (when interrupted early) leaves no transcript trace, so the keypress the
-   * app is already forwarding is the only evidence the session went idle. Purely an
+   * app is already forwarding is the only evidence the session went idle (it reads
+   * permission-prompt answers too). And the operator-input recorder, which notes when the
+   * operator last typed. `writeSend` bypasses this observer. Purely an
    * observer — it cannot alter or block the write, and a throw from it is swallowed so a
    * consumer fault can never break typing. NEVER log `data` (it is what the operator is
    * typing). [pty/interruptKey.ts] `source` is the screen the key came from (a window sink:

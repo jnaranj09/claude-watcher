@@ -18,6 +18,17 @@ const pty: IPtyLike = {
 }
 
 describe('terminalInputHooks', () => {
+  it.each([
+    ['focus in', '\x1b[I', null],
+    ['focus out', '\x1b[O', null],
+    ['a focus report with more bytes', '\x1b[Ix', 1000],
+    ['a typed character', 'x', 1000]
+  ])('%s', (_name, data, noted) => {
+    const operatorInput = createOperatorInput(() => 1000)
+    terminalInputHooks(operatorInput, () => null).onInput('t1', data, 'desktop')
+    expect(operatorInput.lastWriteAt('t1')).toBe(noted)
+  })
+
   it('notes and routes typed keys only, and forgets the terminal when it ends', () => {
     const operatorInput = createOperatorInput(() => 1000)
     const keyLaunched = vi.fn()

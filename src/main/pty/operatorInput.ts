@@ -1,5 +1,5 @@
 // When the operator last typed into each terminal, desktop or phone (spec 2026-12-21 scripted
-// sessions). The terminal manager's `onInput` observer feeds it; the guarded send reads it, so a
+// sessions). The terminal manager's `onInput` observer feeds it (lone focus reports left out); the guarded send reads it, so a
 // message is never joined with a key in flight. A send's own writes go through
 // `terminalManager.writeSend`, which the observer does not see.
 //

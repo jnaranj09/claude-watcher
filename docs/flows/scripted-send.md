@@ -1,6 +1,6 @@
 ---
 flow: scripted-send
-checked: 2026-12-21 — added the send's own pty writer and the operator-input recorder. Partial: the request shape, the text rule, the reader, the writer and the recorder are built; the doors, the guarded send and the card flags follow
+checked: 2026-12-21 — a lone focus report is no operator write (R23); same flow. Partial: the request shape, the text rule, the reader, the writer and the recorder are built; the doors, the guarded send and the card flags follow
 covers:
   - src/shared/schemas/send.ts
   - src/main/send/inputLine.ts
@@ -15,7 +15,8 @@ A send carries one line of text. The shape refuses anything that is not one plai
 card is looked at, and a refusal names the rule's code, never the text (ADR 0005). Before it
 pastes, the send reads claude's input box off the terminal's screen mirror: only a visibly empty
 box takes a send. A send writes to the pty past the input observer, so its Enter never answers a
-permission prompt; what does reach the observer is noted, by time only, as the operator writing.
+permission prompt; what does reach the observer is noted, by time only, as the operator writing
+(a lone focus report is not).
 
 ```mermaid
 flowchart LR

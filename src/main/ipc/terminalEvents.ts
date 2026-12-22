@@ -49,15 +49,23 @@ export function routeTerminalInput(
   hub.interruptLaunched(sessionId, data)
 }
 
-/** The terminal manager's input observers: every key on the input path is first noted as an operator
- *  write (no bytes kept), then routed; a terminal that is gone is forgotten. */
+/** xterm's own answer to focus reporting (`?1004h`, which claude turns on), sent down the input path
+ *  with no key pressed. It never changes claude's input box, so it is not an operator write. Only a
+ *  chunk that is exactly one report: anything else counts, so a send fails closed (R23). */
+function isFocusReport(data: string): boolean {
+  return data === '\x1b[I' || data === '\x1b[O'
+}
+
+/** The terminal manager's input observers: every chunk on the input path but a lone focus report is
+ *  first noted as an operator write (no bytes kept), then routed; a terminal that is gone is
+ *  forgotten. */
 export function terminalInputHooks(
   operatorInput: Pick<OperatorInput, 'note' | 'drop'>,
   getHub: () => TerminalInputHub | null
 ): Required<Pick<TerminalManagerOptions, 'onInput' | 'onEnded'>> {
   return {
     onInput: (terminalId, data, source) => {
-      operatorInput.note(terminalId)
+      if (!isFocusReport(data)) operatorInput.note(terminalId)
       routeTerminalInput(getHub(), terminalId, data, source)
     },
     onEnded: (terminalId) => operatorInput.drop(terminalId)
