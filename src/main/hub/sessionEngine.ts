@@ -131,6 +131,9 @@ export interface LaunchBoardSeam {
    *  memory tools and the extractor stamp what they save from it (memory/memoryLaunch.ts
    *  `liveSessionMeta`). */
   sessionOf(sessionId: string): Session | undefined
+  /** Scripted sessions: is an AskUserQuestion prompt open on this live card? Read-only (the
+   *  reducer's ST-2 check); an unknown id is false. The guarded send's `card()` reads it. */
+  questionOpenFor(sessionId: string): boolean
   /** Story 6.3 removal, now with the exit's REASON (D-3): `archive` snapshots the card into the
    *  past-sessions store BEFORE it goes; `delete` drops any record. Idempotent either way. */
   removeLaunched(sessionId: string, reason: RemovalReason): void
@@ -662,6 +665,7 @@ export function createSessionEngine(deps: SessionEngineDeps): SessionEngine {
     },
     hasSession: (sessionId) => reducer.snapshotMap().has(sessionId),
     sessionOf: (sessionId) => reducer.snapshotMap().get(sessionId),
+    questionOpenFor: (sessionId) => reducer.questionOpen(sessionId),
     // Story 6.3 — the fast stop/exit removal rides the HOOK-REMOVAL reducer path (REUSE,
     // not a new reducer API): applyHookStatus(id, removed) deletes the session + emits
     // `session.removed`, and the delta takes the SAME handleDelta chokepoint (tracker →

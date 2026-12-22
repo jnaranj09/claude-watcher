@@ -226,6 +226,12 @@ export interface Reducer {
    * idempotent removal (the route answers 409 before reaching here).
    */
   promptOrigin(id: string, origin: string): SessionDelta[]
+  /**
+   * ST-2: is an AskUserQuestion prompt open on this session? Read-only; an unknown id is false.
+   * The key path reads it (a key is never its answer), and so does the guarded send
+   * (`send/guardedSend.ts`: no send while a question is open, `input_not_ready`).
+   */
+  questionOpen(id: string): boolean
   /** A defensive COPY of the current authoritative map. */
   snapshotMap(): Map<string, Session>
   /** Current session count. */
@@ -596,6 +602,7 @@ export function createReducer(options: ReducerOptions = {}): Reducer {
     setTags,
     markSeen,
     promptOrigin,
+    questionOpen,
     // A defensive copy so callers can never mutate the authoritative map.
     snapshotMap: (): Map<string, Session> => new Map(map),
     size: () => map.size,

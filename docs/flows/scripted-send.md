@@ -1,12 +1,13 @@
 ---
 flow: scripted-send
-checked: 2026-12-21 — a lone focus report is no operator write (R23); same flow. Partial: the request shape, the text rule, the reader, the writer and the recorder are built; the doors, the guarded send and the card flags follow
+checked: 2026-12-21 — added the guarded send core (two phases: paste into an empty box, Enter only on exactly the sent text). Partial: the request shape, the text rule, the reader, the writer, the recorder and the guarded send are built; the doors and the card flags follow
 covers:
   - src/shared/schemas/send.ts
   - src/main/send/inputLine.ts
   - src/main/send/screenRead.ts
   - src/main/send/constants.ts
   - src/main/pty/operatorInput.ts
+  - src/main/send/guardedSend.ts
 ---
 
 # Scripted send: one line into a scripted card
@@ -16,12 +17,19 @@ card is looked at, and a refusal names the rule's code, never the text (ADR 0005
 pastes, the send reads claude's input box off the terminal's screen mirror: only a visibly empty
 box takes a send. A send writes to the pty past the input observer, so its Enter never answers a
 permission prompt; what does reach the observer is noted, by time only, as the operator writing
-(a lone focus report is not).
+(a lone focus report is not). The guarded send checks the card (scripted, a tested claude, a free
+status, no question open, no operator key in the last 500 ms), pastes only into an empty box, then
+polls the screen and presses Enter only when the box shows exactly the sent text and the operator
+has typed nothing since the paste; otherwise it clears its own text (Ctrl+U) or leaves the box
+alone, and answers a refusal code.
 
 ```mermaid
 flowchart LR
   body[send request body] --> rule[text rule]
   screen[mirror screen] --> reader[input-line reader]
+  reader --> guard[guarded send]
+  recorder --> guard
+  guard --> writer
   writer[send writer] --> pty[pty]
   input[desktop and phone input] --> recorder[operator-input recorder]
   input --> pty
@@ -33,6 +41,7 @@ flowchart LR
 | rule     | 1 to 500 characters, one line, no shell mode                                 | `src/shared/schemas/send.ts:SendTextSchema`             |
 | screen   | the viewport as cells (character, dim), the cursor, hidden or not            | `src/main/send/screenRead.ts:ScreenRead`                |
 | reader   | the lowest box: empty, draft, dialog (markers in the 8 rows above) or absent | `src/main/send/inputLine.ts:readInputLine`              |
+| guard    | checks, pastes into an empty box, Enter only on exactly our text             | `src/main/send/guardedSend.ts:createGuardedSend`        |
 | writer   | writes to the pty without the input observer                                 | `src/main/pty/terminalManager.ts:createTerminalManager` |
 | pty      | the card's claude                                                            | `src/main/pty/ptyFactory.ts:createPty`                  |
 | input    | the observers every typed key goes through                                   | `src/main/ipc/terminalEvents.ts:terminalInputHooks`     |
