@@ -50,6 +50,7 @@
     "vitest": "4.1.9"
   },
   "overrides": {
-    "cross-spawn": "^7.1.0"
+    "cross-spawn": "^7.1.0",
+    "plist": "5.0.1"
   }
 }
