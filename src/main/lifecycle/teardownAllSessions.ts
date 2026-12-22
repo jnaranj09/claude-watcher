@@ -6,7 +6,8 @@
 // and `enrichDelta.ts` as the extract-for-unit-coverage precedent.
 //
 // What it does:
-//   -1. `quitExtractor()` — memory's save queue stops for good, and a running save call (a
+//   -1. `quitExtractor()` — the scripted-send core is disposed (every send in flight settles, no
+//      more writes); memory's save queue stops for good, and a running save call (a
 //      detached `claude -p` process group) gets its SIGKILL at once (R17). FIRST, so the archive's
 //      ends below queue nothing new, and before anything that could cost the call its kill (the
 //      app exits with no timer left to send it). Contained: a throw logs a code.
@@ -50,7 +51,8 @@ import type { TerminalManager } from '../pty/terminalManager'
 /** Minimal seam so the unit test can inject + assert without importing Electron. */
 export interface TeardownDeps {
   /**
-   * Memory (phase 2) — `Extractor.quit`: start no more saves, SIGKILL a running save call's group.
+   * Dispose the scripted-send core (every send in flight settles, no more writes), then memory
+   * (phase 2) — `Extractor.quit`: start no more saves, SIGKILL a running save call's group.
    * Called FIRST, before the archive. Required, so neither quit path can forget to wire it.
    */
   quitExtractor: () => void

@@ -703,11 +703,16 @@ const { extractor, start: startMemoryCatchUp } = createAppExtractor({
   now: () => Date.now(),
   log: (line) => console.warn(line)
 })
-/** The quit's first step (teardownAllSessions, both quit paths): a running save call gets its
- *  SIGKILL now (R17), and every scripted send in flight settles before the terminals go. */
+/** The quit's first step (teardownAllSessions, both quit paths): every scripted send in flight
+ *  settles before the terminals go, then a running save call gets its SIGKILL now (R17). The
+ *  dispose is contained on its own, so neither can cost the other. */
 const quitExtractor = (): void => {
+  try {
+    sendWiring.dispose()
+  } catch {
+    console.warn('[claude-watcher][quit] code=send_dispose_failed')
+  }
   extractor.quit()
-  sendWiring.dispose()
 }
 /** A deleted session's save is forgotten and its memory items and commands stay, marked `Session
  *  deleted` (pastSessions.ts `onRemove` for a Forget or a card's Delete, `onDropped` for a record a
