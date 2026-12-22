@@ -137,7 +137,7 @@ export interface SessionCardProps {
   /** Past sessions (D-5) — Delete: opens the confirm. Red at rest. Omitted ⇒ not rendered. */
   onDelete?: () => void
   /** Scripted sessions (ADR 0005) — the API and sessions that can send may type into this card:
-   *  a dark `Scripted` band on top. Omitted ⇒ no band (a plain card carries no key). */
+   *  a lit `Scripted` band on top. Omitted ⇒ no band (a plain card carries no key). */
   scripted?: true
 }
 
@@ -154,6 +154,19 @@ export function NameSyncMark({ className }: { className?: string }): JSX.Element
       title={NAME_SYNC_PENDING_TITLE}
     >
       ⟳
+    </span>
+  )
+}
+
+/** The `Scripted` band on top of a card whose template took scripted sends; nothing on a plain
+ *  card. A flag, not a control: no action, so the `title` is its explanation.
+ *  `data-scripted-band` is the public hook themes target (THEMES.md). */
+function ScriptedBand({ scripted }: { scripted: true | undefined }): JSX.Element | null {
+  if (scripted !== true) return null
+  return (
+    <span className={styles.scriptedBand} data-scripted-band="" title={SCRIPTED_TERMS.bandTitle}>
+      <LucideIcon name="bot" />
+      {SCRIPTED_TERMS.scripted}
     </span>
   )
 }
@@ -407,18 +420,7 @@ export function SessionCard(props: SessionCardProps): JSX.Element {
       onClick={() => onActivate?.()}
       onKeyDown={handleKeyDown}
     >
-      {scripted === true && (
-        // A flag, not a control: no action, so the `title` is its explanation. `data-scripted-band`
-        // is the public hook themes target (THEMES.md).
-        <span
-          className={styles.scriptedBand}
-          data-scripted-band=""
-          title={SCRIPTED_TERMS.bandTitle}
-        >
-          <LucideIcon name="bot" />
-          {SCRIPTED_TERMS.scripted}
-        </span>
-      )}
+      <ScriptedBand scripted={scripted} />
       <div className={styles.header}>
         <span className={styles.sessionName} data-testid="session-name" data-card-title="">
           {sessionName}

@@ -411,7 +411,7 @@ What you can target:
   - `[data-card-title]`, `[data-card-path]`, `[data-pending-tool]`, `[data-pending-tool-detail]`,
     `[data-card-meta]` — a session card's name, folder path, pending tool name, what that tool
     wants to do (one line, only while the card waits on a known tool) and pid / tasks line.
-  - `[data-scripted-band]` — the dark `Scripted` band on top of a scripted session's card (the
+  - `[data-scripted-band]` — the lit `Scripted` band on top of a scripted session's card (the
     API and sessions that can send may type there); a plain card has none.
   - The card box properties, set on `[data-glass='card']`: `--card-radius`, `--inset-card-y`,
     `--inset-card-x` and `--gap-card-stack` — a session card's radius, padding (block, inline) and

@@ -87,6 +87,17 @@ function mcpRespond(response: JsonRpcResponse | null): Respond {
   }
 }
 
+/** Writes a bearer handler's answer: now, or once a tool that answers later settles; a rejection
+ *  goes to `failed` (a 500, like a throw). */
+function writeBearerAnswer(
+  respond: Respond | Promise<Respond>,
+  res: ServerResponse,
+  failed: () => void
+): void {
+  if (respond instanceof Promise) respond.then((r) => r(res)).catch(failed)
+  else respond(res)
+}
+
 function fromMcpRoute(route: McpRoute): BearerRoute {
   return {
     area: 'mcp',
@@ -333,8 +344,7 @@ export function createHookServer(options: HookServerOptions): HookServer {
           handlerFailed()
           return
         }
-        if (respond instanceof Promise) respond.then((r) => r(res)).catch(handlerFailed)
-        else respond(res)
+        writeBearerAnswer(respond, res, handlerFailed)
         return
       }
 
