@@ -29,10 +29,19 @@ describe('SendTextSchema', () => {
     { label: 'paragraph separator', text: 'claim\u20293', code: 'text_control' },
     { label: 'shell mode', text: '!ls', code: 'text_shell' },
     { label: 'bare slash command', text: '/cost', code: 'text_bare_command' },
+    { label: 'bare command, trailing space', text: '/cost ', code: 'text_bare_command' },
+    { label: 'bare command, leading space', text: ' /cost', code: 'text_bare_command' },
     { label: '501 characters', text: 'x'.repeat(501), code: 'text_too_long' },
     { label: '501 astral characters', text: '😀'.repeat(501), code: 'text_too_long' }
   ])('refuses $label with $code', ({ text, code }) => {
     expect(codes(text)).toContain(code)
+  })
+
+  it.each([
+    { label: 'only newlines', text: '\n\n', code: 'text_control' },
+    { label: '501 spaces', text: ' '.repeat(501), code: 'text_too_long' }
+  ])('reports $code first for $label', ({ text, code }) => {
+    expect(codes(text)[0]).toBe(code)
   })
 
   it.each([

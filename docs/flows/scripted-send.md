@@ -1,6 +1,6 @@
 ---
 flow: scripted-send
-checked: 2026-12-21 — new, partial: only the request shape and the text rule are built; the doors, the guarded send and the card flags follow
+checked: 2026-12-21 — send.ts: rule order and the trimmed bare-command check, same flow. Partial: only the request shape and the text rule are built; the doors, the guarded send and the card flags follow
 covers:
   - src/shared/schemas/send.ts
 ---
