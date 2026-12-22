@@ -1,0 +1,48 @@
+7[r8[?25h[?25l[?2004h[?2031h[?1004h]0;Claude Code[2G[38;5;174m▐[48;5;16m▛███▛█[12G[0;1mClaude Code [0;38;5;248mv2.1.354[m
+[38;5;174m▝▜[48;5;16m█████[49m█▀  [38;5;248mModel                       · Claude ---[m
+ [38;5;174m▝▝  [6G ▝▝  [11G [38;5;248m/tmp/cw-spike/work[m
+
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
+❯ 
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
+  [38;5;248m⏸ [5Gmanual mode on · [22G← [24Gfor agents[104G[38;5;220m/rc connecting…[m
+[3G[3A[?25h[>0q[?u]7501;?[c]0;✳ Claude Code[3B[K[3G[3A[2mTry "create a util logging.py that…"
+
+  [0;38;5;73mModel    [38;5;244m· [14Gcw-spike/work       
+  [38;5;248m⏸ [5Gmanual mode on · [22G← [24Gfor agents[m
+[3G[4A[?25h[4B[49G[2A[38;5;220m/rc connecting…[38;5;248musage-limits: [78G--               [38;5;220m· [97G                      [m[3G[2A[?25h[4B[49G[2A            ]8;id=15vsq0u;https://claude.ai/code/session_REDACTED?from=cli[38;5;75m/rc]8;;[m[3G[2A[?25h[c[4B[K[3G[4AReply with exactly these lines and nothing else, no tools: first the line "esc to cancel", then the numbers 1 to 11,
+  one per line.[K
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [38;5;73mModel    [38;5;244m· [14Gcw-spike/work       [61G]8;id=15vsq0u;https://claude.ai/code/session_REDACTED?from=cli[38;5;75m/rc]8;;[38;5;248musage-limits: --               [38;5;220m· [97G                      
+  [38;5;248m⏸ [5Gmanual mode on[m
+[16G[4A[?25h[?25l[4B[K[6A[48;5;236;38;5;248m❯ [38;5;231mReply with exactly these lines and nothing else, no tools: first the line "esc to cancel", then the numbers 1 to 11, [39m 
+  [38;5;231mone per line.[39m                                                                                                         
+[m[K
+[38;5;215m✶ [3GTinkering…[m[K
+[K
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;248m❯ [m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
+  [38;5;73mModel    [38;5;244m· [14Gcw-spike/work[61G]8;id=15vsq0u;https://claude.ai/code/session_REDACTED?from=cli[38;5;75m/rc]8;;[38;5;248musage-limits: --               [38;5;220m· [97G                      [m
+  [38;5;248m⏸ [5Gmanual mode on · [22Gesc to interrupt · [41G← [43Gfor agents[m
+[3G[4A[?25h]0;◐ Claude Code[4B[14G[7A[38;5;248m(running UserPromptSubmit hook · [47G0s)[m[3G[3B[?25h[4B[13G[7A[K[3G[3B[?25h[4B[7A[38;5;215m*[m[3G[3B[?25h[4B[7A[38;5;215m✢[m[3G[3B[?25h[4B[7A[38;5;215m·[m[3G[3B[?25h[4B[14G[7A[38;5;248m(0s · [20G↓ [22G2 tokens)[m[3G[3B[?25h]0;◐ Esc to cancel output[4B[7A[38;5;231m● [3G[mesc to cancel[K[3G[3B[?25h[?25l[4B[K[6A  1
+  2[K
+  3
+  4[K
+  5[K
+  6[K
+  7
+  8
+  9
+  10
+  11
+
+[38;5;215m✢ [3G[38;5;222mTinkering… [14G[38;5;248m(running Stop hook · [35G0s · [40G↓ [42G30 tokens)[m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
+[38;5;248m❯ [m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
+  [38;5;73mModel    [38;5;244m· [14Gcw-spike/work[61G]8;id=15vsq0u;https://claude.ai/code/session_REDACTED?from=cli[38;5;75m/rc]8;;[38;5;248musage-limits: --               [38;5;220m· [97G                      [m
+  [38;5;248m⏸ [5Gmanual mode on · [22Gesc to interrupt · [41G← [43Gfor agents[m
+[3G[4A[?25h]0;◑ Esc to cancel output[4B[7A[38;5;248m✻ [3GCrunched for 0s · [21Gdone 00:00     [m[K[3B❯ [22G[3B[38;5;248m← [24Gfor agents[m[K[3G[3A[?25h]0;✳ Esc to cancel output[4B[28G[2A[38;5;244m· [30G54k/1.0M [38;5;108m5%[m[3G[2A[?25h[4B[19G[A[K[3G[3A[?25h
