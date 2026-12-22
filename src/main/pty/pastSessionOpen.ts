@@ -9,6 +9,7 @@ import {
   PastSessionResumeTerminalSchema,
   type PastSession
 } from '../../shared/schemas/pastSession'
+import { scriptedFlagsOf } from '../../shared/launch/scriptedFlags'
 import { NO_LAUNCH_FLAGS, type LaunchRequest } from './launchSession'
 
 export type PastSessionOpenCode =
@@ -66,7 +67,10 @@ export function openPastSession(raw: unknown, deps: PastSessionOpenDeps): PastSe
     workspaceId: record.workspaceId,
     resumeSessionId: id,
     tagIds: record.tagIds.filter((tagId) => deps.tagExists(tagId)),
-    flags: NO_LAUNCH_FLAGS
+    flags: NO_LAUNCH_FLAGS,
+    // Scripted sessions (ADR 0005): the record keeps the card's flags, so a Resume (after an
+    // archive or a crash) is scripted and can send again. An older record has neither: off.
+    ...scriptedFlagsOf(record)
   })
   return { ok: true, terminalId, workspaceId: record.workspaceId, name: record.name }
 }

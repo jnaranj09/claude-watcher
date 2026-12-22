@@ -640,7 +640,13 @@ export function createSessionEngine(deps: SessionEngineDeps): SessionEngine {
       log: (line) => console.warn(line),
       recordRemoval: () =>
         recordRemoval(
-          { pastSessions: getPastSessionsStore(), tokens: goalMcp.tokens, now: Date.now },
+          {
+            pastSessions: getPastSessionsStore(),
+            tokens: goalMcp.tokens,
+            // Scripted sessions: read off the launch override (Task 7 may move it to its tokens).
+            couldSend: (id) => getLaunchService()?.canSendFor(id) === true,
+            now: Date.now
+          },
           reason,
           sessionId,
           stored

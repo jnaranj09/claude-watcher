@@ -65,7 +65,9 @@ export function enrichDelta(
       ? { pendingToolDetail: session.pendingToolDetail }
       : {}),
     ...(session?.nameSyncPending === true ? { nameSyncPending: true } : {}),
-    ...(session?.launchedAt !== undefined ? { launchedAt: session.launchedAt } : {})
+    ...(session?.launchedAt !== undefined ? { launchedAt: session.launchedAt } : {}),
+    // Scripted sessions (ADR 0005) — the card's Scripted band, on the window and the phone.
+    ...(session?.scripted === true ? { scripted: true } : {})
   }
 
   const result = EnrichedSessionUpdatedSchema.safeParse(candidate)
@@ -93,7 +95,8 @@ export function enrichDelta(
     ...(d.pendingToolName !== undefined ? { pendingToolName: d.pendingToolName } : {}),
     ...(d.pendingToolDetail !== undefined ? { pendingToolDetail: d.pendingToolDetail } : {}),
     ...(d.nameSyncPending === true ? { nameSyncPending: true } : {}),
-    ...(d.launchedAt !== undefined ? { launchedAt: d.launchedAt } : {})
+    ...(d.launchedAt !== undefined ? { launchedAt: d.launchedAt } : {}),
+    ...(d.scripted === true ? { scripted: true as const } : {})
   }
   return { epoch, event: validated }
 }

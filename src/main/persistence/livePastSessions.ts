@@ -8,7 +8,8 @@
 //
 // Fed from handleDelta — the one chokepoint every card change and removal passes through — and
 // from the hook ingest, which is where claude's `transcript_path` arrives. It writes only when
-// the record would change (name, folder, workspace, tags, transcript) or its `endedAt` is older
+// the record would change (name, folder, workspace, tags, transcript, the `tasksMarkDone`,
+// `scripted` and `canSend` flags) or its `endedAt` is older
 // than `refreshMs`, so a busy session costs at most one file write a minute.
 //
 // Never throws, never logs a record value.
@@ -42,6 +43,10 @@ export function createLivePastSessions(deps: {
   /** Could this session run `mark_task_done` without asking (`tokens.markDoneFor`)? The live record carries the
    *  answer so a crash leaves the same `tasksMarkDone` an archive would. */
   couldMarkDone: (sessionId: string) => boolean
+  /** Scripted sessions — could this session's launch send to scripted ones? The live record
+   *  carries the answer (with the card's `scripted`) so a crash leaves what an archive would.
+   *  Omitted ⇒ no. */
+  couldSend?: (sessionId: string) => boolean
   refreshMs?: number
 }): LivePastSessions {
   const refreshMs = deps.refreshMs ?? LIVE_RECORD_REFRESH_MS
@@ -52,7 +57,12 @@ export function createLivePastSessions(deps: {
     const store = deps.store()
     if (store === null) return
     const now = deps.now()
-    const record = buildPastSessionRecord(session, now, deps.couldMarkDone(session.id))
+    const record = buildPastSessionRecord(
+      session,
+      now,
+      deps.couldMarkDone(session.id),
+      deps.couldSend?.(session.id) === true
+    )
     const path = paths.get(session.id)
     if (path !== undefined) record.transcriptPath = path
     const key = JSON.stringify([
@@ -62,7 +72,9 @@ export function createLivePastSessions(deps: {
       record.tagIds,
       record.launchedAt,
       path ?? null,
-      record.tasksMarkDone === true
+      record.tasksMarkDone === true,
+      record.scripted === true,
+      record.canSend === true
     ])
     const last = written.get(session.id)
     if (last !== undefined && last.key === key && now - last.at < refreshMs) return

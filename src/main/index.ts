@@ -534,7 +534,9 @@ let pastSessionsStore: PastSessionsStore | null = null
 const livePastSessions = createLivePastSessions({
   store: () => pastSessionsStore,
   now: () => Date.now(),
-  couldMarkDone: (id) => goalMcp.tokens.markDoneFor(id)
+  couldMarkDone: (id) => goalMcp.tokens.markDoneFor(id),
+  // Scripted sessions: the launch override's `canSend` (Task 7 may read its sessions tokens).
+  couldSend: (id) => launchService?.canSendFor(id) === true
 })
 /** Does claude still have a session's conversation? UX-08 (Open refuses) and NEW-5 (an archive
  *  writes no record) — the archive side only trusts a no-path scan while the hooks are bound. */

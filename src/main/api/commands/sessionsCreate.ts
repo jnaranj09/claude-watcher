@@ -27,6 +27,7 @@ import {
   SessionsCreateOutputSchema
 } from '../../../shared/schemas/api'
 import { isFolderMissing } from '../../pty/launchSession'
+import { scriptedFlagsOf } from '../../../shared/launch/scriptedFlags'
 import { defineCommand, type ApiErr } from '../registry'
 import { planTemplatePrompt, planToApiErr, templateWorkspace } from '../templateLaunch'
 
@@ -107,7 +108,9 @@ export const sessionsCreateCommand = defineCommand({
           effort: template.effort
         },
         initialPrompt: prompt.initialPrompt,
-        workspaceId
+        workspaceId,
+        // Scripted sessions (ADR 0005): the template's flags ride the launch; absent stays absent.
+        ...scriptedFlagsOf(template)
       })
     } catch (e) {
       // The launch service's own preflight (the backstop for a folder that vanished since the

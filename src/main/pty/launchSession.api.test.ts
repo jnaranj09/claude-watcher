@@ -45,7 +45,8 @@ describe('programmatic API — the initial prompt and the workspace ride the rec
       false,
       null,
       null,
-      { cwd: '/w', workspaceId: 'ws-9' }
+      { cwd: '/w', workspaceId: 'ws-9' },
+      false
     )
     expect(minted?.initialPrompt).toBe('do HT-1')
     expect(minted?.workspaceId).toBe('ws-9')
@@ -65,7 +66,8 @@ describe('programmatic API — the initial prompt and the workspace ride the rec
       false,
       null,
       'sess-1',
-      { cwd: '/w', workspaceId: null }
+      { cwd: '/w', workspaceId: null },
+      false
     )
   })
 })
@@ -165,7 +167,8 @@ describe('past sessions — resume and launchedAt', () => {
       true,
       null,
       null,
-      { cwd: '/c', workspaceId: null }
+      { cwd: '/c', workspaceId: null },
+      false
     )
     expect(launchedSet.has('sess-A')).toBe(true)
     // A dead-pane Reopen re-resumes the SAME conversation, never a fresh id.
@@ -207,7 +210,8 @@ describe('past sessions — resume and launchedAt', () => {
       true,
       null,
       'sess-B',
-      { cwd: '/c', workspaceId: null }
+      { cwd: '/c', workspaceId: null },
+      false
     )
   })
 
@@ -239,7 +243,8 @@ describe('past sessions — resume and launchedAt', () => {
       true,
       null,
       null,
-      { cwd: '/c', workspaceId: null }
+      { cwd: '/c', workspaceId: null },
+      false
     )
     expect(minted?.displayName).toBe('renamed later') // the card is born with the same name
 
@@ -253,7 +258,8 @@ describe('past sessions — resume and launchedAt', () => {
       true,
       null,
       'sess-A',
-      { cwd: '/c', workspaceId: null }
+      { cwd: '/c', workspaceId: null },
+      false
     )
   })
 
@@ -280,7 +286,8 @@ describe('past sessions — resume and launchedAt', () => {
       false,
       null,
       null,
-      { cwd: '/c', workspaceId: null }
+      { cwd: '/c', workspaceId: null },
+      false
     )
   })
 
@@ -318,10 +325,20 @@ describe('past sessions — resume and launchedAt', () => {
     expect(minted?.sessionId).toBe('fresh')
     expect(minted?.resume).toBeNull()
     expect(minted?.launchedAt).toBe(5)
-    expect(spawn).toHaveBeenLastCalledWith('fresh', 'n', NO_LAUNCH_FLAGS, null, false, null, null, {
-      cwd: '/c',
-      workspaceId: null
-    })
+    expect(spawn).toHaveBeenLastCalledWith(
+      'fresh',
+      'n',
+      NO_LAUNCH_FLAGS,
+      null,
+      false,
+      null,
+      null,
+      {
+        cwd: '/c',
+        workspaceId: null
+      },
+      false
+    )
     expect(svc.peekSpawnOverride(terminalId)?.launchedAt).toBe(5)
   })
 })

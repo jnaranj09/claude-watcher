@@ -588,7 +588,9 @@ watcher-bridge` right after `--settings` (new and `--resume`), and the env gets
   the terminal id only → main uses `lastSessionId` (`resumeTerminalSession`); renderer opens the
   new terminal and forgets the dead one.
 - **Live records (UX-01):** `livePastSessions.ts` writes a `live` record at launch and on every
-  name/folder/workspace/tags/transcript change (+ ≤1/min `endedAt` refresh). `list()` hides live
+  name/folder/workspace/tags/transcript change, and when its `tasksMarkDone`, `scripted` or
+  `canSend` flag changes (+ ≤1/min `endedAt` refresh). The record keeps `scripted` (off the card) and
+  `canSend` (`launchService.canSendFor`), so a crash then Resume stays scripted and able to send. `list()` hides live
   records; cap never evicts/counts them. Hidden records have their own cap
   (`PAST_SESSIONS_HIDDEN_MAX` 200, `code=past_sessions_hidden_trimmed`); visible cap logs
   `code=past_sessions_trimmed`. `/clear` drops the old id (`dropLive`). Next start turns leftover

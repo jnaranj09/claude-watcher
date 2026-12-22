@@ -329,6 +329,8 @@ export function registerLaunchIpc(deps: LaunchIpcDeps): LaunchIpc {
     goalLaunch: GoalLaunch | null,
     previousSessionId: string | null,
     launch: { cwd: string; workspaceId: string | null }
+    // The launch service also passes a 9th argument, `canSend` (scripted sessions, R12): not
+    // declared until Task 7 hands it to `sessionsSpawnExtras` (the sessions MCP server).
   ): {
     file: string
     args: string[]
