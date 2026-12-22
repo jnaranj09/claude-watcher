@@ -411,6 +411,8 @@ What you can target:
   - `[data-card-title]`, `[data-card-path]`, `[data-pending-tool]`, `[data-pending-tool-detail]`,
     `[data-card-meta]` — a session card's name, folder path, pending tool name, what that tool
     wants to do (one line, only while the card waits on a known tool) and pid / tasks line.
+  - `[data-scripted-band]` — the dark `Scripted` band on top of a scripted session's card (the
+    API and sessions that can send may type there); a plain card has none.
   - `[data-session-id][data-status]` — a session's card and rail row, with its status;
     `[data-selected]` — the selected card (set only while selected) and, in Manage dialogs, a
     rail page row or a list row (set always, `"true"` or `"false"`).

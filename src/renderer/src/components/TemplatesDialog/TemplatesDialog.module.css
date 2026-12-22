@@ -1,5 +1,5 @@
 /* Session templates — what is Templates' own in the Manage dialog: the folder and model rows, the
-   picked path and the list's empty copy. The shell, list rail, form, footer and every button are
+   picked path, the list's empty copy, the prompt source and preview, and the switch rows. The shell, list rail, form, footer and every button are
    ManageDialog.module.css (.claude/rules/design.md). */
 .folderRow,
 .modelRow {
@@ -65,4 +65,18 @@
   color: var(--text-secondary);
   font-family: var(--font-mono);
   font-size: var(--font-size-mono);
+}
+
+/* A switch with its word beside it (Scripted, Can send to sessions): each row starts a new field
+   block, so it keeps the section gap a label keeps (ManageDialog .label); its hint follows at the
+   form's field gap. The look matches the Goals form's `Save to GOALS.md` row. */
+.switchRow {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-field);
+  margin-top: calc(var(--gap-section) - var(--gap-field));
+}
+.switchLabel {
+  color: var(--text-primary);
+  font-size: var(--font-size-body);
 }

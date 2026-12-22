@@ -112,6 +112,26 @@
 }
 
 /* ── Anatomy ───────────────────────────────────────────────────────────────── */
+/* Scripted sessions (ADR 0005, spec 2026-12-21 option D): the dark band on top of a scripted card.
+ * It runs edge to edge inside the card's border (the negative margins hand back the card's own
+ * inset), so the band reads as the card's head, not a chip inside it; the status spine keeps the
+ * full left edge beside it. Colours are the LIT pair (`--text-primary` fill, `--text-on-lit`
+ * ink), not a new colour: a card's colours already mean status, workspace and tags. The bottom
+ * margin makes band → name the card's own top inset. Themes target `[data-scripted-band]`. */
+.scriptedBand {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline-tight);
+  margin: calc(-1 * var(--inset-card)) calc(-1 * var(--inset-card))
+    calc(var(--inset-card) - var(--gap-row));
+  padding: var(--inset-compact-y) var(--inset-card);
+  border-radius: calc(var(--rounded-md) - 1px) calc(var(--rounded-md) - 1px) 0 0;
+  background: var(--text-primary);
+  color: var(--text-on-lit);
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-heading);
+}
+
 /* The name, the action slots (pencil, move, tags, Archive, Delete), the status dot, in a row.
  *
  * This used to be `justify-content: space-between`, which spread all three across the full card

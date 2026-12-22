@@ -196,6 +196,9 @@ export interface BoardSession {
   /** Session filters — epoch millis of the launch, read off the delta (session truth). The store
    *  never writes it. Absent = unknown. */
   launchedAt?: number
+  /** Scripted sessions (ADR 0005) — the card draws its `Scripted` band; read off the delta,
+   *  absent = off. */
+  scripted?: true
 }
 
 /** The two columns that were ever HERO-ELIGIBLE. Idle is NEVER the hero (FROZEN-1 / AC-2) —
@@ -241,7 +244,8 @@ function boardSessionOf(event: Omit<SessionUpdatedEvent, 'type'>): BoardSession 
       ? { pendingToolDetail: event.pendingToolDetail }
       : {}),
     ...(event.nameSyncPending === true ? { nameSyncPending: true } : {}),
-    ...(event.launchedAt !== undefined ? { launchedAt: event.launchedAt } : {})
+    ...(event.launchedAt !== undefined ? { launchedAt: event.launchedAt } : {}),
+    ...(event.scripted === true ? { scripted: true as const } : {})
   }
 }
 

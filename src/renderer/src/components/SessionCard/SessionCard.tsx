@@ -38,6 +38,8 @@ import { TagChipRow } from '../TagChip/TagChipRow'
 import { TagPicker } from '../TagPicker/TagPicker'
 import { TagGlyphIcon } from '../TagIndicator/TagGlyphIcon'
 import { Button } from '../Button/Button'
+import { LucideIcon } from '../Icon/LucideIcon'
+import { SCRIPTED_TERMS } from '../../copy/terms'
 import { Popover } from '../Popover/Popover'
 import { useAsyncAction } from '../../hooks/useAsyncAction'
 import styles from './SessionCard.module.css'
@@ -134,6 +136,9 @@ export interface SessionCardProps {
   onArchive?: () => Promise<void>
   /** Past sessions (D-5) — Delete: opens the confirm. Red at rest. Omitted ⇒ not rendered. */
   onDelete?: () => void
+  /** Scripted sessions (ADR 0005) — the API and sessions that can send may type into this card:
+   *  a dark `Scripted` band on top. Omitted ⇒ no band (a plain card carries no key). */
+  scripted?: true
 }
 
 export const NAME_SYNC_PENDING_TITLE = 'Claude applies this name on your next prompt'
@@ -189,7 +194,8 @@ export function SessionCard(props: SessionCardProps): JSX.Element {
     emphasized = false,
     nameSyncPending,
     onArchive,
-    onDelete
+    onDelete,
+    scripted
   } = props
 
   // Workspaces (Task 12) — local, presentational toggle for the move-target list. Ephemeral UI
@@ -401,6 +407,18 @@ export function SessionCard(props: SessionCardProps): JSX.Element {
       onClick={() => onActivate?.()}
       onKeyDown={handleKeyDown}
     >
+      {scripted === true && (
+        // A flag, not a control: no action, so the `title` is its explanation. `data-scripted-band`
+        // is the public hook themes target (THEMES.md).
+        <span
+          className={styles.scriptedBand}
+          data-scripted-band=""
+          title={SCRIPTED_TERMS.bandTitle}
+        >
+          <LucideIcon name="bot" />
+          {SCRIPTED_TERMS.scripted}
+        </span>
+      )}
       <div className={styles.header}>
         <span className={styles.sessionName} data-testid="session-name" data-card-title="">
           {sessionName}
