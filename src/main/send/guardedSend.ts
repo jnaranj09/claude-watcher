@@ -30,6 +30,29 @@ export type SendRefusal =
 
 export type SendResult = { ok: true } | { ok: false; code: SendRefusal }
 
+/** Whether a caller may send again after each refusal: the one owner of the retry class. The
+ *  API's `sessions.send` description and the MCP tool's lines are built from it. Not retryable:
+ *  the card never takes text (`session_not_scripted`), the install is not tested
+ *  (`claude_untested`), or our text may still sit in the box (`send_left_in_box`). */
+export const SEND_RETRYABLE: Readonly<Record<SendRefusal, boolean>> = {
+  session_not_live: true,
+  session_not_scripted: false,
+  claude_untested: false,
+  input_not_ready: true,
+  input_has_draft: true,
+  input_recent: true,
+  send_in_progress: true,
+  send_not_confirmed: true,
+  send_left_in_box: false
+}
+
+/** What both doors hand the core: main's adapter from session id to terminal (`sendWiring.ts`);
+ *  an id bound to no terminal is `session_not_found`. */
+export type SendToSession = (
+  targetSessionId: string,
+  text: string
+) => Promise<SendResult | { ok: false; code: 'session_not_found' }>
+
 export interface GuardedSendCard {
   /** The caller maps the card's optional field with `=== true` (absent = off, ruling R1). */
   scripted: boolean
@@ -115,14 +138,25 @@ export function createGuardedSend(deps: GuardedSendDeps): GuardedSend {
     deps.log(`[claude-watcher][send] code=${code} session=${terminalId}`)
   }
 
+  /** Settle a flight: free the terminal and answer the caller FIRST, so a throwing timer or log
+   *  dep after it can never strand the entry or the promise. A log that throws goes to the
+   *  caller's `step` (or `dispose`'s), which finds the flight done. */
   function finish(flight: Flight, result: SendResult): void {
     if (flight.done) return
     flight.done = true
-    if (flight.timer !== null) deps.clearTimeout(flight.timer)
-    flight.timer = null
     if (inFlight.get(flight.terminalId) === flight) inFlight.delete(flight.terminalId)
-    if (!result.ok) logCode(result.code, flight.terminalId)
+    const timer = flight.timer
+    flight.timer = null
     flight.resolve(result)
+    if (timer !== null) {
+      try {
+        deps.clearTimeout(timer)
+      } catch {
+        // The poll it guards finds the flight done and writes nothing.
+        deps.log(`[claude-watcher][send] code=send_timer_clear_failed session=${flight.terminalId}`)
+      }
+    }
+    if (!result.ok) logCode(result.code, flight.terminalId)
   }
 
   const refuse = (flight: Flight, code: SendRefusal): void => finish(flight, { ok: false, code })
@@ -257,7 +291,9 @@ export function createGuardedSend(deps: GuardedSendDeps): GuardedSend {
     },
     dispose() {
       disposed = true
-      for (const flight of [...inFlight.values()]) refuse(flight, 'session_not_live')
+      for (const flight of [...inFlight.values()]) {
+        step(flight, () => refuse(flight, 'session_not_live'))
+      }
     }
   }
 }

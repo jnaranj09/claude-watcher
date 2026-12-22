@@ -16,7 +16,7 @@ import type { ChatService } from '../chat/chatPage'
 import type { ApiSeam } from './apiSeam'
 import type { TagToggle } from '../../shared/schemas/tag'
 import type { TagToggleResult } from '../tags/tagToggle'
-import type { SendToSession } from '../send/sessionsTools'
+import type { SendToSession } from '../send/guardedSend'
 
 export type ApiOk<O> = { ok: true; status: 200 | 201 | 202; body: O }
 export type ApiErr = {

@@ -14,7 +14,7 @@ import {
   SessionsSendParamsSchema
 } from '../../../shared/schemas/send'
 import { EmptySchema } from '../../../shared/schemas/api'
-import type { SendRefusal } from '../../send/guardedSend'
+import { SEND_RETRYABLE, type SendRefusal } from '../../send/guardedSend'
 import { defineCommand } from '../registry'
 
 /** 403: the card may never be sent to. 404: no such session. 409: it cannot take the text now. */
@@ -31,6 +31,31 @@ const REFUSAL_STATUS: Readonly<Record<SendRefusal | 'session_not_found', 403 | 4
   send_left_in_box: 409
 }
 
+/** Why each 409 refusal happened, as the description says it after the code, in doc order. */
+const CONFLICT_WHY: ReadonlyArray<readonly [SendRefusal, string]> = [
+  ['session_not_live', 'the session is not running'],
+  ['input_not_ready', 'claude is not waiting at its prompt'],
+  ['input_has_draft', 'the operator has a draft there'],
+  ['input_recent', 'the operator typed a moment ago'],
+  ['send_in_progress', 'another send to this card is running'],
+  ['send_not_confirmed', 'the line did not show; nothing was left'],
+  ['send_left_in_box', "the line may still sit in the card's prompt; the operator must clear it"],
+  [
+    'claude_untested',
+    'sends are not tested with the installed claude version, or that version cannot be read'
+  ]
+]
+
+/** The 409 codes in the retry class `retryable` (`SEND_RETRYABLE`, the one owner), each with its
+ *  reason. */
+function conflictList(retryable: boolean): string {
+  return CONFLICT_WHY.filter(
+    ([code]) => REFUSAL_STATUS[code] === 409 && SEND_RETRYABLE[code] === retryable
+  )
+    .map(([code, why]) => `\`${code}\` (${why})`)
+    .join(', ')
+}
+
 export const sessionsSendCommand = defineCommand({
   id: 'sessions.send',
   method: 'POST',
@@ -41,13 +66,8 @@ export const sessionsSendCommand = defineCommand({
     'The app pastes the line into an empty input box and presses Enter only when the box shows ' +
     'exactly that line. 202: submitted. The desktop view does not change. ' +
     '404 `session_not_found`: no running session has that id. 403 `session_not_scripted`: the ' +
-    'card takes no sent text. 409, retry later: `session_not_live` (the session is not running), ' +
-    '`input_not_ready` (claude is not waiting at its prompt), `input_has_draft` (the operator ' +
-    'has a draft there), `input_recent` (the operator typed a moment ago), `send_in_progress` ' +
-    '(another send to this card is running), `send_not_confirmed` (the line did not show; ' +
-    'nothing was left). 409, do not retry: `send_left_in_box` (the line may still sit in the ' +
-    "card's prompt; the operator must clear it), `claude_untested` (sends are not tested with " +
-    'the installed claude version, or that version cannot be read).',
+    `card takes no sent text. 409, retry later: ${conflictList(true)}. ` +
+    `409, do not retry: ${conflictList(false)}.`,
   params: SessionsSendParamsSchema,
   query: EmptySchema,
   body: SessionsSendBodySchema,

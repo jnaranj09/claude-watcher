@@ -14,12 +14,8 @@ import type { StorageProblemCode } from '../../shared/schemas/storageHealth'
 import { createMcpConfigs, type McpConfigs } from '../goals/mcp/mcpConfigFile'
 import { createMcpEndpoint, type AnyMcpEndpoint } from '../mcp/mcpEndpoint'
 import { createSessionTokens, type SessionTokens } from '../mcp/sessionTokens'
-import {
-  SESSIONS_MCP_SERVER_NAME,
-  createSessionsTools,
-  type SendToSession,
-  type SessionsGrant
-} from './sessionsTools'
+import type { SendToSession } from './guardedSend'
+import { SESSIONS_MCP_SERVER_NAME, createSessionsTools, type SessionsGrant } from './sessionsTools'
 
 const AREA = 'sessions'
 

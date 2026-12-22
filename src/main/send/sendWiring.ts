@@ -9,16 +9,24 @@
 // keeps its terminal across a `/clear`: `card()` reads the card the terminal is bound to NOW.
 // `scripted` is the card's optional flag mapped with `=== true` (absent = off, ruling R1). The
 // claude version is the one installed binary's, the answer the launch gate already read
-// (`createVersionReads`, ruling R3). Screen reads flush the terminal's mirror first
-// (`terminalManager.readScreen`); writes go past the operator-input observer
-// (`terminalManager.writeSend`). Every getter is read at the call, so this is built before the hub
-// and the terminal manager exist.
+// (`createVersionReads`, ruling R3), read again on a timer once it is `SEND_VERSION_TTL_MS` old.
+// Screen reads flush the terminal's mirror first (`terminalManager.readScreen`); writes go past the
+// operator-input observer (`terminalManager.writeSend`). Every getter is read at the call, so this
+// is built before the hub and the terminal manager exist.
 import type { SessionHub } from '../hub/sessionHub'
 import { parseClaudeVersion } from '../pty/claudeVersion'
 import type { OperatorInput } from '../pty/operatorInput'
 import type { TerminalManager } from '../pty/terminalManager'
-import { createGuardedSend, type GuardedSendCard, type GuardedSendDeps } from './guardedSend'
-import type { SendToSession } from './sessionsTools'
+import {
+  createGuardedSend,
+  type GuardedSendCard,
+  type GuardedSendDeps,
+  type SendToSession
+} from './guardedSend'
+
+/** How long a send trusts the installed claude's version before it reads it again (claude
+ *  auto-updates under a running app). Not in `constants.ts`: those are the spec's values. */
+export const SEND_VERSION_TTL_MS = 10 * 60_000
 
 export interface SendWiringDeps {
   /** The hub, or null before app-ready and under SMOKE (every send is then `session_not_found`). */
@@ -82,9 +90,35 @@ export function createSendWiring(deps: SendWiringDeps): SendWiring {
     }
   }
 
+  /** When this wiring last saw the version answered: a read it ran, or its first look at the
+   *  launch gate's answer. Null before either. */
+  let versionSeenAt: number | null = null
+  let versionRefreshing = false
+
+  /** Past `SEND_VERSION_TTL_MS`, read the version again on a timer, off the send's call (the
+   *  probe runs a login shell). Until it answers sends use the last answer: one more send on the
+   *  old binary is guarded like any other (Enter only on the exact text), where a refusal would
+   *  be `claude_untested`, which tells the caller not to retry. */
+  function refreshVersionIfStale(now: number): void {
+    if (versionSeenAt === null) versionSeenAt = now
+    if (versionRefreshing || now - versionSeenAt < SEND_VERSION_TTL_MS) return
+    versionRefreshing = true
+    deps.timers.setTimeout(() => {
+      try {
+        deps.version.read()
+      } catch {
+        deps.log('[claude-watcher][send] code=send_version_read_failed')
+      }
+      versionSeenAt = deps.timers.now()
+      versionRefreshing = false
+    }, 0)
+  }
+
   function claudeVersion(): { major: number; minor: number } | null {
     // `null` is an answer (unreadable): only "never read" runs the blocking probe.
     const last = deps.version.last()
+    if (last === undefined) versionSeenAt = deps.timers.now()
+    else refreshVersionIfStale(deps.timers.now())
     const raw = last === undefined ? deps.version.read() : last
     return raw === null ? null : parseClaudeVersion(raw)
   }

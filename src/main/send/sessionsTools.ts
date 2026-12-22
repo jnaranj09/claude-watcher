@@ -14,19 +14,17 @@
 import { z } from 'zod'
 import { SEND_TEXT_MAX, SendTextSchema } from '../../shared/schemas/send'
 import type { McpToolDef, McpToolOutcome, McpTools } from '../mcp/mcpEndpoint'
-import type { SendRefusal, SendResult } from './guardedSend'
+import type { SendRefusal, SendToSession } from './guardedSend'
+
+/** Re-exported for this module's committed tests, which import it from here; the type lives with
+ *  `SendResult` in `guardedSend.ts`. */
+export type { SendToSession } from './guardedSend'
 
 export type SessionsGrant = { sessionId: string }
 
 export const SESSIONS_MCP_SERVER_NAME = 'claude-watcher-sessions'
 export const SESSIONS_TOOLS = ['send_to_session'] as const
 const [SEND_TO_SESSION] = SESSIONS_TOOLS
-
-/** What the tool hands the core: main's adapter from session id to terminal (`sendWiring.ts`). */
-export type SendToSession = (
-  targetSessionId: string,
-  text: string
-) => Promise<SendResult | { ok: false; code: 'session_not_found' }>
 
 /** Every code a `send_to_session` result can name. */
 export type SessionsRefusal =
@@ -38,14 +36,15 @@ export type SessionsRefusal =
 /** What claude reads when the text was sent. */
 export const SENT_TEXT = 'Sent.'
 
-/** One line per code, read by the calling agent after `Not sent: <code>.` (never the text). */
+/** One line per code, read by the calling agent after `Not sent: <code>.` (never the text). A
+ *  core refusal's line says `try again` exactly when `SEND_RETRYABLE` calls it retryable. */
 export const NOT_SENT_LINES: Readonly<Record<SessionsRefusal, string>> = {
   invalid_request: `The text must be one line of 1 to ${SEND_TEXT_MAX} characters, not blank, not starting with !, and not a bare slash command`,
   cannot_send_to_self: 'A session cannot send to itself',
   session_not_found: 'No running session has that id',
-  session_not_live: 'That session is not running',
+  session_not_live: 'That session is not running; try again later',
   session_not_scripted: 'That session is not scripted, so it takes no sent text',
-  claude_untested: "That session's claude version is not tested for sends",
+  claude_untested: "That session's claude version is not tested for sends; do not retry",
   input_not_ready: 'That session is not waiting at its prompt; try again later',
   input_has_draft: 'The operator has a draft in that session; try again later',
   input_recent: 'The operator typed in that session a moment ago; try again later',
