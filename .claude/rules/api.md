@@ -101,7 +101,7 @@ export const sessionsGetCommand = defineCommand({
   R25) → 503 `hooks_unavailable` (`ctx.hooksListening()`, SEC-6) → 400 `template_workspace_gone`. A create needs no window (main owns the pty); `no_window` only without a hub (SMOKE).
 - **Wire session is STATE ONLY** (`apiSession.ts` → `.strict()` `ApiSessionSchema`): `id`,
   `sessionName`, `status`, `column`, `enteredColumnAt`, `workspaceId`, `tagIds`, `projectPath`,
-  `pendingToolName`. A new `Session` field DROPS the frame (`code=session_projection_failed`)
+  `pendingToolName`, and `scripted` (only when on). A new `Session` field DROPS the frame (`code=session_projection_failed`)
   rather than leaking.
 - **Past sessions** (`GET /v1/past-sessions`, `POST /v1/past-sessions/{id}/open`, ids `past.list` /
   `past.open` like the phone's): one selection and one Open answer for both doors,

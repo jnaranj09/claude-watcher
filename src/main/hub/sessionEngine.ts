@@ -892,8 +892,10 @@ export function createSessionEngine(deps: SessionEngineDeps): SessionEngine {
     // The card keeps its open permission prompt across the rebind: no second
     // `permission_requested` for the same wait.
     permissionMetric.rebind(oldSessionId, newSessionId)
-    reducer.upsertLaunched({ ...stored, id: newSessionId }).forEach(handleDelta)
+    // Rebind BEFORE the upsert: the upsert's delta writes the new id's live record, which asks
+    // the launch service whether that id can send (`canSendFor`, by the moved `lastSessionId`).
     launchService.rebind(terminalId, newSessionId)
+    reducer.upsertLaunched({ ...stored, id: newSessionId }).forEach(handleDelta)
     // D-10 — a rename waiting for the next prompt follows the card to its new id, or the next
     // prompt's read-back reverts it to claude's stale title (pendingTitles.ts `rebind`).
     // Context's setup follows the card too; the mod's next report arrives under the new id. So do

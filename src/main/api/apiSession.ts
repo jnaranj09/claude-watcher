@@ -57,7 +57,9 @@ export function projectApiSession(
     // `pendingToolName: undefined` is a different thing from an absent one to both TS and the
     // strict schema.
     ...(session.pendingToolName !== undefined ? { pendingToolName: session.pendingToolName } : {}),
-    ...(session.nameSyncPending === true ? { nameSyncPending: true } : {})
+    ...(session.nameSyncPending === true ? { nameSyncPending: true } : {}),
+    // Scripted sessions (ADR 0005): state, not content; absent = off.
+    ...(session.scripted === true ? { scripted: true } : {})
   })
   if (!r.success) {
     log?.(PROJECTION_FAILED)
@@ -83,7 +85,8 @@ export function projectApiSessionFromEvent(
     tagIds: event.tagIds,
     projectPath: event.projectPath,
     ...(event.pendingToolName !== undefined ? { pendingToolName: event.pendingToolName } : {}),
-    ...(event.nameSyncPending === true ? { nameSyncPending: true } : {})
+    ...(event.nameSyncPending === true ? { nameSyncPending: true } : {}),
+    ...(event.scripted === true ? { scripted: true } : {})
   })
   if (!r.success) {
     log?.(PROJECTION_FAILED)

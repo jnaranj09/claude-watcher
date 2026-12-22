@@ -300,10 +300,10 @@ export interface LaunchService {
    *  per-process adoption proof (hooks/sessionRebind.ts `claimByProcess`): when an unknown id
    *  posts a hook, each launched terminal's process tree is asked whether it now runs that id. */
   bindings(): ReadonlyArray<{ terminalId: string; sessionId: string }>
-  /** Scripted sessions — did the launch whose terminal LAST ran `sessionId` carry `canSend`?
-   *  Keyed by the override's `lastSessionId` (moved by `rebind` on `/clear`, never cleared by
-   *  `unbind`), so the archive still gets the answer after a pty exit consumed the binding.
-   *  False for an id no launch ran. */
+  /** Scripted sessions — did the launch running `sessionId` carry `canSend`? The terminal the id
+   *  is bound to now answers; with no binding (a pty exit consumed it before the archive asks),
+   *  the newest launch whose `lastSessionId` it is (moved by `rebind` on `/clear`, never cleared
+   *  by `unbind`). False for an id no launch ran. */
   canSendFor(sessionId: string): boolean
 }
 
@@ -542,11 +542,15 @@ export function createLaunchService(options: LaunchServiceOptions): LaunchServic
   }
 
   function canSendFor(sessionId: string): boolean {
-    // Bounded by the launches of this run (overrides are reclaimed at process exit).
+    // The terminal the id is bound to now wins; else (a pty exit unbound it) the NEWEST launch
+    // whose last id it is (a Map keeps insertion order). Bounded by this run's launches.
+    const bound = terminalIdFor(sessionId)
+    if (bound !== null) return overrides.get(bound)?.canSend === true
+    let newest: LaunchOverride | undefined
     for (const override of overrides.values()) {
-      if (override.lastSessionId === sessionId) return override.canSend === true
+      if (override.lastSessionId === sessionId) newest = override
     }
-    return false
+    return newest?.canSend === true
   }
 
   return {
