@@ -14,7 +14,7 @@ import { chatKey, useChatStore } from './chatStore'
 export type InputPhase =
   | { kind: 'idle' }
   | { kind: 'sending'; text: string }
-  /** `working`: the card was Working at the tap. `after`: the newest prompt item's id then. */
+  /** `working`: the card was Working at the tap. `after`: the newest item's id then. */
   | { kind: 'sent'; text: string; working: boolean; after: string | null }
   | { kind: 'refused'; code: RpcFailureCode }
   /** No answer: the desktop may or may not have the message. */
@@ -44,10 +44,17 @@ const liveItems = (terminalId: string): readonly ChatItem[] =>
 
 const collapsed = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
-/** A prompt newer than `after` has `text`. An `after` no longer held means all are newer. */
+/** An item newer than `after` is the sent message: a prompt with `text`, or, for a slash command,
+ *  the command item, which has the name (`/review`) without the argument. An `after` no longer held
+ *  means all are newer. */
 function shows(items: readonly ChatItem[], text: string, after: string | null): boolean {
-  const newer = items.slice(items.findIndex((i) => i.id === after) + 1)
-  return newer.some((i) => i.kind === 'prompt' && collapsed(i.text) === collapsed(text))
+  const sent = collapsed(text)
+  const [name] = sent.split(' ')
+  return items
+    .slice(items.findIndex((i) => i.id === after) + 1)
+    .some((i) =>
+      i.kind === 'prompt' ? collapsed(i.text) === sent : i.kind === 'command' && i.name === name
+    )
 }
 
 function failedPhase(error: unknown): InputPhase {
@@ -77,7 +84,7 @@ export const useChatInputStore = create<ChatInputStore>((set, get) => {
       const sending: InputPhase = { kind: 'sending', text }
       const working =
         selectByTerminal(useBoardStore.getState().sessions, terminalId)?.status === 'Working'
-      const after = liveItems(terminalId).findLast((i) => i.kind === 'prompt')?.id ?? null
+      const after = liveItems(terminalId).at(-1)?.id ?? null
       put(terminalId, { text, phase: sending })
 
       // The entry while it still waits for THIS request: a dropped one takes no answer.

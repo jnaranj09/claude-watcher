@@ -28,6 +28,7 @@ const card: RemoteSession = {
 }
 
 const prompt = (id: string, text: string): ChatItem => ({ kind: 'prompt', id, text, cut: false })
+const command = (id: string, name: string): ChatItem => ({ kind: 'command', id, name })
 
 let listeners: Set<(f: MainFrame) => void>
 let calls: Array<{
@@ -126,10 +127,10 @@ describe('M1: Send', () => {
     tap('fix it')
     await answerOk()
     expect(textNow()).toBe('')
-    expect(phaseNow()).toEqual({ kind: 'sent', text: 'fix it', working: true, after: 'p1' })
+    expect(phaseNow()).toEqual({ kind: 'sent', text: 'fix it', working: true, after: 'i1' })
   })
 
-  it('working is what the card was at the tap, and after is null with no prompt', async () => {
+  it('working is what the card was at the tap, and after is null with no item', async () => {
     emit({ type: 'state.snapshot', sessions: [{ ...card, status: 'Idle', column: 'idle' }] })
     tap('fix it')
     emit({ type: 'state.snapshot', sessions: [card] })
@@ -212,7 +213,30 @@ describe('M1: the sent line', () => {
     expect(phaseNow()).toEqual({ kind: 'idle' })
   })
 
-  it('ends when the held items were replaced and the prompt at the tap is gone', async () => {
+  it('ends when a newer command item is the sent slash command, argument or not', async () => {
+    tap(' /review  the diff ')
+    await answerOk()
+    showItems([command('c1', '/review')])
+    expect(phaseNow()).toEqual({ kind: 'idle' })
+  })
+
+  it('stays for another newer command and for an older run of the same one', async () => {
+    showItems([command('c1', '/review')])
+    tap('/review the diff')
+    await answerOk()
+    showItems([command('c1', '/review'), command('c2', '/reviewer'), command('c3', '/clear')])
+    expect(phaseNow()?.kind).toBe('sent')
+  })
+
+  it('stays when Show more loads an older prompt with the same text', async () => {
+    showItems([{ kind: 'interrupted', id: 'i1' }])
+    tap('fix it')
+    await answerOk()
+    showItems([prompt('p0', 'fix it'), { kind: 'interrupted', id: 'i1' }])
+    expect(phaseNow()?.kind).toBe('sent')
+  })
+
+  it('ends when the held items were replaced and the item at the tap is gone', async () => {
     showItems([prompt('p1', 'earlier')])
     tap('fix it')
     await answerOk()
