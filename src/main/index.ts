@@ -364,7 +364,7 @@ const ptys = new Map<Electron.WebContents, IPty>()
 // (after app-ready).
 let terminalManager: TerminalManager | null = null
 
-// Scripted sessions — when the operator last typed into each terminal (memory only, app-global like
+// Guarded send and the phone's Stop — when the operator last typed into each terminal (memory only, app-global like
 // the manager whose input path feeds it).
 const operatorInput = createOperatorInput(() => Date.now())
 
@@ -643,14 +643,15 @@ const filesMcp = createFilesMcp({
   log: (line) => console.warn(line)
 })
 // One run's `claude --version` reads (R37): the launch gate reads through it; a memory save reuses
-// its answer instead of a second blocking login-shell probe on main; the scripted send's refresh
+// its answer instead of a second blocking login-shell probe on main; the guarded send's refresh
 // reads through the non-blocking probe.
 const claudeVersionReads = createVersionReads(
   () => readClaudeVersionRaw(SHELL),
   () => readClaudeVersionRawAsync(SHELL)
 )
-// Scripted sessions: the ONE guarded send core (R25) behind main's session-id adapter
-// (send/sendWiring.ts). Every door shares it; every lookup is a getter read at the send.
+// The ONE guarded send core (R25) and the phone's Stop (send/sendWiring.ts): the API and MCP reach
+// it by session id, the phone by terminal id. Every door shares it; every lookup is a getter read at
+// the send.
 const sendWiring = createSendWiring({
   hub: () => hub,
   terminals: () => terminalManager,

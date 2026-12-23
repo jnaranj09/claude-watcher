@@ -1,6 +1,6 @@
 ---
 flow: phone-chat-send
-checked: 2026-12-22 — new: the phone's Chat Send and Stop (ADR 0006, spec F22)
+checked: 2026-12-22 — the box's text is also dropped when the terminal is gone (said in the intro; diagram unchanged); earlier, new: the phone's Chat Send and Stop (ADR 0006, spec F22)
 covers:
   - mobile/src/chat/ChatLayer.tsx
   - mobile/src/chat/ChatInput.tsx
@@ -22,7 +22,8 @@ covers:
 The Chat layer lies over the live terminal: the conversation (`phone-chat.md`), one notice, the
 status row with `Stop` beside it, and the message box. Chat sends no `input` frame: it has two rpcs
 (`phone-rpc.md`), and main decides both at the moment it writes. The phone empties the box only on
-an ok answer, keeps the text otherwise and never sends again by itself. The keyboard of Chat takes
+an ok answer, keeps the text otherwise (a snapshot without the terminal drops it: the terminal is
+gone) and never sends again by itself. The keyboard of Chat takes
 room inside the layer only, so the terminal under it, and so the pty, keeps its size.
 
 `chat.send` goes through the phone's door of the guarded send (`scripted-send.md`): any card, after

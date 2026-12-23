@@ -107,7 +107,7 @@ export const API_VERSION_REFUSAL_TTL_MS = 30_000
  *  its raw answer; `last` is that answer (null: unreadable), or undefined before any read. The
  *  launch gate reads through it exactly as before; a memory save reuses `last` instead of running
  *  its own blocking login-shell probe. `readAsync` runs `probeAsync` (main's non-blocking probe)
- *  and keeps its answer the same way: the scripted send's refresh uses it, so main's event loop
+ *  and keeps its answer the same way: the guarded send's refresh uses it, so main's event loop
  *  never waits on a login shell for it. With no `probeAsync`, it runs `probe` on a later microtask. */
 export function createVersionReads(
   probe: () => string | null,

@@ -106,7 +106,8 @@ useEffect(() => {
   `tests/e2e/reloadKeepsTerminals.e2e.ts`.
 - **The mirror is also read as cells.** `readScreen()` gives the viewport of the active buffer
   (character + dim flag per cell), the cursor and `cursorHidden` (`null` after `dispose`); call it
-  from a `flush` callback. The scripted send's input-line reader (`send/inputLine.ts`) reads it;
+  from a `flush` callback. The input-line reader (`send/inputLine.ts`) reads it for the guarded send (both doors), the phone's
+  room check and Stop;
   the reader is tested on real claude captures in `send/__fixtures__/<major.minor>/`. Sensor:
   `src/main/pty/terminalMirror.readScreen.test.ts`, `src/main/send/inputLine.test.ts`,
   `src/main/send/inputLine.named.test.ts`, `src/main/send/testedClaude.named.guard.test.ts`,

@@ -94,7 +94,8 @@ flowchart LR
   tool --> adapter[session to terminal]
   adapter --> guard
   body[send request body] --> rule[text rule]
-  phone[chat.send rpc] --> adapter
+  phone[chat.send rpc] --> rule
+  rule -->|phone| guard
   body --> api[sessions.send]
   api --> adapter
   screen[mirror screen] --> reader[input-line reader]
