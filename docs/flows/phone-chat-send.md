@@ -9,6 +9,8 @@ covers:
   - mobile/src/chat/ChatTail.tsx
   - mobile/src/chat/PendingBubble.tsx
   - mobile/src/chat/chatTail.ts
+  - mobile/src/ui/MessageBox.tsx
+  - mobile/src/ui/ActionButton.tsx
   - mobile/src/chat/chatInputStore.ts
   - mobile/src/chat/chatInputLines.ts
   - mobile/src/chat/useKeyboardRoom.ts
