@@ -20,7 +20,8 @@ const ALLOWED: Record<string, readonly string[]> = {
     'main/remote/commands/chatStop.ts'
   ],
   sendFromPhone: ['main/index.ts', 'main/send/sendWiring.ts'],
-  createStopTurn: ['main/index.ts', 'main/send/stopTurn.ts'],
+  stopFromPhone: ['main/index.ts', 'main/send/sendWiring.ts'],
+  createStopTurn: ['main/send/sendWiring.ts', 'main/send/stopTurn.ts'],
   chatSendCommand: ['main/remote/commands/chatSend.ts', 'main/remote/commands/index.ts'],
   chatStopCommand: ['main/remote/commands/chatStop.ts', 'main/remote/commands/index.ts'],
   "'operator'": ['main/send/guardedSend.ts', 'main/send/sendWiring.ts']
@@ -55,6 +56,7 @@ describe("only the phone's commands reach the operator door (I3)", () => {
       "import { chatStopCommand as stop } from '../../remote/commands/chatStop'",
       "void ctx.phoneChat.send(id, 'x')",
       'void wiring.sendFromPhone(id, text)',
+      'void wiring.stopFromPhone(id)',
       'createStopTurn(deps)',
       "core.send(id, text, 'operator')"
     ].join('\n')
