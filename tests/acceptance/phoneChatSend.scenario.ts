@@ -11,20 +11,23 @@ import { pairedPhone, terminalIdOf, turnPhoneAccessOn } from './fakePhone'
 import { givenLaunchedSession } from './given'
 import type { MainFrame } from '../../src/shared/remote/protocol'
 
-/** The stand-in's source: the version probe, then claude's empty box; a bracketed paste fills it,
- *  Enter appends the box's text to `received` and empties it. */
+/** The stand-in's source: the version probe, then claude's empty box, with the `-n` name in its top
+ *  border as claude draws it; a bracketed paste fills it, Enter appends the box's text to
+ *  `received` and empties it. */
 const fakeClaude = (received: string): string => `#!${process.execPath}
 if (process.argv.includes('--version')) {
   console.log('2.1.356 (Claude Code)')
   process.exit(0)
 }
 const { appendFileSync } = require('node:fs')
+const at = process.argv.indexOf('-n')
+const label = at === -1 ? '' : ' ' + process.argv[at + 1] + ' ─'
 let box = ''
 function draw() {
   const rule = '─'.repeat(process.stdout.columns)
   const shown = box === '' ? '\\x1b[2mTry "fix the test"\\x1b[22m' : box
   process.stdout.write(
-    '\\x1b[2J\\x1b[H' + rule + '\\r\\n❯ ' + shown + '\\r\\n' + rule +
+    '\\x1b[2J\\x1b[H' + rule.slice(label.length) + label + '\\r\\n❯ ' + shown + '\\r\\n' + rule +
       '\\x1b[2;' + (3 + box.length) + 'H'
   )
 }

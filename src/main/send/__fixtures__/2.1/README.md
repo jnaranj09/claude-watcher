@@ -54,5 +54,38 @@ Replayed by `../../roomCheck.test.ts`: the room check and the reader at the size
 | `permission-dialog-*` | A Bash permission prompt (`touch made.txt`), never answered.                                                                               | `absent`                          |
 | `long500-fresh-45x20` | Its own session: the 500 characters pasted right after the start. The footer is one row shorter than in `long500-45x20`, and the box fits. | `draft`                           |
 
+## Named sessions (`named/`)
+
+The app starts every session with `-n <name>`, and claude then draws the name in the box's top
+border: `──── my-session ─`. Replayed by `../../inputLine.named.test.ts` at the size the file name
+ends in.
+
+- claude: **2.1.356**, same recipe, started with `--model haiku --permission-mode default -n <name>`
+  in `/tmp/cw-spike/named`. Redacted the same way, and the model name shows as `Model ---`.
+- Files are `<name>-<screen>-<cols>x<rows>.bin`. One session per name and size: its files are
+  cumulative, in the order of the second table.
+
+| Name      | `-n`                                                | Top border                                     |
+| --------- | --------------------------------------------------- | ---------------------------------------------- |
+| `short`   | `my-session`                                        | `──── my-session ─`                            |
+| `long`    | 60 characters                                       | in full at 120 columns, cut with `…` at 54     |
+| `emoji`   | `fix ─ login 🚀`                                    | two blanks after the emoji in our mirror       |
+| `onedash` | 50 characters, 54 columns                           | `─ name ─`                                     |
+| `nodash`  | 51 characters, 54 columns: the widest drawn in full | ` name ─`, no `─` at the left                  |
+| `widecut` | 30 emoji, 54 columns                                | ` 🚀 🚀 … ─`, cut with `…`, no `─` at the left |
+
+| Screen              | What it is                                                                       | Reader   |
+| ------------------- | -------------------------------------------------------------------------------- | -------- |
+| `empty`             | Fresh start: the dim placeholder in the box.                                     | `empty`  |
+| `short`             | `hello there` pasted.                                                            | `draft`  |
+| `long500`           | 54 columns only: after Ctrl+U, the 500 characters of the phone captures.         | `draft`  |
+| `working-empty`     | 0.8 s after sending a Bash prompt: the box is drawn and empty.                   | `empty`  |
+| `permission-dialog` | The Bash permission prompt, never answered. Its last row is a named rule.        | `absent` |
+| `dialog-with-draft` | The same prompt, then `later please` pasted: a named box opens under the dialog. | `dialog` |
+
+claude's width for an emoji is 2 and our mirror's is 1: the blank it leaves sits before the last
+`─`, which stays in the last column. The same holds for flags, ZWJ and `⚠️` names (checked, not
+kept as captures).
+
 A new claude minor gets its own folder of the same captures before it joins `SEND_TESTED_CLAUDE`
 (guard: `../../testedClaude.guard.test.ts`).

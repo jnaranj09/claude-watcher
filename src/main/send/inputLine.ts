@@ -29,6 +29,17 @@ function isFullRule(row: readonly ScreenCell[], cols: number): boolean {
   return row.length === cols && cols > 0 && row.every((c) => c.ch === RULE)
 }
 
+/** Rule 1, the top border of a named session (every launch passes `-n`): `──── name ─`, with one
+ *  `─` at the right. A name that fills the row leaves no `─` at the left (a longer one is cut with
+ *  `…`), so the row then starts with one space. A box row never matches: it starts with `❯` or two
+ *  spaces. */
+function isNamedRule(row: readonly ScreenCell[], cols: number): boolean {
+  if (row.length !== cols || row[cols - 1]?.ch !== RULE || row[cols - 2]?.ch !== ' ') return false
+  const space = row.findIndex((c) => c.ch !== RULE)
+  const first = row[space + 1]
+  return row[space]?.ch === ' ' && space + 1 < cols - 2 && first !== undefined && !isBlank(first)
+}
+
 /** Rule 1: the first row starts with `❯` at column 0, the next ones with two spaces. */
 function isBoxContent(rows: readonly (readonly ScreenCell[])[]): boolean {
   return rows.every((row, i) =>
@@ -36,16 +47,19 @@ function isBoxContent(rows: readonly (readonly ScreenCell[])[]): boolean {
   )
 }
 
-/** Rule 1: the lowest pair of full-width rule rows holding a box. `[top, bottom]` or null. */
+/** Rule 1: the lowest pair of border rows holding a box: a full-width rule below, and above it a
+ *  full-width rule or a named one. `[top, bottom]` or null. */
 export function findBox(screen: ScreenRead): [number, number] | null {
-  const rules: number[] = []
+  const borders: { y: number; full: boolean }[] = []
   screen.rows.forEach((row, y) => {
-    if (isFullRule(row, screen.cols)) rules.push(y)
+    const full = isFullRule(row, screen.cols)
+    if (full || isNamedRule(row, screen.cols)) borders.push({ y, full })
   })
-  for (let i = rules.length - 1; i > 0; i--) {
-    const top = rules[i - 1]
-    const bottom = rules[i]
-    if (top === undefined || bottom === undefined || bottom - top < 2) continue
+  for (let i = borders.length - 1; i > 0; i--) {
+    const top = borders[i - 1]?.y
+    const lower = borders[i]
+    if (top === undefined || !lower?.full || lower.y - top < 2) continue
+    const bottom = lower.y
     if (isBoxContent(screen.rows.slice(top + 1, bottom))) return [top, bottom]
   }
   return null
