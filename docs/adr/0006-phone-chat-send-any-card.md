@@ -1,0 +1,37 @@
+# 0006 — The paired phone may send into any card, and stop a turn
+
+Status: proposed (2026-12-22), with the F22 spec. Amends ADR 0005, decisions 2, 5 and 6, for the
+phone only.
+
+## Context
+
+ADR 0005 lets a caller's text reach claude only in a card the operator marked `Scripted`, and says
+"The phone has no send of its own". Its callers are programs: a holder of the API token, or a claude
+session with the send tool.
+
+The phone's Chat view (ADR 0003) needs a reply box. Its sender is the operator, on the one paired
+device. That device can already type any key into any terminal with `input` frames, with no check of
+what claude's input box holds.
+
+The owner decided on 2026-12-22 that the phone's Send works on any card.
+
+## Decision
+
+1. The guarded-send core has two doors. `scripted` (the default) is ADR 0005 as it stands: the API and
+   the MCP tool. `operator` skips only the `Scripted` check. Every other check is the same.
+2. Only the phone's commands `chat.send` and `chat.stop` reach the operator door. No request can name a
+   door.
+3. `chat.stop` writes one Esc, only while the card is `Working` with no question open, no list or dialog is
+   on screen, and nobody typed in that terminal in the last 2 seconds. A second Esc on an idle claude
+   clears the operator's draft (its "esc again" state lasts 892 ms on 2.1.356), and an Esc on an open list
+   closes only the list.
+4. The phone keeps the text unless main says it was sent, and never sends again by itself.
+5. While Chat shows, the phone's keyboard does not change the terminal's size, and main refuses a text
+   that cannot be drawn in full there: the core confirms only what it can see.
+6. The remote protocol goes to 9.
+
+## Consequences
+
+- API and MCP callers gain nothing.
+- A stolen, unlocked, paired phone can already type into every terminal; this adds no new reach.
+- Chat depends on the claude versions the core is tested with (`claude_untested`). Terminal always works.

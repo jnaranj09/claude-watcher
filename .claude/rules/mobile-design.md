@@ -111,7 +111,13 @@ control; a screen composes them and lays them out with `View`.
   tab. Sensor:
   `mobile/src/ui/SegmentedButton.test.tsx`, `mobile/src/ui/SegmentedButton.icons.test.tsx`,
   `mobile/src/ui/SegmentedButton.slide.test.tsx`, `mobile/src/ui/SegmentedButton.press.test.tsx`.
-- **The Chat view (`mobile/src/chat/`) is read-only and covers the terminal; it never replaces it.**
+- **The Chat view (`mobile/src/chat/`) covers the terminal; it never replaces it.** A terminal opens in
+  Chat; `Terminal` is one tap away.
+  - Chat writes to claude only through two rpcs, never an `input` frame: `chat.send` (the `Message` box)
+    and `chat.stop` (`Stop`, beside the status row while `Working`, never inside `ChatStatusRow`). Main
+    decides both (ADR 0006). The Chat keyboard never resizes the terminal underneath. The text leaves the box only when main says it was sent. While
+    the card is `NeedsPermission` the box is not drawn and `Answer Claude first.` shows. Sensor:
+    `mobile/src/chat/chatInputStore.invariant.test.ts`.
   - In Chat mode the view and its status row are an opaque layer over everything below the switch.
     The terminal under it stays mounted and attached at its size (pointer events off, hidden from
     TalkBack), so its `view`, and so the desktop pty size, never changes by a mode switch.

@@ -1,6 +1,6 @@
 # 0005 — Scripted sessions: a caller may type a message into a card the operator marked
 
-Status: accepted (2026-12-21), with the F18 spec
+Status: accepted (2026-12-21), with the F18 spec; decisions 2, 5 and 6 amended for the phone by ADR 0006
 
 ## Context
 
