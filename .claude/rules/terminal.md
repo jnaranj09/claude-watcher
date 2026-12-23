@@ -107,7 +107,9 @@ useEffect(() => {
   (character + dim flag per cell), the cursor and `cursorHidden` (`null` after `dispose`); call it
   from a `flush` callback. The scripted send's input-line reader (`send/inputLine.ts`) reads it;
   the reader is tested on real claude captures in `send/__fixtures__/<major.minor>/`. Sensor:
-  `src/main/pty/terminalMirror.readScreen.test.ts`, `src/main/send/inputLine.test.ts`.
+  `src/main/pty/terminalMirror.readScreen.test.ts`, `src/main/send/inputLine.test.ts`,
+  `src/main/send/inputLine.named.test.ts`, `src/main/send/testedClaude.named.guard.test.ts`,
+  `src/main/send/inputLine.views.test.ts`.
 - **Size ownership: the phone owns a pty's size while it views that terminal.** The owner is derived
   in main from the hub's remote viewer (`hub.setRemoteViewer`, spec 2026-11-25 §4): the phone while
   the viewer's terminal is this one (its cols×rows), the desktop otherwise. `CH.terminalResize`

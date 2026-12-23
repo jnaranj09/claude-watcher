@@ -92,6 +92,7 @@ function row(text: string): ScreenCell[] {
 }
 const FULL = row('─'.repeat(COLS))
 const NAMED = row('───────────── name ─')
+const textOf = (cells: ScreenCell[]): string => cells.map((c) => c.ch).join('')
 function read(rows: ScreenCell[][], cursorRow: number): ReturnType<typeof readInputLine>['line'] {
   return readInputLine({ rows, cursorRow, cursorCol: 2, cursorHidden: false, cols: COLS }).line
 }
@@ -132,14 +133,19 @@ describe('a named border', () => {
 
   it('a table and a box in the output above do not move the box', () => {
     const above = [
-      row('  ┌──────┬───────┐'),
-      row('  ├──────┼───────┤'),
-      row('  └──────┴───────┘'),
+      row('  ┌────────┬───────┐'),
+      row('  ├────────┼───────┤'),
+      row('  └────────┴───────┘'),
       FULL,
       row('❯ old'),
       NAMED,
       row('  output')
     ]
+    expect(above.slice(0, 3).map(textOf)).toEqual([
+      expect.stringMatching(/┐$/),
+      expect.stringMatching(/┤$/),
+      expect.stringMatching(/┘$/)
+    ])
     const rows = [...above, NAMED, row('❯ new'), FULL]
     expect(read(rows, above.length + 1)).toEqual({ kind: 'draft', text: 'new' })
   })
@@ -149,11 +155,13 @@ describe('a named border', () => {
     expect(read(rows, 4)).toEqual({ kind: 'draft', text: 'new' })
   })
 
+  // Each row is as wide as the screen and ends like a border: only its prefix keeps it a box row.
   it("a draft's own rows are never a border", () => {
-    const rows = [NAMED, row('❯ ─────────── x ─'), row('  ─────────── x ─'), row('  a… ─'), FULL]
-    expect(read(rows, 1)).toEqual({
+    const drawn = ['❯ ────────────── x ─', '  ────────────── x ─', '  a cut name here… ─']
+    expect(drawn.map((text) => text.length)).toEqual([COLS, COLS, COLS])
+    expect(read([NAMED, ...drawn.map(row), FULL], 1)).toEqual({
       kind: 'draft',
-      text: '─────────── x ─\n─────────── x ─\na… ─'
+      text: '────────────── x ─\n────────────── x ─\na cut name here… ─'
     })
   })
 })

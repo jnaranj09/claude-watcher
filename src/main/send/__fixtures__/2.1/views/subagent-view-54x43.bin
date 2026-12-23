@@ -1,0 +1,141 @@
+7[r8[?25h[?25l[?2004h[?2031h[?1004h]0;my-session[12G[1mClaude Code [0;38;5;248mv2.1.357[m
+ [38;5;174m▐[48;5;16m▛███▛█[12G[0;38;5;248mModel --- with ----- effort[m
+[38;5;174m▝▜[48;5;16m█████[49m█▀  [38;5;248mClaude ---[m
+ [38;5;174m▝▝  [6G ▝▝  [11G [38;5;248m/tmp/cw-spike/named[m
+
+
+[38;5;244m───────────────────────────────────────── my-session ─[m
+❯ 
+[38;5;244m──────────────────────────────────────────────────────[m
+  [38;5;248m⏸ [5Gmanual mode on · [22G← [24Gfor agents[m
+[3G[3A[?25h[>0q[?u]7501;?[c]0;✳ my-session[3B[K[3G[3A[2mTry "fix typecheck errors"
+
+  [0;38;5;73mModel --- [38;5;244m· [15Gcw-spike/named[m[K
+  [38;5;248m⏸ [5Gmanual mode on · [22G← [24Gfor agents[m
+[3G[4A[?25h[4B[K  [38;5;248musage-limits:5h --% (00:00   · [34Gweek -% (--- 0:00[m
+[16G[38;5;248mPM)[31GPM)[m
+[3G[6A[?25h[c(B[?2004h[6B[K[3G[6AUse the Agent tool to start exactly one
+  general-purpose subagent in the background with[K
+  this task: write a 2000 word story about a
+  lighthouse, using no tools. Then stop.
+[38;5;244m──────────────────────────────────────────────────────
+  [38;5;73mModel --- [38;5;244m· [15Gcw-spike/named[m[K
+  [38;5;248m⏸ [5Gmanual mode on[m
+  [38;5;248musage-limits:5h --% (00:00   · [34Gweek -% (--- 0:00[m
+[16G[38;5;248mPM)[31GPM)[m
+[41G[6A[?25h[6B[K[10A[48;5;236;38;5;248m❯ [38;5;231mUse the Agent tool to start exactly one [39m            
+  [38;5;231mgeneral-purpose subagent in the background with [39m    
+  [38;5;231mthis task: write a 2000 word story about a [39m         
+  [38;5;231mlighthouse, using no tools. Then stop.[39m              
+[m[K
+[38;5;215m✽ [3GStewing…[m[K
+[K
+[38;5;244m───────────────────────────────────────── my-session ─
+[38;5;248m❯ [m[K
+[38;5;244m──────────────────────────────────────────────────────
+  [38;5;73mModel --- [38;5;244m· [15Gcw-spike/named[m
+  [38;5;248m⏸ [5Gmanual mode on · [22Gesc to interrupt[m
+  [38;5;248musage-limits:5h --% (00:00   · [34Gweek -% (--- 0:00[m
+[16G[38;5;248mPM)[31GPM)[m
+[3G[6A[?25h]0;◐ my-session[6B[12G[9A[38;5;248m(running UserPromptSubmit hook · [45G0s)[m[3G[3B[?25h[6B[11G[9A[K[3G[3B[?25h[6B[9A[38;5;215m✻[m[3G[3B[?25h[6B[9A[38;5;215m✶[m[3G[3B[?25h[6B[9A[38;5;215m*[m[3G[3B[?25h[6B[9A[38;5;215m✢[m[3G[3B[?25h[6B[12G[9A[38;5;248m(0s · [18G[38;5;250mthinking with ----- effort[38;5;248m)[m[3G[3B[?25h]0;◑ my-session[6B[9A[38;5;215m·[13G[38;5;248m1[18G[38;5;249mthinking with ----- effort[m[3G[3B[?25h[6B[18G[9A[38;5;248mthinking with ----- effort[m[3G[3B[?25h[6B[9A[38;5;215m✢[m[3G[3B[?25h[6B[9A[38;5;215m*[m[3G[3B[?25h[6B[9A[38;5;215m✶[m[3G[3B[?25h[6B[9A[38;5;215m✻[m[3G[3B[?25h]0;◐ my-session[6B[9A[38;5;215m✽[13G[38;5;248m2[m[3G[3B[?25h[6B[18G[9A[38;5;249mthinking with ----- effort[m[3G[3B[?25h[6B[9A[38;5;215m✻[10G[38;5;222m…[18G[38;5;250mthinking with ----- effort[m[3G[3B[?25h[6B[9A[38;5;215m✶[9G[38;5;222mg[m[3G[3B[?25h[6B[9A[38;5;215m*[m[3G[3B[?25h[6B[30G[4A[38;5;244m· [32G54k/1.0M [38;5;108m-%[m[3G[2A[?25h[6B[9A[38;5;215m✢[8G[38;5;222mn[m[3G[3B[?25h]0;◑ my-session[6B[18G[9A[38;5;248m↓ [20G200 tokens · [33Gthought for 2s)[m[3G[3B[?25h[6B[21G[9A[38;5;248m25[m[3G[3B[?25h[?25l[6B[K[9A[38;5;75m● [3G[0;1mAgent[m(Write lighthouse story)[K
+  [38;5;248m⎿ [5G [mBackgrounded [19Gagent [38;5;248m(↓ [28Gto manage · [40Gctrl+o to…
+[m[K
+[38;5;215m✢ [3GStewing… [12G[38;5;248m(3s · [18G↓ [20G225 tokens · [33Gthought for 2s)
+[m[K
+[38;5;244m───────────────────────────────────────── my-session ─
+[38;5;248m❯ [m[K
+[38;5;244m──────────────────────────────────────────────────────
+  [38;5;73mModel --- [38;5;244m· [15Gcw-spike/named · [32G54k/1.0M [38;5;108m-%
+  [38;5;248m⏸ [5Gmanual mode on · [22Gesc to interrupt · [41G↓ [43Gto manage[m
+  [38;5;248musage-limits:5h --% (00:00   · [34Gweek -% (--- 0:00[m
+[16G[38;5;248mPM)[31GPM)[m
+
+  [1m● [5Gmain[m
+  [38;5;248m◯ [5Ggeneral-purpose  Write lighthouse story[51G0s[m
+[3G[9A[?25h[9B[20G[5A[38;5;248m2[m[3G[4A[?25h[9B[12A[38;5;215m·[21G[38;5;248m50[m[3G[3B[?25h[9B[21G[12A[38;5;248m75[m[3G[3B[?25h[9B[3G[12A[38;5;216mStewing…[20G[38;5;248m300[m[3G[3B[?25h[9B[12A[38;5;215m✢ [3G[38;5;222mStewing…[21G[38;5;248m37[m[3G[3B[?25h[9B[21G[12A[38;5;248m62[m[3G[3B[?25h[9B[12A[38;5;215m*[21G[38;5;248m87[m[3G[3B[?25h[9B[12A[38;5;215m✶[20G[38;5;248m412[m[3G[3B[?25h[9B[32G[A[38;5;248m… [34G0s · [39G↑ [41G36.9k token[m[3G[8A[?25h[9B[3G[12A[38;5;215mS[7Ging…[m[3G[3B[?25h[9B[12A[38;5;215m✻ [3G[38;5;222mSte[38;5;215mw[21G[38;5;248m50[m[3G[3B[?25h]0;◐ my-session[9B[K[12A[38;5;231m● [3G[mStarted one background subagent to write the[K
+
+[38;5;215m✻ [3G[38;5;222mSte[38;5;215mwing… [12G[38;5;248m(3s · [18G↓ [20G450 tokens · [33Gthought for 2s)[m[K
+[K[42G[B [38;5;244mmy-session 
+[38;5;248m❯ [m[K
+[38;5;244m──────────────────────────────────────────────────────
+  [38;5;73mModel --- [38;5;244m· [15Gcw-spike/named · [32G54k/1.0M [38;5;108m-%[m[K
+  [38;5;248m⏸ [5Gmanual mode on · [22Gesc to interrupt · [41G↓ [43Gto manage
+  usage-limits:5h --% (00:00   · [34Gweek -% (--- 0:00
+        [16GPM)[31GPM)
+[m[K
+  [1m● [5Gmain[m
+  [38;5;248m◯ [5Ggeneral-purpose  Write ligh… [34G0s · [39G↑ [41G36.9k tokens[m
+[3G[9A[?25h[9B[21G[12A[38;5;248m75[m[3G[3B[?25h[9B[K[13A  2000-word lighthouse story. It uses no tools. I'll
+  wait for its result.[K
+
+[38;5;215m✻ [3G[38;5;222mStewing… [12G[38;5;248m(running Stop hook · [33G4s · [38G↓ [40G475 tokens ·[m[K
+[38;5;248mthought for 2s)
+[m[K
+[38;5;244m───────────────────────────────────────── my-session ─
+[38;5;248m❯ [m[K
+[38;5;244m──────────────────────────────────────────────────────
+  [38;5;73mModel --- [38;5;244m· [15Gcw-spike/named · [32G54k/1.0M [38;5;108m-%
+  [38;5;248m⏸ [5Gmanual mode on · [22Gesc to interrupt · [41G↓ [43Gto manage
+  usage-limits:5h --% (00:00   · [34Gweek -% (--- 0:00
+               PM)            PM)[m[K
+
+  [1m● [5Gmain[m
+  [38;5;248m◯ [5Ggeneral-purpose  Write ligh… [34G0s · [39G↑ [41G36.9k tokens[m
+[3G[9A[?25h[9B[34G[A[38;5;248m1[m[3G[8A[?25h[9B[K[13A[38;5;248m✻ [3GWaiting for [1m1 [22mbackground agent to finish[m[K
+[K
+[38;5;244m───────────────────────────────────────── my-session ─
+[m❯ [K
+[38;5;244m──────────────────────────────────────────────────────
+  [38;5;73mModel --- [38;5;244m· [15Gcw-spike/named · [32G54k/1.0M [38;5;108m-%[m[K
+  [38;5;248m⏸ [5Gmanual mode on · [22G↓ [24Gto manage[m[K
+  [38;5;248musage-limits:5h --% (00:00   · [34Gweek -% (--- 0:00[m[K
+               [38;5;248mPM)            PM)[m[K
+[K
+  [1m● [5Gmain
+  [0;38;5;248m◯ [5Ggeneral-purpose  Write ligh… [34G1s · [39G↑ [41G36.9k tokens
+[m[K[3G[9A[?25h[9B[33G[7A[38;5;244m5[41G[38;5;108m6[m[3G[2A[?25h]0;◑ my-session[9B[34G[A[38;5;248m2[m[3G[8A[?25h[9B[42G[A[38;5;248m7.1[m[3G[8A[?25h[9B[3G[9A[2mshow me the lighthouse story[m[3G[?25h]0;◐ my-session[9B[34G[A[38;5;248m3[m[3G[8A[?25h[9B[44G[A[38;5;248m3[m[3G[8A[?25h]0;◑ my-session[9B[34G[A[38;5;248m4[m[3G[8A[?25h[9B[44G[A[38;5;248m4[m[3G[8A[?25h]0;◐ my-session[9B[34G[A[38;5;248m5[m[3G[8A[?25h[9B[44G[A[38;5;248m6[m[3G[8A[?25h]0;◑ my-session[9B[34G[A[38;5;248m6[m[3G[8A[?25h]0;◐ my-session[9B[44G[A[38;5;248m8[m[3G[8A[?25h[9B[34G[A[38;5;248m7[m[3G[8A[?25h]0;◑ my-session[9B[34G[A[38;5;248m8[m[3G[8A[?25h[9B[42G[A[38;5;248m8.0[m[3G[8A[?25h]0;◐ my-session[9B[34G[A[38;5;248m9[m[3G[8A[?25h[9B[44G[A[38;5;248m2[m[3G[8A[?25h]0;◑ my-session[9B[31G[A[38;5;248m… [33G10[m[3G[8A[?25h[9B[44G[A[38;5;248m4[m[3G[8A[?25h]0;◐ my-session[9B[34G[A[38;5;248m1[m[3G[8A[?25h]0;◑ my-session[9B[44G[A[38;5;248m6[m[3G[8A[?25h[9B[34G[A[38;5;248m2[m[3G[8A[?25h]0;◐ my-session[9B[34G[A[38;5;248m3[m[3G[8A[?25h[9B[44G[A[38;5;248m8[m[3G[8A[?25h]0;◑ my-session[9B[34G[A[38;5;248m4[m[3G[8A[?25h[9B[42G[A[38;5;248m9.0[m[3G[8A[?25h]0;◐ my-session[9B[34G[A[38;5;248m5[m[3G[8A[?25h]0;◑ my-session[9B[44G[A[38;5;248m2[m[3G[8A[?25h[9B[34G[A[38;5;248m6[m[3G[8A[?25h]0;◐ my-session[9B[44G[A[38;5;248m4[m[3G[8A[?25h[9B[34G[A[38;5;248m7[m[3G[8A[?25h]0;◑ my-session[9B[44G[A[38;5;248m7[m[3G[8A[?25h[9B[34G[A[38;5;248m8[m[3G[8A[?25h]0;◐ my-session[9B[34G[A[38;5;248m9[m[3G[8A[?25h]0;◑ my-session[9B[41G[A[38;5;248m40.0[m[3G[8A[?25h[9B[33G[A[38;5;248m20[m[3G[8A[?25h]0;◐ my-session(B[?2004h[?25l[9B[6A  [38;5;248m↑/↓ to select[m[K[4B[38;5;153m❯ [3G[1m● [5Gmain[m[2B[44G[A[38;5;248m1[m[A[2B[34G[A[38;5;248m1[m[A]0;◑ my-session[2B[6A  [38;5;248menter to view · [19Gx to stop[4B  [0;1m● [5Gmain
+[0;38;5;153m❯ [3G◯ [5Ggeneral-purpose  Write lig… [33G[m21s · [39G↑ [41G40.1k tokens]0;◐ my-session[1B[44G[A3[1B[34G[A2[1B[K[24A[38;5;215m✶ [3GCoalescing… [15G[38;5;248m(22s · [22Gthinking with ----- effort)[m[K
+  [38;5;248m⎿ [5G Tip: [11GYou have 2 plugins you haven't used lately.[m[K
+     [38;5;248mTurn them off in [38;5;153m/plugin [38;5;248mto save context and[m[K
+     [38;5;248mstart faster.[m[K
+
+[38;5;116m─────────────────────────────[48;5;116;38;5;16m Write lighthouse story [0;38;5;116m─
+[m❯ [2mMessage @general-purpose…[m[K
+[38;5;116m──────────────────────────────────────────────────────
+  [38;5;73mModel --- [38;5;244m· [15Gcw-spike/named · [32G55k/1.0M [38;5;108m-%[m[K
+  [38;5;248m↑/↓ to select[m[K
+  [38;5;248musage-limits:5h --% (00:00   · [34Gweek -% (--- 0:00[16G[BPM)[31GPM)
+[m[K
+  [38;5;248m◯ [5Gmain
+[38;5;153m❯ [3G[1m● [5Ggeneral-purpose  Write lig… [33G[39m22s · [39G↑ [41G40.3k tokens[m[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[9A[1B[K[15A[38;5;248m› [3GFrom main[m[K
+[48;5;236;38;5;248m❯ [38;5;231mDo not use any tools. Write a story of about 2000 [39m  
+  [38;5;231mwords about a lighthouse. Write it directly as your[39m 
+  [38;5;231mfinal reply, with a title. Return only the story [39m   
+  [38;5;231mtext, with no notes before or after it.[39m             
+[m[K
+[38;5;215m✶ [3GCoalescing… [15G[38;5;248m(22s · [22Gthinking with ----- effort)
+  ⎿ [5G Tip: [11GYou have 2 plugins you haven't used lately.[m[K
+     [38;5;248mTurn them off in [38;5;153m/plugin [38;5;248mto save context and
+     start faster.
+[m[K
+[38;5;116m─────────────────────────────[48;5;116;38;5;16m Write lighthouse story [0;38;5;116m─
+[m❯ [2mMessage @general-purpose…
+[0;38;5;116m──────────────────────────────────────────────────────
+  [38;5;73mModel --- [38;5;244m· [15Gcw-spike/named · [32G55k/1.0M [38;5;108m-%[m[K
+  [38;5;248m↑/↓ to select[m
+  [38;5;248musage-limits:5h --% (00:00   · [34Gweek -% (--- 0:00[m
+[16G[38;5;248mPM)[31GPM)[m
+
+  [38;5;248m◯ [5Gmain[m
+[38;5;153m❯ [3G[1m● [5Ggeneral-purpose  Write lig… [33G[39m22s · [39G↑ [41G40.3k tokens[m
+[A[1B[15A[38;5;215m✻[m[14B]0;◑ my-session[1B[15A[38;5;215m✽[17G[38;5;248m3[m[14B[1B[34G[A[1m3[m[1B[22G[15A[38;5;249mthinking with ----- effort[m[14B[1B[44G[A[1m5[m[1B[15A[38;5;215m✻[22G[38;5;250mthinking with ----- effort[m[14B[1B[15A[38;5;215m✶[m[14B[1B[15A[38;5;215m*[m[14B[1B[15A[38;5;215m✢[m[14B]0;◐ my-session[1B[15A[38;5;215m·[17G[38;5;248m4[22G[38;5;249mthinking with ----- effort[m[14B[1B[34G[A[1m4[m[1B[22G[15A[38;5;248mthinking with ----- effort[m[14B[1B[15A[38;5;215m✢[m[14B[1B[15A[38;5;215m*[m[14B[1B[15A[38;5;215m✶[m[14B[1B[15A[38;5;215m✻[m[14B[1B[44G[A[1m7[m]0;◑ my-session[1B[34G[A[1m5[m[1B[15A[38;5;215m✽[17G[38;5;248m5[m[14B[1B[22G[15A[38;5;249mthinking with ----- effort[m[14B[1B[17G[6A[38;5;248m· [19Genter to view[4B[38;5;153m❯ [3G◯ [5Gmain
+  [0;1m● [5Ggeneral-purpose  Write lig…[m[A[2B[13G[15A[38;5;222m…[m[13B[2B[15A[38;5;215m✻[22G[38;5;250mthinking with ----- effort[m[13B[2B[15A[38;5;215m✶[12G[38;5;222mg[m[13B[2B[15A[38;5;215m*[m[13B[2B[15A[38;5;215m✢[11G[38;5;222mn[m[13B]0;◐ my-session[2B[34G[A[1m6[m[A[2B[15A[38;5;215m·[10G[38;5;222ming[38;5;215m…[17G[38;5;248m6[22G[38;5;249mthinking with ----- effort[m[13B[2B[44G[A[1m9[m[A[2B[9G[15A[38;5;222mcin[38;5;215mg[22G[38;5;248mthinking with ----- effort[m[13B[2B[15A[38;5;215m✢[8G[38;5;222msci[38;5;215mn[m[13B[2B[6A  [38;5;248m⏸ [5Gmanual mode on · esc [26Gto stop · [36G↓ [38Gto manage[4B  ◯ [5Gmain[m[3G[7A[?25h[9B[15A[38;5;215m*[7G[38;5;222mesc[38;5;215mi[m[3G[6B[?25h[9B[15A[38;5;215m✶[m[3G[6B[?25h]0;◑ my-session[9B[15A[38;5;215m✻ Coa[38;5;222mles[38;5;215mc[m[3G[6B[?25h[9B[34G[A[1m7[m[3G[8A[?25h[9B[15A[38;5;215m✽ Co[38;5;222male[38;5;215ms[17G[38;5;248m7[m[3G[6B[?25h[9B[22G[15A[38;5;249mthinking with ----- effort[m[3G[6B[?25h[9B[4G[15A[38;5;222moal[38;5;215me[m[3G[6B[?25h[9B[15A[38;5;215m✻ [3G[38;5;222mCoa[38;5;215ml[22G[38;5;250mthinking with ----- effort[m[3G[6B[?25h[9B[42G[A[1m1.0[m[3G[8A[?25h[9B[15A[38;5;215m✶[5Ga[m[3G[6B[?25h[9B[15A[38;5;215m*[m[3G[6B[?25h]0;◐ my-session[9B[15A[38;5;215m✢[4Go[m[3G[6B[?25h[9B[34G[A[1m8[m[3G[8A[?25h[9B[15A[38;5;215m· [3GC[17G[38;5;248m8[22G[38;5;249mthinking with ----- effort[m[3G[6B[?25h[9B[22G[15A[38;5;248mthinking with ----- effort[m[3G[6B[?25h[9B[15A[38;5;215m✢[m[3G[6B[?25h[9B[44G[A[1m2[m[3G[8A[?25h[9B[15A[38;5;215m*[m[3G[6B[?25h

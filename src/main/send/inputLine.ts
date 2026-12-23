@@ -21,6 +21,9 @@ const PROMPT = '❯'
 /** Box rows start with `❯ ` or two spaces; the text starts after them. */
 const PREFIX = 2
 const MARKERS = DIALOG_MARKERS.map((m) => m.toLowerCase())
+/** How the dim placeholder starts in a subagent's view: its box looks like the session's, but the
+ *  text would go to the subagent. */
+const SUBAGENT_PLACEHOLDER = 'Message @'
 
 const isBlank = (cell: ScreenCell): boolean => cell.ch === ' ' || cell.ch === ''
 const textOf = (row: readonly ScreenCell[]): string => row.map((c) => c.ch).join('')
@@ -95,7 +98,8 @@ export function readInputLine(screen: ScreenRead): { line: InputLine; suggestion
   return { line: readBox(screen, top, bottom), suggestionList }
 }
 
-/** Rule 4, for a box that takes keys. Dim text is claude's (placeholder, suggested prompt); the
+/** Rule 4, for a box that takes keys. A subagent view's placeholder is
+ *  `absent`. Dim text is claude's (placeholder, suggested prompt); the
  *  operator's is not dim. Ruling R22, stricter: `empty` also needs a one-row box with the cursor
  *  at the text's start. A blank or dim box that is taller, or has the cursor further on, holds the
  *  operator's buffer (a typed space, Shift+Enter, a dim `[Pasted text #N]` label): a draft, dim
@@ -105,8 +109,10 @@ function readBox(screen: ScreenRead, top: number, bottom: number): InputLine {
   if (!content.every((row) => row.every((c) => isBlank(c) || c.dim))) {
     return { kind: 'draft', text: boxText(content, false) }
   }
+  const shown = boxText(content, true)
+  if (shown.startsWith(SUBAGENT_PLACEHOLDER)) return { kind: 'absent' }
   const atStart = bottom - top === 2 && screen.cursorRow === top + 1 && screen.cursorCol === PREFIX
-  return atStart ? { kind: 'empty' } : { kind: 'draft', text: boxText(content, true) }
+  return atStart ? { kind: 'empty' } : { kind: 'draft', text: shown }
 }
 
 /** The box rows' text (prefixes already removed), each row trimmed at the end, joined by `\n`. */

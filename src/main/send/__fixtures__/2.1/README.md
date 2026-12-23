@@ -87,5 +87,21 @@ claude's width for an emoji is 2 and our mirror's is 1: the blank it leaves sits
 `─`, which stays in the last column. The same holds for flags, ZWJ and `⚠️` names (checked, not
 kept as captures).
 
+## Other views (`views/`)
+
+Screens a send must not take for the session's box. Replayed by `../../inputLine.views.test.ts` and
+`../../guardedSend.connecting.test.ts`.
+
+- claude: **2.1.357**, same recipe (`--model haiku --permission-mode default -n my-session`), in
+  `/tmp/cw-spike/named` and, for the trust question, in a new folder per size. Redacted the same
+  way; the model and effort of new sessions show as `Model --` and `------`.
+- One session per file.
+
+| File              | What it is                                                                                                                 | Reader                                      |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| `trust-*`         | The trust question, before any answer: one full rule, `❯ No, exit` under it, no box.                                       | `absent`                                    |
+| `agents-view-*`   | Left arrow on an empty box (`← for agents`): the agent view's own box. Its placeholder is grey, not dim.                   | `draft` `describe a task for a new session` |
+| `subagent-view-*` | A running subagent's view (↓, ↓, Enter, then ↑ ↑ back into the box): a named box with the dim `Message @general-purpose…`. | `absent`                                    |
+
 A new claude minor gets its own folder of the same captures before it joins `SEND_TESTED_CLAUDE`
 (guard: `../../testedClaude.guard.test.ts`).

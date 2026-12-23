@@ -1,7 +1,7 @@
 // The guarded send core (spec 2026-12-21 "The guarded send core", machine M1): the one owner of
 // "type a message into a card". Its default door takes a `Scripted` card only; the paired phone's
-// door (ADR 0006) skips that one check and no other. It pastes only into a visibly empty input
-// box, and presses Enter only when the box shows exactly the sent text, with no operator write
+// door (ADR 0006) skips that check and also takes a `Connecting` card. It pastes only into a
+// visibly empty input box, and presses Enter only when the box shows exactly the sent text, with no operator write
 // since the paste (the model that passed: SendGuard4, `shown = 2` and the sticky `opSinceP1`). A
 // wrong Enter can approve a permission dialog or submit the operator's draft, so every unknown
 // refuses.
@@ -33,8 +33,16 @@ export type SendRefusal =
 export type SendResult = { ok: true } | { ok: false; code: SendRefusal }
 
 /** Who asks. `scripted` (API, MCP) takes only a `Scripted` card; `operator` (the paired phone,
- *  ADR 0006) takes any card. */
+ *  ADR 0006) takes any card, a new one still `Connecting` too. */
 export type SendDoor = 'scripted' | 'operator'
+
+/** The statuses each door may send into. A new session stays `Connecting` until its first prompt
+ *  (claude sends no hook before it), so the phone takes it and leaves the rest to the screen: the
+ *  trust question draws no box. */
+const DOOR_STATUSES: Readonly<Record<SendDoor, readonly string[]>> = {
+  scripted: SEND_STATUSES,
+  operator: [...SEND_STATUSES, 'Connecting']
+}
 
 /** Whether a caller may send again after each refusal: the one owner of the retry class. The
  *  API's `sessions.send` description and the MCP tool's lines are built from it. Not retryable:
@@ -123,9 +131,9 @@ function takesText(card: GuardedSendCard, door: SendDoor): boolean {
   return door === 'operator' || card.scripted
 }
 
-/** Step 4: a status on the allow-list and no question open. */
-function inputReady(card: GuardedSendCard): boolean {
-  return SEND_STATUSES.includes(card.status) && !card.questionOpen
+/** Step 4: a status on the door's list and no question open. */
+function inputReady(card: GuardedSendCard, door: SendDoor): boolean {
+  return DOOR_STATUSES[door].includes(card.status) && !card.questionOpen
 }
 
 /** Step 8: the last read showed exactly our text, so Ctrl+U clears it (`send_not_confirmed`).
@@ -143,7 +151,7 @@ function stopsBeforeEnter(
 ): boolean {
   return (
     !takesText(card, door) ||
-    !inputReady(card) ||
+    !inputReady(card, door) ||
     read.line.kind === 'dialog' ||
     read.suggestionList
   )
@@ -199,8 +207,12 @@ export function createGuardedSend(deps: GuardedSendDeps): GuardedSend {
   }
 
   /** Steps 4 and 5 on a card already found live (the version is the install's, step 3). */
-  function readyRefusal(terminalId: string, card: GuardedSendCard): SendRefusal | null {
-    if (!inputReady(card)) return 'input_not_ready'
+  function readyRefusal(
+    terminalId: string,
+    card: GuardedSendCard,
+    door: SendDoor
+  ): SendRefusal | null {
+    if (!inputReady(card, door)) return 'input_not_ready'
     const last = deps.lastOperatorWriteAt(terminalId)
     if (last !== null && deps.now() - last < SEND_QUIET_MS) return 'input_recent'
     return null
@@ -214,7 +226,7 @@ export function createGuardedSend(deps: GuardedSendDeps): GuardedSend {
     if (card === null) return 'session_not_live'
     if (!takesText(card, door)) return 'session_not_scripted'
     if (!claudeTested(deps.claudeVersion())) return 'claude_untested'
-    return readyRefusal(terminalId, card)
+    return readyRefusal(terminalId, card, door)
   }
 
   /** Step 6, inside the read callback: paste only into a visibly empty box. */
@@ -225,7 +237,7 @@ export function createGuardedSend(deps: GuardedSendDeps): GuardedSend {
     const card = deps.card(flight.terminalId)
     if (card === null) return refuse(flight, 'session_not_live')
     const again = takesText(card, flight.door)
-      ? readyRefusal(flight.terminalId, card)
+      ? readyRefusal(flight.terminalId, card, flight.door)
       : 'session_not_scripted'
     if (again !== null) return refuse(flight, again)
     const { line } = readInputLine(screen)

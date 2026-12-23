@@ -6,7 +6,6 @@
 import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test as base, expect } from '../e2e/fixtures'
-import { hookCommon, postHook } from '../e2e/support/hookPost'
 import { pairedPhone, terminalIdOf, turnPhoneAccessOn } from './fakePhone'
 import { givenLaunchedSession } from './given'
 import type { MainFrame } from '../../src/shared/remote/protocol'
@@ -65,25 +64,16 @@ const test = base.extend<{ received: string }>({
 
 test.setTimeout(150000)
 
-test('the phone sends a line into a card that is not Scripted, and claude gets it once', async ({
+test('the phone sends the first message into a card that is not Scripted, and claude gets it once', async ({
   app,
   page,
-  appEnv,
   launchSession,
   received
 }) => {
-  const s =
-    await test.step('Given a session the operator launched, waiting for input', async () => {
-      const launched = await givenLaunchedSession(app, page, launchSession)
-      const status = await postHook(launched.hookPath, {
-        ...hookCommon(launched.sessionId, appEnv.pickDir),
-        hook_event_name: 'Stop',
-        stop_hook_active: false,
-        last_assistant_message: 'Done.'
-      })
-      expect(status).toBe(200)
-      return launched
-    })
+  // No hook is posted: claude sends none before its first prompt, so the card is still
+  // `Connecting` when the first message reaches it.
+  const s = await test.step('Given a session the operator just launched', () =>
+    givenLaunchedSession(app, page, launchSession))
 
   const frames: MainFrame[] = []
 

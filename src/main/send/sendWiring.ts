@@ -69,7 +69,7 @@ export interface SendWiring {
   /** Session id → terminal → the one core. */
   sendToSession: SendToSession
   /** The phone's door: a text the screen has no room for is `input_no_room` and nothing is
-   *  written; else the one core, which skips only the `Scripted` check. */
+   *  written; else the one core, through its `operator` door. */
   sendFromPhone(terminalId: string, text: string): Promise<PhoneSendResult>
   /** The phone's Stop: one guarded Esc into a `Working` card's terminal (`stopTurn.ts`). */
   stopFromPhone(terminalId: string): Promise<StopResult>

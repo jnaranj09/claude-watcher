@@ -18,5 +18,5 @@ export const DIALOG_MARKERS: readonly string[] = [
 ]
 /** How many rows above the box's top border the reader looks for a dialog marker. */
 export const DIALOG_MARKER_ROWS = 8
-/** The hook statuses a send may land on. */
+/** The hook statuses a send may land on; the phone's door adds one (`guardedSend.ts`). */
 export const SEND_STATUSES: readonly string[] = ['WaitingForInput', 'YourTurn', 'Working']
