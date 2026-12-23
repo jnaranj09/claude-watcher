@@ -79,12 +79,12 @@ function world(opts: { hold?: boolean } = {}): World {
 
 const line = (code: string): string => `[claude-watcher][send] code=${code} session=${T}`
 
-async function expectRefusal(w: World, code: string): Promise<void> {
+async function expectRefusal(w: World, code: string, logged = line(code)): Promise<void> {
   const pending = createStopTurn(w.deps).stop(T)
   w.answer()
   expect(await pending).toEqual({ ok: false, code })
   expect(w.writes).toEqual([])
-  expect(w.logs).toEqual([line(code)])
+  expect(w.logs).toEqual([logged])
 }
 
 describe('createStopTurn', () => {
@@ -95,21 +95,24 @@ describe('createStopTurn', () => {
     expect(w.logs).toEqual([])
   })
 
-  it.each([
-    { what: 'an empty box', screen: fakeScreen() },
-    // Only a hidden cursor makes a boxless screen a dialog.
-    { what: 'no box, the cursor shown', screen: { ...fakeScreen(), rows: [] } }
-  ])('goes on with $what', async ({ screen }) => {
+  it('goes on with an empty box', async () => {
     const w = world()
-    w.screen = screen
+    w.screen = fakeScreen()
     expect(await createStopTurn(w.deps).stop(T)).toEqual({ ok: true })
     expect(w.writes).toHaveLength(1)
   })
 
-  it('no card on the terminal is session_not_live, with no read', async () => {
+  // A form, a menu row or a subagent's view may draw no box and still show the cursor.
+  it('no box, the cursor shown, is stop_menu_open', async () => {
+    const w = world()
+    w.screen = { ...fakeScreen(), rows: [] }
+    await expectRefusal(w, 'stop_menu_open')
+  })
+
+  it('no card on the terminal is session_not_live, with no read and no id logged', async () => {
     const w = world({ hold: true })
     w.card = null
-    await expectRefusal(w, 'session_not_live')
+    await expectRefusal(w, 'session_not_live', '[claude-watcher][send] code=session_not_live')
     expect(w.reads).toEqual([])
   })
 
@@ -179,6 +182,12 @@ describe('createStopTurn', () => {
     w.answer()
     expect(await pending).toEqual({ ok: false, code })
     expect(w.writes).toEqual([])
+  })
+
+  it('a forged id no card holds is in no log line', async () => {
+    const w = world()
+    await createStopTurn(w.deps).stop('x\nFORGED code=ok')
+    expect(w.logs).toEqual(['[claude-watcher][send] code=session_not_live'])
   })
 
   it('a write the terminal refuses is session_not_live', async () => {

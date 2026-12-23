@@ -36,6 +36,10 @@ import { createStopTurn, type StopResult } from './stopTurn'
  *  auto-updates under a running app). Not in `constants.ts`: those are the spec's values. */
 export const SEND_VERSION_TTL_MS = 10 * 60_000
 
+type SendTerminals = Pick<TerminalManager, 'readScreen' | 'writeSend'>
+/** Stop writes its Esc down the operator's input path. */
+type StopTerminals = SendTerminals & Pick<TerminalManager, 'input'>
+
 export interface SendWiringDeps {
   /** The hub, or null before app-ready and under SMOKE (every send is then `session_not_found`). */
   hub: () => Pick<
@@ -43,11 +47,7 @@ export interface SendWiringDeps {
     'terminalIdFor' | 'sessionIdForTerminal' | 'getSession' | 'questionOpenFor'
   > | null
   /** The terminal manager, or null before app-ready (a read is then null, a write false). */
-  terminals: () =>
-    | (Pick<TerminalManager, 'readScreen' | 'writeSend'> &
-        // Optional: only Stop writes through it, and a send-only fake has none.
-        Partial<Pick<TerminalManager, 'input'>>)
-    | null
+  terminals: () => SendTerminals | null
   operatorInput: Pick<OperatorInput, 'lastWriteAt' | 'writesSince'>
   /** The run's `claude --version` reads (`createVersionReads`): `last` is the launch gate's answer
    *  (undefined before any read: then `read` runs it once); `readAsync` is the non-blocking probe
@@ -62,6 +62,11 @@ export interface SendWiringDeps {
   log: (line: string) => void
 }
 
+/** What Stop needs on top: a wiring whose terminals have no `input` hands out no Stop. */
+export interface PhoneWiringDeps extends SendWiringDeps {
+  terminals: () => StopTerminals | null
+}
+
 /** The phone's answer: the core's, plus the refusal only the phone can get. */
 export type PhoneSendResult = SendResult | { ok: false; code: 'input_no_room' }
 
@@ -71,10 +76,13 @@ export interface SendWiring {
   /** The phone's door: a text the screen has no room for is `input_no_room` and nothing is
    *  written; else the one core, through its `operator` door. */
   sendFromPhone(terminalId: string, text: string): Promise<PhoneSendResult>
-  /** The phone's Stop: one guarded Esc into a `Working` card's terminal (`stopTurn.ts`). */
-  stopFromPhone(terminalId: string): Promise<StopResult>
   /** App quit: every send in flight settles `session_not_live`; no more writes. */
   dispose(): void
+}
+
+export interface PhoneWiring extends SendWiring {
+  /** The phone's Stop: one guarded Esc into a `Working` card's terminal (`stopTurn.ts`). */
+  stopFromPhone(terminalId: string): Promise<StopResult>
 }
 
 /** The core's clock on Node's own timers. A handle is cleared only when it is one this made, so
@@ -101,7 +109,13 @@ export function realSendTimers(): SendWiringDeps['timers'] {
   }
 }
 
-export function createSendWiring(deps: SendWiringDeps): SendWiring {
+export function createSendWiring(deps: PhoneWiringDeps): PhoneWiring
+export function createSendWiring(deps: SendWiringDeps): SendWiring
+export function createSendWiring(
+  deps: Omit<SendWiringDeps, 'terminals'> & {
+    terminals: () => (SendTerminals & Partial<StopTerminals>) | null
+  }
+): PhoneWiring {
   function card(terminalId: string): GuardedSendCard | null {
     const hub = deps.hub()
     const sessionId = hub?.sessionIdForTerminal(terminalId) ?? null
@@ -183,7 +197,13 @@ export function createSendWiring(deps: SendWiringDeps): SendWiring {
     card,
     readScreen,
     lastOperatorWriteAt: (terminalId) => deps.operatorInput.lastWriteAt(terminalId),
-    input: (terminalId, data) => deps.terminals()?.input?.(terminalId, data, 'phone') ?? false,
+    input: (terminalId, data) => {
+      const terminals = deps.terminals()
+      if (terminals === null) return false
+      // The overloads hand out Stop only with `input`: without it this is a bug, never an answer.
+      if (terminals.input === undefined) throw new Error('send wiring: no input')
+      return terminals.input(terminalId, data, 'phone')
+    },
     now: deps.timers.now,
     log: deps.log
   })
@@ -192,6 +212,8 @@ export function createSendWiring(deps: SendWiringDeps): SendWiring {
    *  reads again and refuses on its own. */
   async function hasRoom(terminalId: string, text: string): Promise<boolean> {
     try {
+      // No card, no box to measure: the core refuses it, and logs no id.
+      if (card(terminalId) === null) return true
       const screen = await new Promise<ScreenRead | null>((resolve) =>
         readScreen(terminalId, resolve)
       )

@@ -1,14 +1,16 @@
 // Stop for the phone's Chat view (spec 2026-12-22 "Main: Stop", machine M3, ADR 0006): one Esc
 // into a `Working` card's terminal, or nothing. A second Esc on an idle claude clears the
 // operator's draft, so no Esc goes out within `STOP_WINDOW_MS` of any operator write, an earlier
-// Stop included; and none goes out to a list or a dialog, which it would only close.
+// Stop included. It goes out only over claude's own input box: none to a list or a dialog, which
+// it would only close, to a screen with no box (an MCP form, a question menu's row, a subagent's
+// view, a box scrolled out of view) or to the agent view.
 //
 // The Esc goes down the operator's input path (`terminalManager.input`, never `writeSend`): an
 // interrupt fires no hook, so the key observer is what moves the card to idle
 // (`pty/interruptKey.ts`), and the write it records ends a send in flight before its Enter. No
 // state is kept here: the operator-input recorder is the memory of the last Esc.
 import type { GuardedSendCard } from './guardedSend'
-import { readInputLine } from './inputLine'
+import { isAgentView, readInputLine } from './inputLine'
 import type { ScreenRead } from './screenRead'
 
 export const STOP_WINDOW_MS = 2000
@@ -32,11 +34,10 @@ export interface StopTurnDeps {
   log(line: string): void
 }
 
-/** A list or a dialog takes the Esc for itself. A permission prompt draws no input box and hides
- *  the cursor. */
+/** Something other than the turn would take the Esc. */
 function menuOpen(screen: ScreenRead): boolean {
   const { line, suggestionList } = readInputLine(screen)
-  return suggestionList || line.kind === 'dialog' || (line.kind === 'absent' && screen.cursorHidden)
+  return suggestionList || line.kind === 'dialog' || line.kind === 'absent' || isAgentView(screen)
 }
 
 export function createStopTurn(deps: StopTurnDeps): {
@@ -65,8 +66,10 @@ export function createStopTurn(deps: StopTurnDeps): {
     stop: (terminalId) =>
       new Promise<StopResult>((resolve) => {
         let done = false
+        // An id that no card holds is the caller's own text: no log line carries it.
+        let session = ` session=${terminalId}`
         const log = (code: string): void =>
-          deps.log(`[claude-watcher][send] code=${code} session=${terminalId}`)
+          deps.log(`[claude-watcher][send] code=${code}${session}`)
 
         /** Answer first, then log, so a throwing log cannot strand the caller. */
         function settle(code: StopRefusal | null): void {
@@ -89,6 +92,7 @@ export function createStopTurn(deps: StopTurnDeps): {
 
         step(() => {
           const early = refusal(terminalId)
+          if (early === 'session_not_live') session = '' // the only early cause: no card
           if (early !== null) return settle(early)
           deps.readScreen(terminalId, (screen) => step(() => settle(pressEsc(terminalId, screen))))
         })

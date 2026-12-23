@@ -1,7 +1,7 @@
 // Spec 2026-12-21 "The input-line reader" (rules 1–5): is claude's input box visibly empty, a
 // draft, under a dialog, or not there at all? Pure: it reads a `ScreenRead`, nothing else.
-// Every unknown is `absent`, which the guarded send refuses (fail closed). The phone's Stop
-// (`stopTurn.ts`) reads it too, and goes on when the box is `absent` with the cursor shown.
+// Every unknown is `absent`, which the guarded send refuses (fail closed), and so does the phone's
+// Stop (`stopTurn.ts`), which also asks `isAgentView`.
 import { DIALOG_MARKERS, DIALOG_MARKER_ROWS } from './constants'
 import type { ScreenCell, ScreenRead } from './screenRead'
 
@@ -24,6 +24,8 @@ const MARKERS = DIALOG_MARKERS.map((m) => m.toLowerCase())
 /** How the dim placeholder starts in a subagent's view: its box looks like the session's, but the
  *  text would go to the subagent. */
 const SUBAGENT_PLACEHOLDER = 'Message @'
+/** The placeholder of the agent view's box (`__fixtures__/2.1/views/agents-view-*`). */
+const AGENT_VIEW_PLACEHOLDER = 'describe a task for a new session'
 
 const isBlank = (cell: ScreenCell): boolean => cell.ch === ' ' || cell.ch === ''
 const textOf = (row: readonly ScreenCell[]): string => row.map((c) => c.ch).join('')
@@ -127,6 +129,18 @@ function boxText(content: readonly (readonly ScreenCell[])[], withDim: boolean):
     )
     .join('\n')
     .trimEnd()
+}
+
+/** The box is the agent view's, where an Esc would not reach the turn. Its placeholder is grey,
+ *  not dim, so it reads as a draft: the cursor at the text's start tells it from the same words
+ *  typed. A text typed in that view is not told apart from a draft. */
+export function isAgentView(screen: ScreenRead): boolean {
+  const box = findBox(screen)
+  if (box === null) return false
+  const [top, bottom] = box
+  if (screen.cursorRow !== top + 1 || screen.cursorCol !== PREFIX) return false
+  const content = screen.rows.slice(top + 1, bottom).map((row) => row.slice(PREFIX))
+  return boxTextMatches(boxText(content, true), AGENT_VIEW_PLACEHOLDER)
 }
 
 /** The box draws a long text over several rows: compare with all whitespace removed. */

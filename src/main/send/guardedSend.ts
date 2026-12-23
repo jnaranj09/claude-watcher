@@ -166,8 +166,19 @@ export function createGuardedSend(deps: GuardedSendDeps): GuardedSend {
   const inFlight = new Map<string, Flight>()
   let disposed = false
 
-  function logCode(code: SendRefusal, terminalId: string): void {
-    deps.log(`[claude-watcher][send] code=${code} session=${terminalId}`)
+  function logCode(code: SendRefusal, terminalId: string | null): void {
+    const session = terminalId === null ? '' : ` session=${terminalId}`
+    deps.log(`[claude-watcher][send] code=${code}${session}`)
+  }
+
+  /** The id a refusal before any flight may log: one that no card holds is the caller's own text.
+   *  A lookup that throws is a bug of ours, not an unknown id. */
+  function loggableId(terminalId: string): string | null {
+    try {
+      return deps.card(terminalId) === null ? null : terminalId
+    } catch {
+      return terminalId
+    }
   }
 
   /** Settle a flight: free the terminal and answer the caller FIRST, so a throwing timer or log
@@ -308,7 +319,7 @@ export function createGuardedSend(deps: GuardedSendDeps): GuardedSend {
         refusal = 'session_not_live'
       }
       if (refusal !== null) {
-        logCode(refusal, terminalId)
+        logCode(refusal, loggableId(terminalId))
         return Promise.resolve({ ok: false, code: refusal })
       }
       return new Promise<SendResult>((resolve) => {

@@ -31,8 +31,10 @@ The owner decided on 2026-12-22 that the phone's Send works on any card.
      question draw no input box, or, with a draft typed before the form arrived, a dialog over the box.
 2. Only the phone's command `chat.send` reaches the operator door, and only its command `chat.stop`
    reaches Stop. No request can name a door.
-3. `chat.stop` writes one Esc, only while the card is `Working` with no question open, no list or dialog is
-   on screen, and nobody typed in that terminal in the last 2 seconds. A second Esc on an idle claude
+3. `chat.stop` writes one Esc, only while the card is `Working` with no question open, claude's own input
+   box is on screen with no list or dialog, and nobody typed in that terminal in the last 2 seconds. A
+   screen with no readable box (an MCP form, a row of the question menu, a subagent's view) and the agent
+   view's placeholder box are refused. A second Esc on an idle claude
    clears the operator's draft (its "esc again" state lasts 892 ms on 2.1.356), and an Esc on an open list
    closes only the list.
 4. The phone keeps the text unless main says it was sent or the terminal is gone, and never sends again

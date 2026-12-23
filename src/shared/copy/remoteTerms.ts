@@ -261,8 +261,9 @@ export const REMOTE_TERMS = {
   sendInTerminal: 'Send this one in Terminal.',
   /** `answerClaudeFirst` while the box holds text. */
   answerClaudeFirstKept: 'Answer Claude first. Your message is kept.',
-  /** Stop's results. */
-  stopMenuOpen: 'A menu is open in Terminal. Stop Claude there.',
+  /** Stop's results. `stopMenuOpen` is for `stop_menu_open`: the screen is not claude's own input
+   *  box, a menu or not. */
+  stopMenuOpen: 'Could not stop Claude from Chat. Stop it in Terminal.',
   stopFailed: 'Could not stop Claude.',
   stopFailedRetry: 'Could not stop Claude. Try again.',
   stoppedNextStarted: 'Stopped. Claude started your next message.'

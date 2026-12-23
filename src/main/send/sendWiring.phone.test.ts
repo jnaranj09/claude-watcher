@@ -179,5 +179,20 @@ describe('sendFromPhone', () => {
       ok: false,
       code: 'session_not_live'
     })
+    // The whole lines: the room check's error path must not add the text to any of them.
+    expect(w.logs).toEqual(
+      ['send_internal_error', 'send_internal_error', 'session_not_live'].map(
+        (code) => `[claude-watcher][send] code=${code} session=${TERMINAL}`
+      )
+    )
+  })
+
+  it('a forged id no card holds is in no log line', async () => {
+    const w = world()
+    expect(await w.wiring.sendFromPhone('x\nFORGED code=ok', TEXT)).toEqual({
+      ok: false,
+      code: 'session_not_live'
+    })
+    expect(w.logs).toEqual(['[claude-watcher][send] code=session_not_live'])
   })
 })

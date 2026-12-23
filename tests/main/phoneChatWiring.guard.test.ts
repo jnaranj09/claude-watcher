@@ -1,7 +1,6 @@
 // `index.ts` binds the phone's Send and Stop (`ApiContext.phoneChat`) to the one send wiring, and
-// hands that wiring the whole terminal manager: its `input` is optional in the wiring's type, so
-// without it Stop would compile and never send its Esc, answering `session_not_live` instead. No
-// unit test reaches `index.ts`, so both are read from its syntax tree.
+// hands that wiring the whole terminal manager, `input` included: Stop writes its Esc through it.
+// No unit test reaches `index.ts`, so both are read from its syntax tree.
 import { resolve } from 'node:path'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'

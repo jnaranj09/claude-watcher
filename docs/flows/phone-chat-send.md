@@ -1,6 +1,6 @@
 ---
 flow: phone-chat-send
-checked: 2026-12-22 — the box's text is also dropped when the terminal is gone (said in the intro; diagram unchanged); earlier, new: the phone's Chat Send and Stop (ADR 0006, spec F22)
+checked: 2026-12-22 — Stop now writes its Esc only over claude's own input box (said in the intro; diagram unchanged); earlier, the box's text is also dropped when the terminal is gone; new: the phone's Chat Send and Stop (ADR 0006, spec F22)
 covers:
   - mobile/src/chat/ChatLayer.tsx
   - mobile/src/chat/ChatInput.tsx
@@ -27,8 +27,9 @@ gone) and never sends again by itself. The keyboard of Chat takes
 room inside the layer only, so the terminal under it, and so the pty, keeps its size.
 
 `chat.send` goes through the phone's door of the guarded send (`scripted-send.md`): any card, after
-the room check. `chat.stop` writes one Esc, only into a `Working` card with no question open, no
-list or dialog on screen and no operator write in the last 2 seconds.
+the room check. `chat.stop` writes one Esc, only into a `Working` card with no question open, claude's
+own input box on screen with no list or dialog (no box, or the agent view's placeholder box, is
+refused) and no operator write in the last 2 seconds.
 
 ```mermaid
 flowchart LR

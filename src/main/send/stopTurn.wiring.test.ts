@@ -11,7 +11,7 @@ import { createLaunchedSet } from '../pty/launchedSet'
 import { createOperatorInput } from '../pty/operatorInput'
 import type { IPtyLike } from '../pty/ptyFactory'
 import { createTerminalManager, type TerminalManager } from '../pty/terminalManager'
-import { createSendWiring } from './sendWiring'
+import { createSendWiring, type PhoneWiring } from './sendWiring'
 
 const SESSION = 'aaaaaaaa-0000-4000-8000-00000000000a'
 const COLS = 120
@@ -38,7 +38,7 @@ function rig(): {
   terminalId: string
   writes: string[]
   status: () => string | undefined
-  send: ReturnType<typeof createSendWiring>
+  send: PhoneWiring
   /** Fire the send core's pending poll timers. */
   tick: () => void
 } {

@@ -1,25 +1,28 @@
 // `stopFromPhone` on main's send adapter: the Esc goes to the asked terminal down the operator's
 // input path labelled `phone`, and with no terminal manager nothing is stopped.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
 import type { Session } from '../../shared/schemas/session'
-import { createSendWiring, type SendWiring, type SendWiringDeps } from './sendWiring'
+import { createSendWiring, type PhoneWiring, type PhoneWiringDeps } from './sendWiring'
 import { fastClock } from './test/coreRig'
 import { createFakeClaude } from './test/fakeClaude'
 
-function wiringWith(terminals: SendWiringDeps['terminals']): SendWiring {
-  return createSendWiring({
+function wiringWith(terminals: PhoneWiringDeps['terminals']): PhoneWiring {
+  return createSendWiring({ ...rest(), terminals })
+}
+
+function rest(): Omit<PhoneWiringDeps, 'terminals'> {
+  return {
     hub: () => ({
       terminalIdFor: () => null,
       sessionIdForTerminal: (id) => (id === 'term-2' ? 'session-2' : null),
       getSession: () => ({ status: 'Working' }) as Session,
       questionOpenFor: () => false
     }),
-    terminals,
     operatorInput: { lastWriteAt: () => null, writesSince: () => 0 },
     version: { last: () => '2.1.356 (Claude Code)', read: () => null },
     timers: fastClock(),
     log: () => undefined
-  })
+  }
 }
 
 describe('stopFromPhone', () => {
@@ -43,5 +46,17 @@ describe('stopFromPhone', () => {
       ok: false,
       code: 'session_not_live'
     })
+  })
+})
+
+// The typecheck is the assertion: terminals with no `input` cannot hand out Stop, so `index.ts`
+// cannot bind it to a wiring that could never send the Esc.
+describe('a send-only wiring', () => {
+  it('has no stopFromPhone', () => {
+    const wiring = createSendWiring({
+      ...rest(),
+      terminals: () => ({ readScreen: () => undefined, writeSend: () => false })
+    })
+    expectTypeOf(wiring).not.toHaveProperty('stopFromPhone')
   })
 })

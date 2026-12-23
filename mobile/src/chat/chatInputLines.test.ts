@@ -55,7 +55,10 @@ describe('stopLine', () => {
     session_not_live: { line: 'That session is no longer running.', terminal: false },
     not_working: null,
     stop_recent: { line: 'Could not stop Claude. Try again.', terminal: false },
-    stop_menu_open: { line: 'A menu is open in Terminal. Stop Claude there.', terminal: true }
+    stop_menu_open: {
+      line: 'Could not stop Claude from Chat. Stop it in Terminal.',
+      terminal: true
+    }
   }
 
   it('has an answer for every refusal of chat.stop; not_working shows nothing', () => {
