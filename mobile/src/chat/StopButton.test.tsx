@@ -205,6 +205,17 @@ describe('StopButton', () => {
     expect(request).toHaveBeenCalledTimes(1)
   })
 
+  it('waits again when the card comes back to Working', async () => {
+    const t = await render()
+    board('NeedsPermission')
+    board('Working')
+    await press(t)
+    expect(request).not.toHaveBeenCalled()
+    await pass(STOP_ARM_MS)
+    await press(t)
+    expect(request).toHaveBeenCalledTimes(1)
+  })
+
   it('on a screen opened while the card is Working it works at once', async () => {
     const t = await render()
     await press(t)

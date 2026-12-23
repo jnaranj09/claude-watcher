@@ -167,3 +167,21 @@ describe("the statuses only the operator's door takes", () => {
     expect(r.writes).toEqual(writes)
   })
 })
+
+describe('the id in a refusal log line', () => {
+  it('a card lookup that throws is our bug, not an unknown id: the line keeps the id', async () => {
+    const logs: string[] = []
+    const { deps } = rig('Working')
+    const broken = (): never => {
+      throw new Error('hub')
+    }
+    const core = createGuardedSend({ ...deps, card: broken, log: (line) => logs.push(line) })
+    await core.send(RIG_TERMINAL, TEXT, 'operator')
+    core.dispose()
+    expect(logs).toEqual(
+      ['send_internal_error', 'session_not_live'].map(
+        (code) => `[claude-watcher][send] code=${code} session=${RIG_TERMINAL}`
+      )
+    )
+  })
+})

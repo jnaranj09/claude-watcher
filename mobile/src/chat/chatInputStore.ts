@@ -14,16 +14,19 @@ import { chatKey, useChatStore, type ChatEntry } from './chatStore'
 export type InputPhase =
   | { kind: 'idle' }
   | { kind: 'sending'; text: string }
-  /** `working`: the card was Working at the tap. `after`: the baseline, see `baseline`; only items
-   *  newer than it can be the sent message. */
-  | { kind: 'sent'; text: string; working: boolean; after: string | null | undefined }
+  /** `working`: the card was Working at the tap. */
+  | { kind: 'sent'; text: string; working: boolean }
   | { kind: 'refused'; code: RpcFailureCode }
   /** No answer: the desktop may or may not have the message. */
   | { kind: 'unknown' }
 
 export interface InputEntry {
   text: string
+  /** A new object is a new result to `useChatNotice`: replace it only on a real change. */
   phase: InputPhase
+  /** While `sent`: the baseline (see `baseline`); only items newer than it can be the sent message.
+   *  Absent while no page has landed. */
+  after?: string | null
 }
 
 interface ChatInputStore {
@@ -47,8 +50,7 @@ const liveItems = (terminalId: string): readonly ChatItem[] => liveChat(terminal
 
 /** The id of the newest item that is not a `tools` one (a `tools` item takes the id of its newest
  *  call, so it changes while claude works, and an id no longer held would count older items as
- *  newer), or null for an empty conversation. Undefined while no page has landed: the history is
- *  unknown, so the first page sets the baseline and only later items can end `sent`. */
+ *  newer), or null for an empty conversation. Undefined while no page has landed. */
 function baseline(terminalId: string): string | null | undefined {
   const chat = liveChat(terminalId)
   if (chat === undefined || chat.sessionId === null) return undefined
@@ -57,17 +59,23 @@ function baseline(terminalId: string): string | null | undefined {
 
 const collapsed = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
-/** An item newer than `after` is the sent message: a prompt with `text`, or, for a slash command,
- *  the command item, which has the name (`/review`) without the argument. An `after` no longer held
- *  means all are newer. */
-function shows(items: readonly ChatItem[], text: string, after: string | null): boolean {
+/** The item can be the sent message: a prompt with `text`, or, for a slash command, the command
+ *  item, which has the name (`/review`) without the argument. */
+function isSent(item: ChatItem, text: string): boolean {
   const sent = collapsed(text)
-  const [name] = sent.split(' ')
-  return items
-    .slice(items.findIndex((i) => i.id === after) + 1)
-    .some((i) =>
-      i.kind === 'prompt' ? collapsed(i.text) === sent : i.kind === 'command' && i.name === name
-    )
+  if (item.kind === 'prompt') return collapsed(item.text) === sent
+  return item.kind === 'command' && item.name === sent.split(' ')[0]
+}
+
+/** An item newer than `after` is the sent message. An `after` no longer held means all are newer. */
+const shows = (items: readonly ChatItem[], text: string, after: string | null): boolean =>
+  items.slice(items.findIndex((i) => i.id === after) + 1).some((i) => isSent(i, text))
+
+/** The first page after a send made with nothing loaded: its newest prompt or command is the sent
+ *  message. An old one with the same text looks the same, and then `sent` ends early. */
+function endsWithSent(items: readonly ChatItem[], text: string): boolean {
+  const newest = items.findLast((i) => i.kind === 'prompt' || i.kind === 'command')
+  return newest !== undefined && isSent(newest, text)
 }
 
 function failedPhase(error: unknown): InputPhase {
@@ -116,13 +124,8 @@ export const useChatInputStore = create<ChatInputStore>((set, get) => {
       if (held === undefined) return
       put(terminalId, {
         text: held.text === text ? '' : held.text,
-        // Nothing loaded at the tap: a page that landed while sending is the baseline.
-        phase: {
-          kind: 'sent',
-          text,
-          working,
-          after: after === undefined ? baseline(terminalId) : after
-        }
+        phase: { kind: 'sent', text, working },
+        ...(after === undefined ? {} : { after })
       })
       // The conversation may have the message already.
       get().itemsChanged(terminalId, liveItems(terminalId))
@@ -130,11 +133,13 @@ export const useChatInputStore = create<ChatInputStore>((set, get) => {
     itemsChanged: (terminalId, items) => {
       const entry = get().entries[terminalId]
       if (entry?.phase.kind !== 'sent') return
-      const { after } = entry.phase
-      if (after === undefined) {
-        put(terminalId, { ...entry, phase: { ...entry.phase, after: baseline(terminalId) } })
-      } else if (shows(items, entry.phase.text, after))
-        put(terminalId, { ...entry, phase: { kind: 'idle' } })
+      const { text } = entry.phase
+      const after = entry.after === undefined ? baseline(terminalId) : entry.after
+      if (after === undefined) return
+      const shown =
+        entry.after === undefined ? endsWithSent(items, text) : shows(items, text, after)
+      if (shown) put(terminalId, { text: entry.text, phase: { kind: 'idle' } })
+      else if (entry.after === undefined) put(terminalId, { ...entry, after })
     },
     snapshot: (terminalIds) =>
       set((s) => {

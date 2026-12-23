@@ -135,7 +135,8 @@ describe('M1: Send', () => {
     tap('fix it')
     await answerOk()
     expect(textNow()).toBe('')
-    expect(phaseNow()).toEqual({ kind: 'sent', text: 'fix it', working: true, after: 'i1' })
+    expect(phaseNow()).toEqual({ kind: 'sent', text: 'fix it', working: true })
+    expect(store().entries[T]?.after).toBe('i1')
   })
 
   it('working is what the card was at the tap, and after is null with no item', async () => {
@@ -143,7 +144,8 @@ describe('M1: Send', () => {
     tap('fix it')
     emit({ type: 'state.snapshot', sessions: [card] })
     await answerOk()
-    expect(phaseNow()).toEqual({ kind: 'sent', text: 'fix it', working: false, after: null })
+    expect(phaseNow()).toEqual({ kind: 'sent', text: 'fix it', working: false })
+    expect(store().entries[T]?.after).toBeNull()
   })
 
   it('an edit made while sending survives the ok', async () => {
@@ -279,41 +281,80 @@ describe('M1: the sent line', () => {
 })
 
 describe('M1: sent with no page loaded at the tap', () => {
-  const old: ChatItem[] = [prompt('p1', 'continue'), { kind: 'interrupted', id: 'i1' }]
-
-  it.each<[string, () => Promise<void>]>([
+  const answer: ChatItem = { kind: 'interrupted', id: 'i1' }
+  const land: Array<[string, (page: ChatItem[]) => Promise<void>]> = [
     [
       'after the ok',
-      async () => {
+      async (page) => {
         await answerOk()
-        showItems(old)
+        showItems(page)
       }
     ],
     [
       'before the ok',
-      async () => {
-        showItems(old)
+      async (page) => {
+        showItems(page)
         await answerOk()
       }
     ]
-  ])(
-    'the first page, landing %s, is the baseline: an old prompt with the same text does not end Sent.',
-    async (_when, land) => {
+  ]
+
+  it.each(land)(
+    'a first page landing %s, whose newest prompt is another one, is the baseline',
+    async (_when, first) => {
+      const old = [prompt('p1', 'continue'), prompt('p2', 'other'), answer]
       unload()
       tap('continue')
-      await land()
+      await first(old)
       expect(phaseNow()?.kind).toBe('sent')
-      showItems([...old, prompt('p2', 'continue')])
+      showItems([...old, prompt('p3', 'continue')])
       expect(phaseNow()).toEqual({ kind: 'idle' })
     }
   )
+
+  it.each(land)(
+    'a first page landing %s that ends with the sent message ends it',
+    async (_w, first) => {
+      unload()
+      tap('continue')
+      await first([prompt('p1', 'other'), prompt('p2', 'continue'), answer])
+      expect(phaseNow()).toEqual({ kind: 'idle' })
+    }
+  )
+
+  it('a first page that ends with the sent slash command ends it', async () => {
+    unload()
+    tap('/review the diff')
+    await answerOk()
+    showItems([prompt('p1', 'other'), command('c1', '/review')])
+    expect(phaseNow()).toEqual({ kind: 'idle' })
+  })
+
+  it('an empty first page is the baseline', async () => {
+    unload()
+    tap('continue')
+    await answerOk()
+    showItems([])
+    expect(phaseNow()?.kind).toBe('sent')
+    showItems([prompt('p1', 'continue')])
+    expect(phaseNow()).toEqual({ kind: 'idle' })
+  })
+
+  it('the first page keeps the same phase object, so it is no new result', async () => {
+    unload()
+    tap('continue')
+    await answerOk()
+    const sent = phaseNow()
+    showItems([prompt('p1', 'other')])
+    expect(phaseNow()).toBe(sent)
+  })
 
   it('a view opened anew, with no page yet, sets no baseline', async () => {
     unload()
     tap('continue')
     await answerOk()
     unload()
-    showItems(old)
+    showItems([prompt('p1', 'continue'), prompt('p2', 'other')])
     expect(phaseNow()?.kind).toBe('sent')
   })
 })

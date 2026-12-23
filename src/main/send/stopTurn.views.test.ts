@@ -58,6 +58,13 @@ describe('Stop on claude captures', () => {
     })
   })
 
+  it("the agent view's placeholder words typed as a draft are no agent view", async () => {
+    const file = OTHER_VIEWS.find((name) => name.includes('agents-view')) ?? ''
+    const screen = await screenOf(file)
+    const typed = { ...screen, cursorCol: screen.cursorCol + 5 }
+    expect(await stopOn(typed)).toEqual({ result: { ok: true }, writes: ['\x1b'] })
+  })
+
   it.each(WORKING)('stops a Working claude on %s', async (file) => {
     expect(await stopOn(await screenOf(file))).toEqual({ result: { ok: true }, writes: ['\x1b'] })
   })

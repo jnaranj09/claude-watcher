@@ -115,7 +115,8 @@ test('the phone stops a Working claude with one Esc, and a second Stop at once i
   page,
   appEnv,
   launchSession,
-  keys
+  keys,
+  received
 }) => {
   const s = await test.step('Given a session claude is working in', async () => {
     const launched = await givenLaunchedSession(app, page, launchSession)
@@ -149,17 +150,27 @@ test('the phone stops a Working claude with one Esc, and a second Stop at once i
     expect(answer).toMatchObject({ type: 'rpc.result', ok: true, output: { stopped: true } })
   })
 
-  await test.step('Then claude gets one Esc and the card sits in Idle', async () => {
-    await expect.poll(() => linesIn(keys), { timeout: 10000 }).toBe('"\\u001b"\n')
+  // Only this wait sits between the two Stops: the second must reach main inside the 2 s window.
+  await test.step('Then the card sits in Idle', async () => {
     await expect(
       page.locator(`[data-column="idle"] [data-session-id="${s.sessionId}"]`)
-    ).toBeAttached({ timeout: 5000 })
+    ).toBeAttached({ timeout: 1500 })
   })
 
-  await test.step('And a Stop right after the next prompt is refused, with no second Esc', async () => {
+  await test.step('And a Stop right after the next prompt is refused', async () => {
     expect(await postHook(s.hookPath, s.prompt)).toBe(200)
     const answer = await phone.rpc('chat.stop', { terminalId })
     expect(answer).toMatchObject({ ok: false, code: 'stop_recent' })
+  })
+
+  // The pty keeps the order: once claude has a line sent after both Stops, it has every Esc.
+  await test.step('And claude got one Esc in all', async () => {
+    const line = { terminalId, text: 'claim 3' }
+    // Main refuses a send for a moment after an operator's key (`input_recent`), and writes nothing.
+    await expect
+      .poll(() => phone.rpc('chat.send', line), { timeout: 10000 })
+      .toMatchObject({ type: 'rpc.result', ok: true })
+    await expect.poll(() => linesIn(received), { timeout: 10000 }).toBe('claim 3\n')
     expect(linesIn(keys)).toBe('"\\u001b"\n')
   })
 

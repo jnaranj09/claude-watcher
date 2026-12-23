@@ -1,6 +1,6 @@
 ---
 flow: phone-chat-send
-checked: 2026-12-22 — the phone: `Stop` waits 600 ms after the card turns Working, the field's height is capped by the layer, and a send with no page loaded takes its baseline from the first one (node rows; diagram unchanged); Stop now writes its Esc only over claude's own input box (said in the intro; diagram unchanged); earlier, the box's text is also dropped when the terminal is gone; new: the phone's Chat Send and Stop (ADR 0006, spec F22)
+checked: 2026-12-22 — the phone: `Stop` waits 600 ms after the card turns Working, the field's height is capped by the layer, and a send with no page loaded is judged by the first one: `Sent.` ends when its newest prompt or command is the message (node rows; diagram unchanged); Stop now writes its Esc only over claude's own input box (said in the intro; diagram unchanged); earlier, the box's text is also dropped when the terminal is gone; new: the phone's Chat Send and Stop (ADR 0006, spec F22)
 covers:
   - mobile/src/chat/ChatLayer.tsx
   - mobile/src/chat/ChatInput.tsx

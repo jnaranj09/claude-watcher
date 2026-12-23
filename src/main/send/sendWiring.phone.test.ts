@@ -195,4 +195,19 @@ describe('sendFromPhone', () => {
     })
     expect(w.logs).toEqual(['[claude-watcher][send] code=session_not_live'])
   })
+
+  it('a forged id reads no screen, so a read that would throw logs nothing of it', async () => {
+    const w = world()
+    const wiring = createSendWiring({
+      ...w.deps,
+      terminals: () => ({
+        readScreen: () => {
+          throw new Error('mirror')
+        },
+        writeSend: () => true
+      })
+    })
+    await wiring.sendFromPhone('x\nFORGED code=ok', TEXT)
+    expect(w.logs).toEqual(['[claude-watcher][send] code=session_not_live'])
+  })
 })

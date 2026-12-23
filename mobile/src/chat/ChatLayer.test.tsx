@@ -11,7 +11,9 @@ import { WORDS } from '../copy'
 import { useBoardStore } from '../screens/boardStore'
 import { ClientProvider } from '../screens/ClientContext'
 import { showKeyboard } from '../ui/testing/reactNativeStub'
+import { bindChat } from './chatBinding'
 import { useChatInputStore } from './chatInputStore'
+import { chatKey, useChatStore } from './chatStore'
 import { ChatLayer } from './ChatLayer'
 import { STOP_BUSY_MS } from './StopButton'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -175,6 +177,31 @@ describe('ChatLayer notice', () => {
     await answer(() => last('chat.send').fail('input_has_draft'))
     expect(notice(t)).toContain(WORDS.draftInTerminal)
     expect(notice(t)).not.toContain(WORDS.stopFailed)
+  })
+
+  it('the first page of the conversation does not replace a failed Stop line with Sent.', async () => {
+    const key = chatKey(target)
+    const link = { request: () => new Promise(() => undefined), onFrame: () => () => undefined }
+    const unbind = bindChat(link as unknown as Client)
+    act(() => useChatStore.getState().open(key, target, link as unknown as Client))
+    board(working)
+    const t = await render()
+    await send(t, 'fix it')
+    await answer(last('chat.send').ok)
+    await press(t, WORDS.stop)
+    await answer(() => last('chat.stop').fail('internal'))
+    act(() =>
+      useChatStore.setState((s) => {
+        const entry = s.entries[key]
+        if (entry === undefined) throw new Error('no chat entry')
+        const items = [{ kind: 'prompt' as const, id: 'p1', text: 'other', cut: false }]
+        return { entries: { ...s.entries, [key]: { ...entry, sessionId: 's1', items } } }
+      })
+    )
+    expect(useChatInputStore.getState().entries[T]?.after).toBe('p1')
+    expect(notice(t)).toContain(WORDS.stopFailed)
+    unbind()
+    act(() => useChatStore.getState().close(key))
   })
 
   it('a Send that works after a failed Stop shows Sent.', async () => {
