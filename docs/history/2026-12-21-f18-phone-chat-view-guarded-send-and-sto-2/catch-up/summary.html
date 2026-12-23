@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; img-src 'self' data:; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Catch-up: epic 4 F18: phone Chat view guarded send and Stop, round 1</title>
+<style>
+:root {
+  --bg: #1b1b1d; --surface: #232326; --border: #343438; --fg: #e6e6e8; --muted: #9a9aa0; --dim: #6e6e74;
+  --ok: #3fb950; --warn: #d29922; --track: #3a3a3f; color-scheme: dark;
+  --sans: Inter, system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; padding: 32px 32px 128px; background: var(--bg); color: var(--fg); font: 14px/1.4 var(--sans);
+  overflow-wrap: anywhere; }
+h1 { margin: 0; font-size: 22px; font-weight: 600; }
+h2 { margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); }
+h3, h4, h5, h6 { margin: 12px 0 0; font-size: 14px; font-weight: 600; }
+p, ul, pre { margin: 0; }
+ul { padding-left: 20px; }
+code, pre { font: 13px/1.5 var(--mono); }
+section { margin-top: 24px; }
+.sub { margin-top: 4px; color: var(--muted); }
+.head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; margin-bottom: 6px; }
+.hint { font-size: 12px; color: var(--muted); }
+.panel, pre.diagram { padding: 12px 16px; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 6px; }
+.checks { padding-left: 16px; list-style: none; }
+.check { display: flex; gap: 0 12px; }
+.check + .check { margin-top: 6px; }
+.check .dot { flex: none; width: 8px; height: 8px; margin: 6px -4px 0 0; border-radius: 50%; background: var(--track); }
+.dot.ok { background: var(--ok); }
+.dot.warn { background: var(--warn); }
+.check .name { flex: none; }
+.seen { flex: 1; min-width: 0; color: var(--muted); }
+.seen pre { margin-top: 2px; color: var(--fg); white-space: pre-wrap; }
+.built > * + * { margin-top: 8px; }
+.built > p, .built > ul, .say > p { max-width: 840px; }
+pre.diagram, pre.stat { overflow-x: auto; overflow-wrap: normal; }
+pre.drawing { opacity: 0; }
+img { max-width: 100%; border-radius: 6px; }
+.none { color: var(--muted); }
+ul.items { list-style: none; padding: 0; }
+.items > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px 32px;
+  padding: 12px 16px; }
+.say { grid-column: 1; grid-row: 1; }
+.id { margin-top: 4px; font: 12px/1.5 var(--mono); color: var(--muted); }
+.commits { margin-top: 6px; color: var(--muted); }
+.marks { grid-column: 2; grid-row: 1; display: flex; border: 1px solid var(--border); border-radius: 6px; }
+.note { grid-column: 1; width: 100%; max-width: 780px; margin: 0; padding: 4px 12px; line-height: 22px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
+textarea { font: inherit; color: var(--fg); resize: none; }
+textarea::placeholder { color: var(--muted); }
+textarea.note { min-height: 32px; field-sizing: content; }
+button { font: inherit; font-size: 13px; color: var(--fg); border-radius: 6px; cursor: pointer; }
+button:disabled { cursor: default; }
+button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px solid var(--muted);
+  outline-offset: 2px; }
+.marks button { height: 28px; padding: 0 12px; border: 0; background: none; }
+.marks:has([aria-pressed="true"]) button, .marks button:disabled { color: var(--muted); }
+.marks button[aria-pressed="true"] { background: var(--track); }
+.marks button[data-ui="Mark/accept"][aria-pressed="true"] { color: var(--ok); }
+.marks button[data-ui="Mark/send-back"][aria-pressed="true"] { color: var(--warn); }
+.action + .action { margin-top: 10px; }
+label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+label:has(input:disabled:not(:checked)) { color: var(--muted); cursor: default; }
+input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--fg); }
+.off { margin-top: 4px; font-size: 13px; color: var(--muted); }
+.off:empty { display: none; }
+#bar { position: fixed; right: 0; bottom: 0; left: 0; padding: 8px 32px 16px; background: var(--bg); }
+.row { display: flex; align-items: center; gap: 8px; }
+.row > div { flex: 1; min-width: 0; }
+#bar-text.copied { color: var(--ok); }
+#bar-text.blocked, #no-script { color: var(--warn); }
+.row button { height: 32px; padding: 0 12px; white-space: nowrap; }
+#accept-rest { background: var(--track); border: 1px solid var(--dim); }
+#copy { background: var(--fg); border: 1px solid var(--fg); color: var(--bg); }
+#copy:disabled { background: none; border-color: var(--border); color: var(--muted); }
+@media (hover: hover) {
+  .marks button:enabled:not([aria-pressed="true"]):hover { color: var(--fg); }
+  #accept-rest:enabled:hover { border-color: var(--muted); }
+}
+#sign-text { display: block; width: 100%; max-height: 98px; margin-top: 12px; padding: 8px 12px;
+  font: 13px/20px var(--mono); field-sizing: content; background: var(--bg); border: 1px solid var(--border);
+  border-radius: 6px; }
+@media (max-width: 760px) {
+  .check { flex-wrap: wrap; }
+  .check .name { flex: 1; }
+  .check .seen { flex-basis: 100%; }
+  .name + .seen { padding-left: 16px; }
+}
+</style>
+</head>
+<body data-signed data-epic="4" data-round="1" data-code="378a5f41">
+<header>
+<h1>F18: phone Chat view guarded send and Stop</h1>
+<p class="sub">Epic 4, round 1. Repo <code>claude-watcher</code>, commit <code>9458ffec1adb</code>.</p>
+</header>
+<main>
+<section>
+<div class="head"><h2>Checks</h2></div>
+<ul class="panel checks">
+<li class="check"><span class="dot ok"></span><p class="name">Design review</p><div class="seen"><p>Done. 1 pass: architect-reviewer, qa-reviewer, ui-reviewer. 27 confirmed and fixed, not reviewed again.</p></div></li>
+<li class="check"><span class="dot warn"></span><p class="name">Final review</p><div class="seen"><p>Done. 3 passes: architect-reviewer, qa-reviewer, code-reviewer, security-reviewer, ui-reviewer. 2 open:</p><p>code-reviewer#1 (minor): item f57</p><p>code-reviewer#2 (minor): item f58</p></div></li>
+<li class="check"><span class="dot ok"></span><p class="name">Full gate</p><div class="seen"><p>Passed on this commit, 9 min.</p></div></li>
+<li class="check"><div class="seen"><p>Rule files changed: .claude/agents/code-reviewer.md, .claude/rules/api.md, .claude/rules/mobile-design.md, .claude/rules/terminal.md, .claude/rules/zod-boundaries.md, CLAUDE.md</p></div></li>
+<li class="check"><div class="seen"><p>After the merge, add these lines to docs/agent/invariants.lock:</p><pre>00896fb86f53de4e68e9c2d1d45fe12258d31218066abdecf7e6bcf17499bf3c  src/main/send/phoneSend.invariant.test.ts
+f7aada7405a5aa74cbe2370f070ef1b33ed770a32221ec453444cf3da9474503  src/main/send/stopTurn.invariant.test.ts
+e98b0051f8fc6972e2e86cb9f93061b70349a29749666abc393e55bc3d8fd5da  tests/main/phoneChatDoor.guard.test.ts
+a6433810b1d66e86ceb27b303ef7a902ffcdf55534b021f6421b86a8149b6758  src/main/remote/commands/chatSend.noEcho.invariant.test.ts
+a3d0b4f27c0ac49f0bc3822022186907a69c53abce6906dc9958da6461df208d  mobile/src/chat/chatInputStore.invariant.test.ts</pre></div></li>
+</ul>
+</section>
+<section>
+<div class="head"><h2>What was built</h2></div>
+<div class="built">
+<p>The phone&#x27;s Chat view can now send a message to claude and stop it. It was tried on an emulator with a real claude 2.1.357. It was not tried on your own phone.</p>
+<h4>What you get on the phone</h4>
+<ul><li>Chat opens first when you open a session. The Chat / Terminal switch stays.</li><li>A <code>Message</code> box with <code>Send</code>, on any card.</li><li><code>Stop</code> while claude is working.</li><li>Your text stays in the box when a send is refused.</li></ul>
+<p><img src="first-message.png" alt="First message to a new session, and the answer"></p>
+<p><img src="queue-and-stop.png" alt="A message queued while claude works, and Stop"></p>
+<p><img src="answer-a-question.png" alt="A reply when claude asks something"></p>
+<h4>How a send works</h4>
+<pre class="diagram">flowchart TD
+  tap[You tap Send] --&gt; read[Main reads claude&#x27;s screen]
+  read --&gt; empty{Input box visible and empty?}
+  empty -- yes --&gt; paste[Main pastes the text]
+  paste --&gt; same{Box shows exactly your text?}
+  same -- yes --&gt; enter[Main presses Enter]
+  same -- no --&gt; left[No Enter, Chat says to check Terminal]
+  empty -- no --&gt; refuse[Nothing is typed, your text stays in the box]</pre>
+<ul><li>With a draft in Terminal, Chat says <code>Finish or clear the draft in Terminal.</code> The draft and your text are both kept.</li><li>With a permission prompt, a question menu or a form open, nothing is typed.</li></ul>
+<p><img src="draft-in-terminal.png" alt="A draft in Terminal: the send is refused and nothing is lost"></p>
+<h4>Long messages and large text</h4>
+<p><img src="long-message.png" alt="A long message"></p>
+<p><img src="large-text-and-offline.png" alt="200% text size, and no connection"></p>
+<p><img src="large-text-too-long.png" alt="200% text size with a text that is too long"></p>
+<h4>Also fixed</h4>
+<ul><li>The send from PR 29, already on main, refused every real card. This merge fixes it.</li></ul>
+<h4>Known limits</h4>
+<ul><li>A <code>Stop</code> before claude&#x27;s first words puts your prompt back in claude&#x27;s box. Clear it in Terminal before the next send.</li><li><code>Stop</code> is refused when claude&#x27;s box is not on the screen, for example in a subagent&#x27;s view.</li><li>In claude&#x27;s agent view with a text typed in it, <code>Stop</code> can press Esc in that view.</li><li>When claude draws its slash list above the box, <code>Stop</code> may not see the list.</li><li>A claude that hides the terminal&#x27;s cursor refuses every send. The setting <code>CLAUDE_CODE_NATIVE_CURSOR=1</code> shows it.</li><li><code>Stop</code> can say that it worked on a terminal that is just closing.</li></ul>
+<h4>Checks</h4>
+<ul><li>Three review passes. The last one found two missing tests and no bug.</li><li>The guards were broken on purpose to see a test fail. A few low-risk lines still have no test, for example the field&#x27;s height in its first moment on screen.</li><li>The full gate ran on the last commit. Its result is on this page.</li></ul>
+<h4>Follow-ups</h4>
+<ul><li>Add the lock lines for the five new safety tests, after the merge.</li><li>Redraw one component in <code>design/phone-ui.pen</code>.</li><li>The fake claude in the older locked tests does not draw the session name in the border.</li><li>The title of one locked reminders test still names the old protocol version.</li><li>A card that needs you shows two <code>Terminal</code> buttons in Chat. Is one enough?</li><li>A new PM clone should copy the repo&#x27;s git address.</li></ul>
+</div>
+</section>
+<section>
+<div class="head"><h2>Rulings</h2><p class="hint">Accept keeps the PM&#x27;s decision.</p></div>
+<ul class="panel items">
+<li data-item="r1">
+<div class="say"><p>The phone&#x27;s Send works on any card, not only cards marked Scripted. You decided this in chat.</p><p class="id">r1</p></div>
+<div class="marks" role="group" aria-label="r1"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r2">
+<div class="say"><p>One send core with two doors: the phone&#x27;s door takes any card, the API and MCP door stays as strict as before. If wrong, the phone&#x27;s door is one parameter to remove.</p><p class="id">r2</p></div>
+<div class="marks" role="group" aria-label="r2"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r3">
+<div class="say"><p>Chat sends one line of at most 500 characters. No text that starts with ! and no bare slash command. Longer text goes through Terminal. If wrong, main needs a reader for longer text.</p><p class="id">r3</p></div>
+<div class="marks" role="group" aria-label="r3"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r4">
+<div class="say"><p>Stop is its own command. Main checks the card and the screen, then presses Esc once. The phone never sends a raw key from Chat.</p><p class="id">r4</p></div>
+<div class="marks" role="group" aria-label="r4"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r5">
+<div class="say"><p>At most one Esc in 2 seconds per terminal, and only while the card is Working. With a real claude, two Escs on an idle card clear the draft. If wrong, a fast second Stop must be pressed again.</p><p class="id">r5</p></div>
+<div class="marks" role="group" aria-label="r5"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r6">
+<div class="say"><p>Stop does not touch queued messages. Claude starts the queued one right after the stop, as it does in Terminal. Chat then says: Stopped. Claude started your next message.</p><p class="id">r6</p></div>
+<div class="marks" role="group" aria-label="r6"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r7">
+<div class="say"><p>Chat is the phone&#x27;s default screen, set in one place. The phone protocol goes to version 9, so the phone app and the desktop app must be updated together. You accepted the changed tests.</p><p class="id">r7</p></div>
+<div class="marks" role="group" aria-label="r7"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r8">
+<div class="say"><p>The Chat keyboard does not make the terminal smaller. Main refuses a text that claude&#x27;s box cannot show in full. If wrong, long messages are refused more often than needed.</p><p class="id">r8</p></div>
+<div class="marks" role="group" aria-label="r8"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r9">
+<div class="say"><p>Stop is refused when a slash list or a dialog is open, or when someone typed in that terminal in the last 2 seconds. If wrong, press Stop again or use Terminal.</p><p class="id">r9</p></div>
+<div class="marks" role="group" aria-label="r9"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r10">
+<div class="say"><p>I approved the spec and its six safety rules after the design review: 28 findings, 27 fixed, 1 rejected.</p><p class="id">r10</p></div>
+<div class="marks" role="group" aria-label="r10"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r11">
+<div class="say"><p>I approved the build plan: 7 tasks, built one at a time by subagents.</p><p class="id">r11</p></div>
+<div class="marks" role="group" aria-label="r11"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r12">
+<div class="say"><p>I approved the five new safety tests. Six faults that I put in on purpose were each caught.</p><p class="id">r12</p></div>
+<div class="marks" role="group" aria-label="r12"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r13">
+<div class="say"><p>Two of the new safety tests got type names for the linter. No check in them changed.</p><p class="id">r13</p></div>
+<div class="marks" role="group" aria-label="r13"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r14">
+<div class="say"><p>The check that a text fits counts emoji as two columns and ignores empty rows at the end of the screen. If wrong, a long message is refused, or stays in Terminal and Chat says so.</p><p class="id">r14</p></div>
+<div class="marks" role="group" aria-label="r14"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r15">
+<div class="say"><p>Send and Stop are built in one tested place, and the guard test covers both. If wrong, the guard&#x27;s file list goes back.</p><p class="id">r15</p></div>
+<div class="marks" role="group" aria-label="r15"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r16">
+<div class="say"><p>The design file design/phone-ui.pen is not updated, because the Pencil tool does not connect here. It is a follow-up: one component to redraw.</p><p class="id">r16</p></div>
+<div class="marks" role="group" aria-label="r16"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r17">
+<div class="say"><p>Fixed here: the send that is already on main (PR 29) refuses every real card, because claude draws the session name in the border of its box. Nothing was ever typed by mistake. This merge fixes it for the API and MCP too.</p><p class="id">r17</p></div>
+<div class="marks" role="group" aria-label="r17"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r18">
+<div class="say"><p>The phone can send the first message to a new session, while it still shows Connecting. Claude gives no signal before its first prompt, so without this the first message always failed.</p><p class="id">r18</p></div>
+<div class="marks" role="group" aria-label="r18"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r19">
+<div class="say"><p>The phone can answer when claude asked something in its text and the card says Needs you. Permission prompts, question menus and MCP forms are still refused.</p><p class="id">r19</p></div>
+<div class="marks" role="group" aria-label="r19"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r20">
+<div class="say"><p>Stop is refused when claude&#x27;s input box is not on the screen, and Chat says to stop it in Terminal. The review showed that Stop pressed Esc into open forms. If wrong, Stop is refused in a harmless case.</p><p class="id">r20</p></div>
+<div class="marks" role="group" aria-label="r20"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r21">
+<div class="say"><p>For 0.6 seconds after Stop appears where the Terminal button was, a tap does nothing. If wrong, a very fast real Stop needs a second tap.</p><p class="id">r21</p></div>
+<div class="marks" role="group" aria-label="r21"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r22">
+<div class="say"><p>The branch commits had your work email. You rewrote them, and all of them now have your personal address. Every new PM clone will have the same problem until the PM setup copies the repo&#x27;s address.</p><p class="id">r22</p></div>
+<div class="marks" role="group" aria-label="r22"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r23">
+<div class="say"><p>The guard test for the phone&#x27;s door also sees the door when code reaches it by a text name. The review found this gap.</p><p class="id">r23</p></div>
+<div class="marks" role="group" aria-label="r23"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r24">
+<div class="say"><p>Replaced by the next item: a first rule for when the line Sent. goes away if Chat was still loading.</p><p class="id">r24</p></div>
+<div class="marks" role="group" aria-label="r24"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r25">
+<div class="say"><p>If Chat was still loading when you tapped Send, the line Sent. goes away when the first page ends with your message. If wrong, it goes away a moment early when your last prompt had the same text.</p><p class="id">r25</p></div>
+<div class="marks" role="group" aria-label="r25"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+</ul>
+</section>
+<section>
+<div class="head"><h2>Parked findings</h2><p class="hint">Accept leaves it as it is. Send back to have it fixed.</p></div>
+<ul class="panel items">
+<li data-item="f57">
+<div class="say"><p>Missing test, the code works: Sent. goes away for a message with double spaces. Found in the last review pass.</p><p class="id">f57</p></div>
+<div class="marks" role="group" aria-label="f57"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="f58">
+<div class="say"><p>Missing test, the code works: a next message that you type while the first one is sending stays in the box. Found in the last review pass.</p><p class="id">f58</p></div>
+<div class="marks" role="group" aria-label="f58"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+</ul>
+</section>
+<section>
+<div class="head"><h2>Rejected findings</h2><p class="hint">Accept agrees that no fix is needed.</p></div>
+<ul class="panel items">
+<li data-item="f24">
+<div class="say"><p>Design review: with a reason under the field, Send no longer lines up with the field. Rejected in the design review. The built screen keeps Send level with the last row of the field.</p><p class="id">f24</p></div>
+<div class="marks" role="group" aria-label="f24"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="f34">
+<div class="say"><p>There is no recording of a real claude with an emoji draft in its box, so that read is not proven with a real screen. Rejected: no failure was shown. The test with 500 emoji uses a fake claude.</p><p class="id">f34</p></div>
+<div class="marks" role="group" aria-label="f34"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="f39">
+<div class="say"><p>The five new safety tests are not in the lock file. Rejected: you add those lines after the merge, from the list on this page.</p><p class="id">f39</p></div>
+<div class="marks" role="group" aria-label="f39"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="f43">
+<div class="say"><p>The Terminal screen was black once, after I changed the phone&#x27;s text size two times. I could not make it happen again in 4 tries, and I do not know the cause. This change does not touch that screen.</p><p class="id">f43</p></div>
+<div class="marks" role="group" aria-label="f43"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="f44">
+<div class="say"><p>At 200% text size a text over 500 characters could hide Copy and Terminal. Rejected as not shown. The new limit on the field covers it, and on the emulator both stay above the keyboard.</p><p class="id">f44</p></div>
+<div class="marks" role="group" aria-label="f44"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="f56">
+<div class="say"><p>On a small phone at 200% text size, a text over 500 characters can still hide Copy and Terminal. Rejected as only computed, but I saw it with the keyboard&#x27;s one-time banner open. Closing the keyboard shows the buttons.</p><p class="id">f56</p></div>
+<div class="marks" role="group" aria-label="f56"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+</ul>
+</section>
+<section>
+<div class="head"><h2>Not sure</h2><p class="hint">Accept keeps it as built. Send back to change it.</p></div>
+<ul class="panel items">
+<li data-item="u1">
+<div class="say"><p>The API and MCP still cannot send the first message to a new session that shows Connecting. An older test pins that refusal, so I left it. Accept keeps it so. Send it back if a script must send the first message.</p><p class="id">u1</p></div>
+<div class="marks" role="group" aria-label="u1"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="u2">
+<div class="say"><p>The second and third review passes read only the changes since the pass before, as you chose. The whole branch was reviewed once, in pass 1. Accept means that this is enough.</p><p class="id">u2</p></div>
+<div class="marks" role="group" aria-label="u2"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+</ul>
+</section>
+<section>
+<div class="head"><h2>Risk questions</h2><p class="hint">Accept keeps it as built. Send back to change it.</p></div>
+<ul class="panel items">
+<li data-item="q1">
+<div class="say"><p>Can a text from the phone land in a half-typed draft or a dialog? Main reads the screen just before it writes, and again before Enter. When in doubt it types nothing or does not press Enter. The risk: a new claude version draws its box differently.</p><p class="id">q1</p></div>
+<div class="marks" role="group" aria-label="q1"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="q2">
+<div class="say"><p>What can someone with your unlocked phone do? Send a line to any card, also one that nobody watches, and it runs with that session&#x27;s permissions. Terminal on the same phone could already do that.</p><p class="id">q2</p></div>
+<div class="marks" role="group" aria-label="q2"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="q3">
+<div class="say"><p>What if Stop comes before claude wrote anything? Claude puts your prompt back in its box as a draft. The next Send from Chat is refused until you clear that draft in Terminal.</p><p class="id">q3</p></div>
+<div class="marks" role="group" aria-label="q3"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+</ul>
+</section>
+<section>
+<div class="head"><h2>Changed files</h2></div>
+<pre class="panel stat"> .claude/agents/code-reviewer.md                    |   4 +-
+ .claude/rules/api.md                               |   6 +-
+ .claude/rules/mobile-design.md                     |  21 +-
+ .claude/rules/terminal.md                          |  10 +-
+ .claude/rules/zod-boundaries.md                    |   1 +
+ CLAUDE.md                                          |   8 +-
+ docs/adr/0005-scripted-sessions-guarded-send.md    |   8 +-
+ docs/adr/0006-phone-chat-send-any-card.md          |  51 +++
+ docs/agent/findings.md                             |  17 +-
+ docs/agent/invariants.lock                         |   4 +-
+ docs/flows/phone-chat-send.md                      |  67 ++++
+ docs/flows/phone-chat.md                           |   5 +-
+ docs/flows/phone-rpc.md                            |   2 +-
+ docs/flows/scripted-send.md                        |  31 +-
+ docs/threat-model.md                               |   1 +
+ mobile/src/chat/ChatInput.test.tsx                 | 188 ++++++++++
+ mobile/src/chat/ChatInput.tsx                      | 138 +++++++
+ mobile/src/chat/ChatLayer.test.tsx                 | 392 ++++++++++++++++++++
+ mobile/src/chat/ChatLayer.tsx                      |  83 +++++
+ mobile/src/chat/ChatNotice.tsx                     | 105 ++++++
+ mobile/src/chat/ChatStatusRow.tsx                  |   8 +-
+ mobile/src/chat/ChatView.shrink.test.tsx           |  75 ++++
+ mobile/src/chat/ChatView.tsx                       |  12 +-
+ mobile/src/chat/StopButton.test.tsx                | 234 ++++++++++++
+ mobile/src/chat/StopButton.tsx                     | 104 ++++++
+ mobile/src/chat/chatBinding.ts                     |   4 +
+ mobile/src/chat/chatInputLines.test.ts             |  97 +++++
+ mobile/src/chat/chatInputLines.ts                  |  64 ++++
+ mobile/src/chat/chatInputStore.invariant.test.ts   |  99 +++++
+ mobile/src/chat/chatInputStore.test.ts             | 403 +++++++++++++++++++++
+ mobile/src/chat/chatInputStore.ts                  | 151 ++++++++
+ mobile/src/chat/useKeyboardRoom.ts                 |  24 ++
+ .../src/screens/TerminalScreen.chatInput.test.tsx  |   2 +-
+ .../screens/TerminalScreen.chatKeyboard.test.tsx   | 132 +++++++
+ mobile/src/screens/TerminalScreen.compose.test.tsx |   2 +
+ .../src/screens/TerminalScreen.keyboard.test.tsx   |   2 +-
+ mobile/src/screens/TerminalScreen.keys.test.tsx    |   2 +
+ mobile/src/screens/TerminalScreen.tsx              |  54 +--
+ mobile/src/screens/boardBinding.ts                 |  13 +-
+ mobile/src/screens/navStore.modes.test.ts          |  18 +-
+ mobile/src/screens/navStore.ts                     |   4 +-
+ mobile/src/screens/shareFlow.chatMode.test.ts      |  24 ++
+ mobile/src/screens/shareFlow.ts                    |   6 +-
+ mobile/src/screens/useKeyboard.ts                  |  23 ++
+ mobile/src/ui/TextField.maxRows.test.tsx           |  98 +++++
+ mobile/src/ui/TextField.tsx                        |  49 ++-
+ mobile/src/ui/testing/reactNativeStub.tsx          |  24 +-
+ src/main/api/registry.ts                           |   9 +
+ src/main/api/testSupport.ts                        |  31 +-
+ src/main/index.ts                                  |  15 +-
+ src/main/ipc/registerAppIpc.ts                     |   2 +-
+ src/main/ipc/registerLaunchIpc.ts                  |   2 +-
+ src/main/lifecycle/quitFirstStep.ts                |   2 +-
+ src/main/lifecycle/teardownAllSessions.ts          |   4 +-
+ src/main/pty/claudeVersion.ts                      |   2 +-
+ src/main/pty/operatorInput.ts                      |   7 +-
+ src/main/pty/terminalManager.ts                    |  15 +-
+ .../commands/chatSend.noEcho.invariant.test.ts     |  87 +++++
+ src/main/remote/commands/chatSend.test.ts          |  67 ++++
+ src/main/remote/commands/chatSend.ts               |  25 ++
+ src/main/remote/commands/chatStop.test.ts          |  52 +++
+ src/main/remote/commands/chatStop.ts               |  24 ++
+ src/main/remote/commands/index.test.ts             |   4 +-
+ src/main/remote/commands/index.ts                  |   6 +-
+ src/main/remote/remoteSession.reminders.test.ts    |   2 +-
+ src/main/send/__fixtures__/2.1/README.md           |  83 +++++
+ .../2.1/named/emoji-dialog-with-draft-120x40.bin   |  58 +++
+ .../2.1/named/emoji-dialog-with-draft-54x43.bin    | 152 ++++++++
+ .../__fixtures__/2.1/named/emoji-empty-120x40.bin  |  14 +
+ .../__fixtures__/2.1/named/emoji-empty-54x43.bin   |  17 +
+ .../__fixtures__/2.1/named/emoji-long500-54x43.bin |  37 ++
+ .../2.1/named/emoji-permission-dialog-120x40.bin   |  49 +++
+ .../2.1/named/emoji-permission-dialog-54x43.bin    | 140 +++++++
+ .../__fixtures__/2.1/named/emoji-short-120x40.bin  |  14 +
+ .../__fixtures__/2.1/named/emoji-short-54x43.bin   |  17 +
+ .../2.1/named/emoji-working-empty-120x40.bin       |  23 ++
+ .../2.1/named/emoji-working-empty-54x43.bin        | 109 ++++++
+ .../2.1/named/long-dialog-with-draft-120x40.bin    |  58 +++
+ .../2.1/named/long-dialog-with-draft-54x43.bin     | 154 ++++++++
+ .../__fixtures__/2.1/named/long-empty-120x40.bin   |  14 +
+ .../__fixtures__/2.1/named/long-empty-54x43.bin    |  17 +
+ .../__fixtures__/2.1/named/long-long500-54x43.bin  |  37 ++
+ .../2.1/named/long-permission-dialog-120x40.bin    |  49 +++
+ .../2.1/named/long-permission-dialog-54x43.bin     | 142 ++++++++
+ .../__fixtures__/2.1/named/long-short-120x40.bin   |  14 +
+ .../__fixtures__/2.1/named/long-short-54x43.bin    |  17 +
+ .../2.1/named/long-working-empty-120x40.bin        |  23 ++
+ .../2.1/named/long-working-empty-54x43.bin         | 109 ++++++
+ .../__fixtures__/2.1/named/nodash-empty-54x20.bin  |  17 +
+ .../__fixtures__/2.1/named/onedash-empty-54x20.bin |  15 +
+ .../2.1/named/short-dialog-with-draft-120x40.bin   |  82 +++++
+ .../2.1/named/short-dialog-with-draft-54x43.bin    | 150 ++++++++
+ .../__fixtures__/2.1/named/short-empty-120x40.bin  |  38 ++
+ .../__fixtures__/2.1/named/short-empty-54x43.bin   |  15 +
+ .../__fixtures__/2.1/named/short-long500-54x43.bin |  35 ++
+ .../2.1/named/short-permission-dialog-120x40.bin   |  73 ++++
+ .../2.1/named/short-permission-dialog-54x43.bin    | 138 +++++++
+ .../__fixtures__/2.1/named/short-short-120x40.bin  |  38 ++
+ .../__fixtures__/2.1/named/short-short-54x43.bin   |  15 +
+ .../2.1/named/short-working-empty-120x40.bin       |  47 +++
+ .../2.1/named/short-working-empty-54x43.bin        | 107 ++++++
+ .../__fixtures__/2.1/named/widecut-empty-54x20.bin |  15 +
+ .../send/__fixtures__/2.1/phone/empty-45x12.bin    |  21 ++
+ .../send/__fixtures__/2.1/phone/empty-45x20.bin    |  21 ++
+ .../send/__fixtures__/2.1/phone/empty-45x40.bin    |  21 ++
+ .../send/__fixtures__/2.1/phone/long500-45x12.bin  |  40 ++
+ .../send/__fixtures__/2.1/phone/long500-45x20.bin  |  40 ++
+ .../send/__fixtures__/2.1/phone/long500-45x40.bin  |  40 ++
+ .../__fixtures__/2.1/phone/long500-fresh-45x20.bin |  35 ++
+ .../2.1/phone/permission-dialog-45x12.bin          | 135 +++++++
+ .../2.1/phone/permission-dialog-45x20.bin          | 131 +++++++
+ .../2.1/phone/permission-dialog-45x40.bin          | 132 +++++++
+ .../__fixtures__/2.1/phone/placeholder-45x12.bin   |  17 +
+ .../__fixtures__/2.1/phone/placeholder-45x20.bin   |  17 +
+ .../__fixtures__/2.1/phone/placeholder-45x40.bin   |  17 +
+ .../send/__fixtures__/2.1/phone/short-45x12.bin    |  17 +
+ .../send/__fixtures__/2.1/phone/short-45x20.bin    |  17 +
+ .../send/__fixtures__/2.1/phone/short-45x40.bin    |  17 +
+ .../__fixtures__/2.1/views/agents-view-120x40.bin  |  29 ++
+ .../__fixtures__/2.1/views/agents-view-54x43.bin   |  45 +++
+ .../2.1/views/elicit-form-buttons-120x40.bin       |  83 +++++
+ .../2.1/views/elicit-form-enum-120x40.bin          |  67 ++++
+ .../2.1/views/elicit-form-enum-open-120x40.bin     |  73 ++++
+ .../2.1/views/elicit-form-late-cleared-120x40.bin  |  65 ++++
+ .../2.1/views/elicit-form-late-draft-120x40.bin    |  48 +++
+ .../2.1/views/elicit-form-late-draft-54x43.bin     |  60 +++
+ .../2.1/views/elicit-form-open-120x40.bin          |  65 ++++
+ .../2.1/views/elicit-form-open-54x43.bin           |  52 +++
+ .../2.1/views/elicit-form-typed-120x40.bin         |  65 ++++
+ .../2.1/views/elicit-form-typed-54x43.bin          |  52 +++
+ .../2.1/views/elicit-url-late-draft-120x40.bin     |  48 +++
+ .../2.1/views/elicit-url-late-draft-54x43.bin      |  56 +++
+ .../2.1/views/elicit-url-open-120x40.bin           |  36 ++
+ .../2.1/views/elicit-url-open-54x43.bin            |  50 +++
+ .../2.1/views/question-menu-120x40.bin             |  34 ++
+ .../__fixtures__/2.1/views/question-menu-54x43.bin |  50 +++
+ .../2.1/views/question-other-120x40.bin            |  38 ++
+ .../2.1/views/question-other-54x43.bin             |  59 +++
+ .../2.1/views/question-typed-120x40.bin            |  38 ++
+ .../2.1/views/question-typed-54x43.bin             |  59 +++
+ .../2.1/views/subagent-view-120x40.bin             | 110 ++++++
+ .../__fixtures__/2.1/views/subagent-view-54x43.bin | 141 +++++++
+ .../send/__fixtures__/2.1/views/trust-120x40.bin   |  13 +
+ .../send/__fixtures__/2.1/views/trust-54x43.bin    |  13 +
+ src/main/send/chatRefusals.test.ts                 |  39 ++
+ src/main/send/constants.ts                         |   2 +-
+ src/main/send/guardedSend.operatorDoor.test.ts     | 187 ++++++++++
+ src/main/send/guardedSend.ts                       | 100 +++--
+ src/main/send/inputLine.named.test.ts              | 167 +++++++++
+ src/main/send/inputLine.ts                         |  63 +++-
+ src/main/send/inputLine.views.test.ts              | 122 +++++++
+ src/main/send/phoneSend.invariant.test.ts          | 145 ++++++++
+ src/main/send/roomCheck.test.ts                    | 139 +++++++
+ src/main/send/roomCheck.ts                         |  61 ++++
+ src/main/send/sendWiring.phone.test.ts             | 213 +++++++++++
+ src/main/send/sendWiring.stop.test.ts              |  62 ++++
+ src/main/send/sendWiring.ts                        | 103 +++++-
+ src/main/send/stopTurn.invariant.test.ts           | 110 ++++++
+ src/main/send/stopTurn.test.ts                     | 253 +++++++++++++
+ src/main/send/stopTurn.ts                          | 101 ++++++
+ src/main/send/stopTurn.views.test.ts               |  71 ++++
+ src/main/send/stopTurn.wiring.test.ts              | 178 +++++++++
+ src/main/send/testedClaude.named.guard.test.ts     |  53 +++
+ src/shared/copy/remoteTerms.ts                     |  31 +-
+ src/shared/remote/chatInput.ts                     |  37 ++
+ src/shared/remote/protocol.scripted.test.ts        |   4 +-
+ src/shared/remote/protocol.test.ts                 |   2 +-
+ src/shared/remote/protocol.ts                      |  16 +-
+ src/shared/schemas/api.ts                          |  16 +-
+ src/shared/schemas/send.ts                         |   4 +-
+ technical-taste.md                                 | 100 ++---
+ tests/acceptance/phoneChatSend.scenario.ts         | 178 +++++++++
+ tests/main/phoneChatDoor.guard.test.ts             |  87 +++++
+ tests/main/phoneChatWiring.guard.test.ts           |  68 ++++
+ 174 files changed, 10000 insertions(+), 237 deletions(-)</pre>
+</section>
+<section>
+<div class="head"><h2>Spend</h2></div>
+<div class="panel"><p>8,246,626 tokens counted. No cap.</p></div>
+</section>
+<section>
+<div class="head"><h2>Final actions</h2></div>
+<div class="panel">
+<div class="action"><label data-ui="Check/action"><input type="checkbox" data-action="merge" aria-describedby="off-merge" autocomplete="off" disabled checked> Merge into main</label><p class="off" id="off-merge"></p></div>
+</div>
+</section>
+</main>
+<footer id="bar">
+<div class="panel">
+<p id="bar-text">Signed on 2026-12-22. This is a record.</p>
+</div>
+</footer>
+<script src="mermaid.min.js"></script>
+<script src="signoff.js"></script>
+</body>
+</html>
