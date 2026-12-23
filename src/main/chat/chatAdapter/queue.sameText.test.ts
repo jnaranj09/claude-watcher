@@ -24,10 +24,11 @@ describe('replayQueue', () => {
     expect(replayQueue([enq('a'), deq, enq('a'), leave('a')])).toEqual([])
   })
 
-  it('messages claude shows joined as one are each done', () => {
-    const joined = [enq('a'), enq('b'), deq, deq, shown('a\nb')]
-    expect(replayQueue([...joined, enq('a'), shown('a')])).toEqual([])
-    expect(replayQueue([...joined, enq('a')])).toEqual(['a'])
+  it('a message of several lines leaves by its own line', () => {
+    const lines = 'go on\nnow'
+    expect(replayQueue([enq(lines), shown(lines), enq('b'), deq])).toEqual([])
+    const after = [enq('go on'), deq, enq(lines), shown(lines), enq('z'), deq]
+    expect(replayQueue(after)).toEqual([])
   })
 
   it('its own line is found trimmed', () => {

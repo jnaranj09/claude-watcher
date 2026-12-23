@@ -57,20 +57,7 @@ function drop(queue: Queue, text: string): boolean {
   return at >= 0
 }
 
-/** claude can show several messages it took as one, a text a line: drop each; false when it is no
- *  such message. */
-function dropJoined(taken: string[], shown: string): boolean {
-  const lines = shown.split('\n')
-  return lines.length > 1 && lines.filter((line) => drop(taken, line)).length > 0
-}
-
-function dropShown({ queue, taken }: Replay, text: string): void {
-  if (drop(taken, text) || dropJoined(taken, text)) return
-  drop(queue, text)
-}
-
-function apply(replay: Replay, event: QueueEvent): void {
-  const { queue, taken } = replay
+function apply({ queue, taken }: Replay, event: QueueEvent): void {
   switch (event.kind) {
     case 'enqueue':
       queue.push(event.text)
@@ -81,7 +68,7 @@ function apply(replay: Replay, event: QueueEvent): void {
       return
     }
     case 'shown':
-      dropShown(replay, event.text)
+      if (!drop(taken, event.text)) drop(queue, event.text)
       return
     case 'leave': {
       if (drop(queue, event.text) || drop(taken, event.text)) return
