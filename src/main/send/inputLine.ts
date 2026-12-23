@@ -98,12 +98,12 @@ export function readInputLine(screen: ScreenRead): { line: InputLine; suggestion
   return { line: readBox(screen, top, bottom), suggestionList }
 }
 
-/** Rule 4, for a box that takes keys. A subagent view's placeholder is
- *  `absent`. Dim text is claude's (placeholder, suggested prompt); the
- *  operator's is not dim. Ruling R22, stricter: `empty` also needs a one-row box with the cursor
- *  at the text's start. A blank or dim box that is taller, or has the cursor further on, holds the
- *  operator's buffer (a typed space, Shift+Enter, a dim `[Pasted text #N]` label): a draft, dim
- *  cells included. */
+/** Rule 4, for a box that takes keys. Dim text is claude's (placeholder, suggested prompt); the
+ *  operator's is not dim. A subagent view's placeholder is `absent`; so is a suggested prompt that
+ *  starts the same way, which is accepted: a narrower rule could miss a subagent's view. Ruling
+ *  R22, stricter: `empty` also needs a one-row box with the cursor at the text's start. A blank or
+ *  dim box that is taller, or has the cursor further on, holds the operator's buffer (a typed
+ *  space, Shift+Enter, a dim `[Pasted text #N]` label): a draft, dim cells included. */
 function readBox(screen: ScreenRead, top: number, bottom: number): InputLine {
   const content = screen.rows.slice(top + 1, bottom).map((row) => row.slice(PREFIX))
   if (!content.every((row) => row.every((c) => isBlank(c) || c.dim))) {

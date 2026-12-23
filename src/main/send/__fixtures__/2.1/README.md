@@ -90,7 +90,7 @@ kept as captures).
 ## Other views (`views/`)
 
 Screens a send must not take for the session's box. Replayed by `../../inputLine.views.test.ts` and
-`../../guardedSend.connecting.test.ts`.
+`../../guardedSend.operatorDoor.test.ts`.
 
 - claude: **2.1.357**, same recipe (`--model haiku --permission-mode default -n my-session`), in
   `/tmp/cw-spike/named` and, for the trust question, in a new folder per size. Redacted the same
@@ -102,6 +102,14 @@ Screens a send must not take for the session's box. Replayed by `../../inputLine
 | `trust-*`         | The trust question, before any answer: one full rule, `❯ No, exit` under it, no box.                                       | `absent`                                    |
 | `agents-view-*`   | Left arrow on an empty box (`← for agents`): the agent view's own box. Its placeholder is grey, not dim.                   | `draft` `describe a task for a new session` |
 | `subagent-view-*` | A running subagent's view (↓, ↓, Enter, then ↑ ↑ back into the box): a named box with the dim `Message @general-purpose…`. | `absent`                                    |
+| `elicit-form-*`   | An MCP server's input form (a text field and an enum), made by a throwaway stdio server; never accepted. See below.        | `absent`                                    |
+| `elicit-url-*`    | The same server asking to open a link.                                                                                     | `absent`                                    |
+
+The form captures were started with `--strict-mcp-config --mcp-config <file> --allowedTools
+mcp__asker__ask` in `/tmp/cw-spike/elicit`. `open` is the form as it appears, `typed` with text in
+the field, `enum`, `enum-open` and `buttons` with the focus further down. `late-draft` had a draft
+typed before the form arrived: the form is drawn above the box and reads `dialog`. `late-cleared` is
+that screen after Ctrl+U: the box goes away.
 
 A new claude minor gets its own folder of the same captures before it joins `SEND_TESTED_CLAUDE`
 (guard: `../../testedClaude.guard.test.ts`).

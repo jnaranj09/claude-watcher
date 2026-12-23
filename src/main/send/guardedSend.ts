@@ -1,10 +1,10 @@
 // The guarded send core (spec 2026-12-21 "The guarded send core", machine M1): the one owner of
 // "type a message into a card". Its default door takes a `Scripted` card only; the paired phone's
-// door (ADR 0006) skips that check and also takes a `Connecting` card. It pastes only into a
-// visibly empty input box, and presses Enter only when the box shows exactly the sent text, with no operator write
-// since the paste (the model that passed: SendGuard4, `shown = 2` and the sticky `opSinceP1`). A
-// wrong Enter can approve a permission dialog or submit the operator's draft, so every unknown
-// refuses.
+// door (ADR 0006) skips that check and also takes a `Connecting` or `NeedsAttention` card. It
+// pastes only into a visibly empty input box, and presses Enter only when the box shows exactly the
+// sent text, with no operator write since the paste (the model that passed: SendGuard4, `shown = 2`
+// and the sticky `opSinceP1`). A wrong Enter can approve a permission dialog or submit the
+// operator's draft, so every unknown refuses.
 //
 // Each screen read and the write it decides happen in ONE `readScreen` callback, with no await
 // between them. Built once in main's wiring; the API command, the MCP tool and the phone share it,
@@ -33,15 +33,17 @@ export type SendRefusal =
 export type SendResult = { ok: true } | { ok: false; code: SendRefusal }
 
 /** Who asks. `scripted` (API, MCP) takes only a `Scripted` card; `operator` (the paired phone,
- *  ADR 0006) takes any card, a new one still `Connecting` too. */
+ *  ADR 0006) takes any card, also one `Connecting` or `NeedsAttention` (`DOOR_STATUSES`). */
 export type SendDoor = 'scripted' | 'operator'
 
-/** The statuses each door may send into. A new session stays `Connecting` until its first prompt
- *  (claude sends no hook before it), so the phone takes it and leaves the rest to the screen: the
- *  trust question draws no box. */
+/** The statuses each door may send into. The phone takes two more and leaves the rest to the
+ *  screen. A new session stays `Connecting` until its first prompt (claude sends no hook before
+ *  it): the trust question draws no box. `NeedsAttention` is claude asking in its answer, which is
+ *  what the phone replies to; it is also an MCP server's input form, which draws no box either.
+ *  claude's own question menu is `questionOpen`, refused for both doors. */
 const DOOR_STATUSES: Readonly<Record<SendDoor, readonly string[]>> = {
   scripted: SEND_STATUSES,
-  operator: [...SEND_STATUSES, 'Connecting']
+  operator: [...SEND_STATUSES, 'Connecting', 'NeedsAttention']
 }
 
 /** Whether a caller may send again after each refusal: the one owner of the retry class. The

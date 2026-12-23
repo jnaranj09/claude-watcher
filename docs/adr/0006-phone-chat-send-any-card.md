@@ -18,8 +18,15 @@ The owner decided on 2026-12-22 that the phone's Send works on any card.
 ## Decision
 
 1. The guarded-send core has two doors. `scripted` (the default) is ADR 0005 as it stands: the API and
-   the MCP tool. `operator` skips the `Scripted` check and also takes a card that is still `Connecting` (a
-   new session until its first prompt, when claude has sent no hook). Every other check is the same.
+   the MCP tool. `operator` skips the `Scripted` check and takes two more statuses. Every other check is
+   the same, an open question menu of claude's (`questionOpen`) and `NeedsPermission` included.
+   - `Connecting`: a new session until its first prompt, when claude has sent no hook.
+   - `NeedsAttention`: claude ended its turn with a question or a `Needs you:` line. Answering it is the
+     main use of the phone's Send.
+   - Limits: before a first hook, and under `NeedsAttention` when an MCP server's input form or link is
+     open (it sets that status and no question flag), only the screen read stands between the text and
+     that screen. On claude 2.1.357 those screens and the trust question draw no input box, or, with a
+     draft typed before the form arrived, a dialog over the box.
 2. Only the phone's commands `chat.send` and `chat.stop` reach the operator door. No request can name a
    door.
 3. `chat.stop` writes one Esc, only while the card is `Working` with no question open, no list or dialog is
