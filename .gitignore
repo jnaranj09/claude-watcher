@@ -13,6 +13,8 @@ test-results/
 # BMAD tooling — method skill library + config/scripts (regenerable, not project code).
 .claude/skills/
 _bmad/
+# Which skills are installed on this machine (written by the skills installer).
+skills-lock.json
 
 # BMAD planning/implementation record — NOT tracked. This repo is public, and those
 # artifacts carry the operator's home paths, work email, and internal project names from
