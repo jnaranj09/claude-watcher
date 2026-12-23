@@ -9,7 +9,7 @@
   "project": ["src/**/*.{ts,tsx}", "tests/**/*.{ts,mjs}", "eslint-rules/**/*.js", "tools/**/*.mjs"],
   "ignoreExportsUsedInFile": true,
   "ignoreDependencies": ["swagger-ui-dist", "claude-code"],
-  "ignoreBinaries": ["kwin_wayland", "ss", "mkfifo"],
+  "ignoreBinaries": ["kwin_wayland", "ss", "mkfifo", "openpencil"],
   "rules": {
     "types": "off"
   },

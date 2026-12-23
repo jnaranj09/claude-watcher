@@ -1,7 +1,8 @@
 // When the operator last typed into each terminal, desktop or phone (spec 2026-12-21 scripted
-// sessions). The terminal manager's `onInput` observer feeds it (lone focus reports left out); the guarded send reads it, so a
-// message is never joined with a key in flight. A send's own writes go through
-// `terminalManager.writeSend`, which the observer does not see.
+// sessions). The terminal manager's `onInput` observer feeds it (lone focus reports left out). The
+// guarded send reads it so a message is never joined with a key in flight; the phone's Stop
+// (`send/stopTurn.ts`) reads it so a second Esc cannot clear the operator's draft. A send's own
+// writes go through `terminalManager.writeSend`, which the observer does not see.
 //
 // Memory only, and only times: the typed bytes never reach this module.
 

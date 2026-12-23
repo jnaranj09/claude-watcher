@@ -25,7 +25,7 @@ export interface AppIpcDeps {
   externalLinks: ExternalLinks
   quitGuardState: QuitGuardState
   archiveLiveSessions: () => void
-  /** The quit's first step: disposes the send core (no scripted send writes after it), then
+  /** The quit's first step: disposes the send core (no guarded send writes after it), then
    *  stops saving memory for good (`Extractor.quit`: SIGKILL to a running save call, R17).
    *  `teardownAllSessions` runs it first, only once the quit goes ahead. */
   quitExtractor: () => void

@@ -1,0 +1,42 @@
+# Sign-off: epic 4 2026-12-21-f18-phone-chat-view-guarded-send-and-sto-2, repo /home/jnaranjo/personal/github/claude-watcher/claude-watcher, round 1, head 9458ffec1adb
+
+- accepted | r1 | The phone's Send works on any card, not only cards marked Scripted. You decided this in chat. | note:
+- accepted | r2 | One send core with two doors: the phone's door takes any card, the API and MCP door stays as strict as before. If wrong, the phone's door is one parameter to remove. | note:
+- accepted | r3 | Chat sends one line of at most 500 characters. No text that starts with ! and no bare slash command. Longer text goes through Terminal. If wrong, main needs a reader for longer text. | note:
+- accepted | r4 | Stop is its own command. Main checks the card and the screen, then presses Esc once. The phone never sends a raw key from Chat. | note:
+- accepted | r5 | At most one Esc in 2 seconds per terminal, and only while the card is Working. With a real claude, two Escs on an idle card clear the draft. If wrong, a fast second Stop must be pressed again. | note:
+- accepted | r6 | Stop does not touch queued messages. Claude starts the queued one right after the stop, as it does in Terminal. Chat then says: Stopped. Claude started your next message. | note:
+- accepted | r7 | Chat is the phone's default screen, set in one place. The phone protocol goes to version 9, so the phone app and the desktop app must be updated together. You accepted the changed tests. | note:
+- accepted | r8 | The Chat keyboard does not make the terminal smaller. Main refuses a text that claude's box cannot show in full. If wrong, long messages are refused more often than needed. | note:
+- accepted | r9 | Stop is refused when a slash list or a dialog is open, or when someone typed in that terminal in the last 2 seconds. If wrong, press Stop again or use Terminal. | note:
+- accepted | r10 | I approved the spec and its six safety rules after the design review: 28 findings, 27 fixed, 1 rejected. | note:
+- accepted | r11 | I approved the build plan: 7 tasks, built one at a time by subagents. | note:
+- accepted | r12 | I approved the five new safety tests. Six faults that I put in on purpose were each caught. | note:
+- accepted | r13 | Two of the new safety tests got type names for the linter. No check in them changed. | note:
+- accepted | r14 | The check that a text fits counts emoji as two columns and ignores empty rows at the end of the screen. If wrong, a long message is refused, or stays in Terminal and Chat says so. | note:
+- accepted | r15 | Send and Stop are built in one tested place, and the guard test covers both. If wrong, the guard's file list goes back. | note:
+- accepted | r16 | The design file design/phone-ui.pen is not updated, because the Pencil tool does not connect here. It is a follow-up: one component to redraw. | note:
+- accepted | r17 | Fixed here: the send that is already on main (PR 29) refuses every real card, because claude draws the session name in the border of its box. Nothing was ever typed by mistake. This merge fixes it for the API and MCP too. | note:
+- accepted | r18 | The phone can send the first message to a new session, while it still shows Connecting. Claude gives no signal before its first prompt, so without this the first message always failed. | note:
+- accepted | r19 | The phone can answer when claude asked something in its text and the card says Needs you. Permission prompts, question menus and MCP forms are still refused. | note:
+- accepted | r20 | Stop is refused when claude's input box is not on the screen, and Chat says to stop it in Terminal. The review showed that Stop pressed Esc into open forms. If wrong, Stop is refused in a harmless case. | note:
+- accepted | r21 | For 0.6 seconds after Stop appears where the Terminal button was, a tap does nothing. If wrong, a very fast real Stop needs a second tap. | note:
+- accepted | r22 | The branch commits had your work email. You rewrote them, and all of them now have your personal address. Every new PM clone will have the same problem until the PM setup copies the repo's address. | note:
+- accepted | r23 | The guard test for the phone's door also sees the door when code reaches it by a text name. The review found this gap. | note:
+- accepted | r24 | Replaced by the next item: a first rule for when the line Sent. goes away if Chat was still loading. | note:
+- accepted | r25 | If Chat was still loading when you tapped Send, the line Sent. goes away when the first page ends with your message. If wrong, it goes away a moment early when your last prompt had the same text. | note:
+- accepted | f57 | Missing test, the code works: Sent. goes away for a message with double spaces. Found in the last review pass. | note:
+- accepted | f58 | Missing test, the code works: a next message that you type while the first one is sending stays in the box. Found in the last review pass. | note:
+- accepted | f24 | Design review: with a reason under the field, Send no longer lines up with the field. Rejected in the design review. The built screen keeps Send level with the last row of the field. | note:
+- accepted | f34 | There is no recording of a real claude with an emoji draft in its box, so that read is not proven with a real screen. Rejected: no failure was shown. The test with 500 emoji uses a fake claude. | note:
+- accepted | f39 | The five new safety tests are not in the lock file. Rejected: you add those lines after the merge, from the list on this page. | note:
+- accepted | f43 | The Terminal screen was black once, after I changed the phone's text size two times. I could not make it happen again in 4 tries, and I do not know the cause. This change does not touch that screen. | note:
+- accepted | f44 | At 200% text size a text over 500 characters could hide Copy and Terminal. Rejected as not shown. The new limit on the field covers it, and on the emulator both stay above the keyboard. | note:
+- accepted | f56 | On a small phone at 200% text size, a text over 500 characters can still hide Copy and Terminal. Rejected as only computed, but I saw it with the keyboard's one-time banner open. Closing the keyboard shows the buttons. | note:
+- accepted | u1 | The API and MCP still cannot send the first message to a new session that shows Connecting. An older test pins that refusal, so I left it. Accept keeps it so. Send it back if a script must send the first message. | note:
+- accepted | u2 | The second and third review passes read only the changes since the pass before, as you chose. The whole branch was reviewed once, in pass 1. Accept means that this is enough. | note:
+- accepted | q1 | Can a text from the phone land in a half-typed draft or a dialog? Main reads the screen just before it writes, and again before Enter. When in doubt it types nothing or does not press Enter. The risk: a new claude version draws its box differently. | note:
+- accepted | q2 | What can someone with your unlocked phone do? Send a line to any card, also one that nobody watches, and it runs with that session's permissions. Terminal on the same phone could already do that. | note:
+- accepted | q3 | What if Stop comes before claude wrote anything? Claude puts your prompt back in its box as a draft. The next Send from Chat is refused until you clear that draft in Terminal. | note:
+
+- do merge | merge pm/2026-12-21-f18-phone-chat-view-guarded-send-and-sto-2 into main

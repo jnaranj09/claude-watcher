@@ -41,6 +41,16 @@ export const CHAT_ADAPTER_VERSION = 1
 /** The `chat.changed` window per socket and terminal; equals `PAST_CHANGED_WINDOW_MS` (sensor:
  *  `remoteSession.chatChanged.test.ts`). */
 export const CHAT_CHANGED_WINDOW_MS = 250
+/** Queued texts on a newest page, the newest ones. */
+export const CHAT_QUEUED_MAX = 20
+/** How often main compares the viewed terminal's screen for new output (ADR 0007). */
+export const CHAT_ACTIVITY_TICK_MS = 1000
+/** Quiet this long, the phone's dots stop: five times the largest gap measured in a streamed reply. */
+export const CHAT_QUIET_MS = 10_000
+/** A `chat.activity` older than this proves nothing on the phone. */
+export const CHAT_ACTIVITY_STALE_MS = 5000
+/** After a resize the screen is redrawn: changes this long after it are no proof. */
+export const CHAT_ACTIVITY_SETTLE_MS = 2000
 
 // ---- targets and bodies ----------------------------------------------------------------------
 
@@ -217,7 +227,10 @@ export const ChatPageSchema = z
     sessionId: z.string(),
     items: z.array(ChatItemSchema),
     earlier: z.string().nullable(),
-    gap: z.boolean()
+    gap: z.boolean(),
+    /** The texts claude still holds in its queue, oldest first. Only on a newest page, and absent
+     *  when there are none. */
+    queued: z.array(z.string()).max(CHAT_QUEUED_MAX).optional()
   })
   .strict()
 export type ChatPage = z.infer<typeof ChatPageSchema>

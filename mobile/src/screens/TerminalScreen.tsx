@@ -7,19 +7,20 @@
 // returns to the list and the view sends `view {terminalId: null}`.
 //
 // Under the top bar, the `Chat` / `Terminal` switch (spec 2026-12-16 "Phone" One screen, two views;
-// D45, I15, I20): the mode is kept per terminal in `navStore`. In Chat mode the Chat view and its
-// status row are an opaque layer drawn OVER everything below the switch; what lies under it stays
-// mounted at its size, with pointer events off and hidden from TalkBack, so the terminal stays
-// attached and its `view` (and so the pty size) never changes. Switching to Chat first closes the
-// keyboard (E28), and while Chat shows no key reaches the pty (I15). The Chat view's store entry
-// lives as long as this screen. The card is the LAST one for the terminal (`selectByTerminal`), so
-// during a `/clear` the title, the status and the Chat status row name one session (I21).
+// D45, I15, I20): the mode is kept per terminal in `navStore`. In Chat mode `ChatLayer` is an opaque
+// layer drawn OVER everything below the switch; what lies under it stays mounted at its size, with
+// pointer events off and hidden from TalkBack, so the terminal stays attached and its `view` (and so
+// the pty size) never changes. Switching to Chat first closes the keyboard (E28), and while Chat
+// shows no key reaches the pty (I15). The keyboard of Chat is the layer's to make room for: this
+// screen's room is off in Chat, and until that keyboard is gone (spec 2026-12-22 "Phone", R8). The
+// Chat view's store entry lives as long as this screen. The card is the LAST one for the terminal
+// (`selectByTerminal`), so during a `/clear` the title, the status and Chat's Stop and dots follow
+// one session (I21).
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Keyboard, KeyboardAvoidingView, View } from 'react-native'
 import type { ChatTarget } from '@shared/remote/chat'
-import { ChatStatusRow } from '../chat/ChatStatusRow'
+import { ChatLayer } from '../chat/ChatLayer'
 import { chatKey, useChatStore, type ChatMode } from '../chat/chatStore'
-import { ChatView } from '../chat/ChatView'
 import { WORDS } from '../copy'
 import attachPng from '../../assets/icons/attach.png'
 import backPng from '../../assets/icons/back.png'
@@ -54,6 +55,7 @@ import { SessionActions } from './SessionActions'
 import { screenStatusLine, showsApproval, subtitleTone } from './sessionModel'
 import { useAction } from './useAction'
 import { useBack } from './useBack'
+import { useKeyboardOpen } from './useKeyboard'
 
 export function TerminalScreen({ terminalId }: { terminalId: string }): React.JSX.Element {
   const c = useColors()
@@ -65,6 +67,11 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
   const mode = useNavStore((s) => s.modeFor(terminalId))
   const setNavMode = useNavStore((s) => s.setMode)
   const chat = mode === 'chat'
+  const keyboardOpen = useKeyboardOpen()
+  /** A keyboard seen in Chat and not yet gone: this screen makes no room for it. */
+  const [chatKeyboard, setChatKeyboard] = useState(false)
+  if (chat && keyboardOpen && !chatKeyboard) setChatKeyboard(true)
+  if (!keyboardOpen && chatKeyboard) setChatKeyboard(false)
   const target = useMemo((): ChatTarget => ({ kind: 'live', terminalId }), [terminalId])
   const key = chatKey(target)
   const [exited, setExited] = useState(false)
@@ -157,7 +164,11 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
   ) : null
 
   return (
-    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.bg }}>
+    <KeyboardAvoidingView
+      behavior="padding"
+      enabled={!chat && !chatKeyboard}
+      style={{ flex: 1, backgroundColor: c.bg }}
+    >
       <TopBar
         small
         title={session?.sessionName ?? WORDS.sessions}
@@ -253,25 +264,7 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
             disabled={!inputOn}
           />
         </View>
-        {chat ? (
-          <View
-            style={{
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              backgroundColor: c.bg
-            }}
-          >
-            <ChatView target={target} />
-            {exited ? (
-              exitPanel
-            ) : (
-              <ChatStatusRow terminalId={terminalId} onTerminal={() => switchMode('terminal')} />
-            )}
-          </View>
-        ) : null}
+        {chat ? <ChatLayer terminalId={terminalId} target={target} exitPanel={exitPanel} /> : null}
       </View>
       <View style={{ height: insets.bottom, backgroundColor: c.surf }} />
       <AttachSheet

@@ -14,7 +14,9 @@
 // `chat.changed { terminalId }` says a live session's transcript grew (`hub.onTranscriptGrow`; a
 // session with no terminal sends nothing). Each is coalesced per socket by a keyed coalescer
 // (`coalescer.ts`): `past.changed` on one fixed key (`PAST_CHANGED_WINDOW_MS`), `chat.changed` keyed
-// by terminal id, each terminal with its own window (`CHAT_CHANGED_WINDOW_MS`). The pushes write
+// by terminal id, each terminal with its own window (`CHAT_CHANGED_WINDOW_MS`). `chat.activity
+// { terminalId, quietMs }` comes from the socket's own watch of the terminal it views
+// (`chat/activityWatch.ts`). The pushes write
 // nothing; rpc commands run through `runRpc` may. `view` attaches the phone as a remote sink on one terminal (snapshot, then
 // output; the phone owns the pty size while it views it), `input` types into the viewed terminal
 // with `source: 'phone'`, `rpc` runs a remote command.
@@ -41,6 +43,7 @@ import { OFFERS_FRAME_MAX } from '../../shared/remote/files'
 import type { Tag } from '../../shared/schemas/tag'
 import { tagsInDrawOrder } from '../../shared/tags/tagScope'
 import type { AnyApiCommand, ApiContext } from '../api/registry'
+import type { ActivityWatch } from '../chat/activityWatch'
 import type { OfferStore } from '../files/types'
 import type { PastSessionsStore } from '../persistence/pastSessions'
 import type { TagsStore } from '../persistence/tags'
@@ -98,6 +101,8 @@ export interface RemoteSessionDeps {
   tags?: Pick<TagsStore, 'list' | 'onChange'>
   /** The Past store's change signal: sent as `past.changed`, coalesced. Read only. */
   pastSessions?: Pick<PastSessionsStore, 'onChange'>
+  /** Builds one socket's activity watch: its frames are sent as `chat.activity`. Absent: none. */
+  activity?: (send: (terminalId: string, quietMs: number | null) => void) => ActivityWatch
   /** A `hello` arrived: the device's `lastSeenAt` is written (the remote state is pushed). */
   onHello?: () => void
   log?: (message: string) => void
@@ -252,6 +257,9 @@ export function createRemoteSessions(
       send({ type: 'chat.changed', terminalId })
     )
     let retired = false
+    const activity = deps.activity?.((terminalId, quietMs) =>
+      send({ type: 'chat.activity', terminalId, quietMs })
+    )
 
     function send(frame: MainFrame): void {
       if (socket.readyState !== socket.OPEN) return
@@ -294,6 +302,11 @@ export function createRemoteSessions(
       viewing = null
     }
 
+    function stopViewing(): void {
+      activity?.stop()
+      detachViewed()
+    }
+
     function setViewer(terminalId: string | null, cols: number, rows: number): void {
       viewerOwner = self
       deps.hub.setRemoteViewer({ kind: 'remote', deviceId: device.id, terminalId, cols, rows })
@@ -304,6 +317,9 @@ export function createRemoteSessions(
         sendError('unknown_terminal')
         return
       }
+      // The phone sends `view` again on every resize (the keyboard opens): the watch goes on then,
+      // or the dots would lose their proof each time.
+      if (terminalId !== viewing) activity?.start(terminalId)
       detachViewed()
       viewing = terminalId
       // The viewer first: the phone's size is the pty's from here (spec §4), so the snapshot the
@@ -348,7 +364,7 @@ export function createRemoteSessions(
 
     function onView(frame: Extract<PhoneFrame, { type: 'view' }>): void {
       if (frame.terminalId === null) {
-        detachViewed()
+        stopViewing()
         setViewer(null, frame.cols, frame.rows)
         return
       }
@@ -523,7 +539,7 @@ export function createRemoteSessions(
       off = []
       pastChanges.dispose()
       chatChanges.dispose()
-      detachViewed()
+      stopViewing()
       // The desktop owns the size again (spec §4: including a stale close).
       if (viewerOwner === self) {
         viewerOwner = null

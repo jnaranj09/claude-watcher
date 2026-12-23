@@ -6,6 +6,7 @@ import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'rea
 import type { ReactElement } from 'react'
 import { StyleSheet } from 'react-native'
 import { describe, expect, it } from 'vitest'
+import sendPng from '../../assets/icons/send.png'
 import workspacesPng from '../../assets/icons/workspaces.png'
 import * as ui from './index'
 import { touch } from './tokens'
@@ -75,6 +76,17 @@ const SAMPLES: Record<string, ReactElement[]> = {
       title="Sessions"
       leading={{ icon: workspacesPng, dot: 'working', label: 'Workspaces', onPress: noop }}
       trailing={[{ glyph: '+', label: 'New session', onPress: noop }]}
+    />
+  ],
+  ActionButton: [<ui.ActionButton key="a" icon={sendPng} label="Send" onPress={noop} />],
+  MessageBox: [
+    <ui.MessageBox
+      key="m"
+      label="Message"
+      value=""
+      onChangeText={noop}
+      maxRows={6}
+      actions={<ui.ActionButton icon={sendPng} label="Send" onPress={noop} />}
     />
   ],
   Chip: [
@@ -149,6 +161,7 @@ const SAMPLES: Record<string, ReactElement[]> = {
 
 /** Components with nothing to press. */
 const NOT_INTERACTIVE = new Set([
+  'ActivityDots',
   'Text',
   'StatusMark',
   'ThemeProvider',

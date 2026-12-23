@@ -132,7 +132,7 @@ export function readClaudeVersionRaw(shell: string): string | null {
   }
 }
 
-/** The same probe without blocking main (`execFile`): the scripted send's version refresh runs it
+/** The same probe without blocking main (`execFile`): the guarded send's version refresh runs it
  *  while sends and ptys keep going (`send/sendWiring.ts`). Never rejects: a failure is null, with
  *  the same `code=` as the blocking read. */
 export function readClaudeVersionRawAsync(shell: string): Promise<string | null> {

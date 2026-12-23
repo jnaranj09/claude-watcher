@@ -17,7 +17,7 @@ import { TagSchema } from '../schemas/tag'
  * the desktop's own `protocolVersion` and `appVersion`, so the phone can tell which side is older
  * and which app to update.
  */
-export const PROTOCOL_VERSION = 8
+export const PROTOCOL_VERSION = 10
 
 /** The most tags one `tags` frame carries (the store has no cap): main sends the first ones in the
  *  phone's draw order (global first, then each workspace's, catalog order) and logs the cut. */
@@ -66,6 +66,20 @@ export const REMOTE_ERROR_CODES = [
   'cursor_stale',
   'item_stale',
   'too_large',
+  // Chat Send and Stop (spec 2026-12-22): the guarded send's refusals, then Stop's (which shares
+  // `session_not_live`).
+  'session_not_live',
+  'claude_untested',
+  'input_not_ready',
+  'input_has_draft',
+  'input_recent',
+  'send_in_progress',
+  'send_not_confirmed',
+  'send_left_in_box',
+  'input_no_room',
+  'not_working',
+  'stop_recent',
+  'stop_menu_open',
   'internal'
 ] as const
 export type RemoteErrorCode = (typeof REMOTE_ERROR_CODES)[number]
@@ -243,6 +257,15 @@ export const MainFrameSchema = z.union([
   z.object({ type: z.literal('past.changed') }).strict(),
   // A live session's transcript grew (spec 2026-12-16): no payload but the terminal; the phone
   // pulls the newest chat page. Coalesced per socket and terminal in main.
-  z.object({ type: z.literal('chat.changed'), terminalId: TerminalIdSchema }).strict()
+  z.object({ type: z.literal('chat.changed'), terminalId: TerminalIdSchema }).strict(),
+  // How long the viewed Working terminal has shown nothing new, in ms; null: main cannot tell
+  // (ADR 0007). Never screen content.
+  z
+    .object({
+      type: z.literal('chat.activity'),
+      terminalId: TerminalIdSchema,
+      quietMs: z.number().int().nonnegative().nullable()
+    })
+    .strict()
 ])
 export type MainFrame = z.infer<typeof MainFrameSchema>

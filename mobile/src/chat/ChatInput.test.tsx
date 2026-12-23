@@ -1,0 +1,171 @@
+// The Chat message box (spec 2026-12-23 "Phone", "Texts"): when Send is off, what a refused text
+// offers, and the line that takes the field's place while claude waits for an answer.
+import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { RemoteSession } from '@shared/remote/protocol'
+import type { Client } from '../connection/client'
+import { INITIAL_CONNECTION, useConnectionStore } from '../connection/state'
+import { WORDS } from '../copy'
+import { useBoardStore } from '../screens/boardStore'
+import { ClientProvider } from '../screens/ClientContext'
+import { ChatInput } from './ChatInput'
+import { useChatInputStore } from './chatInputStore'
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const clipboard = vi.hoisted(() => vi.fn<(text: string) => Promise<boolean>>())
+vi.mock('expo-clipboard', () => ({ setStringAsync: clipboard }))
+
+const T = 't1'
+const card = (status: string): RemoteSession => ({
+  id: '0f170000-0000-4000-8000-0000000000a1',
+  sessionName: 'fix-auth',
+  projectPath: '/p',
+  status,
+  column: status === 'NeedsPermission' ? 'needs-you' : 'idle',
+  enteredColumnAt: 1,
+  pid: 1,
+  workspaceId: 'w',
+  tagIds: [],
+  terminalId: T
+})
+
+const request = vi.fn(() => new Promise<unknown>(() => undefined))
+let tree: ReactTestRenderer | undefined
+
+async function render(): Promise<ReactTestRenderer> {
+  await act(async () => {
+    tree = create(
+      <ClientProvider value={{ request } as unknown as Client}>
+        <ChatInput terminalId={T} stop={null} />
+      </ClientProvider>
+    )
+  })
+  return tree as ReactTestRenderer
+}
+const textIn = (node: ReactTestInstance | string): string =>
+  typeof node === 'string' ? node : node.children.map(textIn).join('')
+const buttons = (t: ReactTestRenderer, label: string): ReactTestInstance[] =>
+  t.root.findAll((n) => String(n.type) === 'Pressable' && n.props.accessibilityLabel === label)
+const sendButton = (t: ReactTestRenderer): ReactTestInstance =>
+  buttons(t, WORDS.send)[0] as ReactTestInstance
+const fields = (t: ReactTestRenderer): ReactTestInstance[] =>
+  t.root.findAll((n) => String(n.type) === 'TextInput')
+const press = (node: ReactTestInstance): Promise<void> =>
+  act(async () => (node.props.onPress as () => void)())
+const type = (t: ReactTestRenderer, text: string): void => {
+  act(() => (fields(t)[0]?.props.onChangeText as (v: string) => void)(text))
+}
+
+beforeEach(() => {
+  request.mockClear()
+  clipboard.mockReset().mockResolvedValue(true)
+  useChatInputStore.setState({ entries: {} })
+  useConnectionStore.setState({ ...INITIAL_CONNECTION, state: 'connected' })
+  useBoardStore.getState().applySnapshot([card('WaitingForInput')])
+})
+afterEach(() => {
+  if (tree !== undefined) act(() => tree?.unmount())
+  tree = undefined
+})
+
+describe('ChatInput', () => {
+  it('a field named Message, up to 6 rows, and Send', async () => {
+    const t = await render()
+    expect(fields(t)[0]?.props.accessibilityLabel).toBe(WORDS.message)
+    expect(fields(t)[0]?.props.multiline).toBe(true)
+    const style = fields(t)[0]?.props.style as { maxHeight: number }
+    // 6 rows of 24, and 12 above and below to reach the touch target.
+    expect(style.maxHeight).toBe(168)
+    expect(sendButton(t)).toBeDefined()
+  })
+
+  it('Send is off for an empty or blank box, and no reason shows', async () => {
+    const t = await render()
+    expect(sendButton(t).props.disabled).toBe(true)
+    type(t, '   ')
+    expect(sendButton(t).props.disabled).toBe(true)
+    expect(textIn(t.root)).not.toContain(WORDS.sendInTerminal)
+  })
+
+  it('a text goes once: Send is busy and off while sending', async () => {
+    const t = await render()
+    type(t, 'fix it')
+    expect(sendButton(t).props.disabled).toBe(false)
+    await press(sendButton(t))
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(request).toHaveBeenCalledWith('chat.send', { body: { terminalId: T, text: 'fix it' } })
+    expect(sendButton(t).props.disabled).toBe(true)
+    expect(sendButton(t).props.accessibilityState).toEqual({ disabled: true, busy: true })
+  })
+
+  it('offline: Send is off and the field stays editable', async () => {
+    useConnectionStore.setState({ ...INITIAL_CONNECTION, state: 'connecting' })
+    const t = await render()
+    type(t, 'fix it')
+    expect(sendButton(t).props.disabled).toBe(true)
+    expect(fields(t)[0]?.props.editable).toBe(true)
+    expect(fields(t)[0]?.props.value).toBe('fix it')
+  })
+
+  it.each([
+    ['too long', 'a'.repeat(501), WORDS.tooLongForChat],
+    ['a leading !', '!ls', WORDS.sendInTerminal]
+  ])('%s: Send off, the reason with Copy', async (_n, text, reason) => {
+    const t = await render()
+    type(t, text)
+    expect(sendButton(t).props.disabled).toBe(true)
+    expect(textIn(t.root)).toContain(reason)
+    await press(buttons(t, WORDS.copy)[0] as ReactTestInstance)
+    expect(clipboard).toHaveBeenCalledWith(text)
+  })
+
+  it('a copy the clipboard refuses says so', async () => {
+    clipboard.mockResolvedValueOnce(false)
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const t = await render()
+    type(t, '!ls')
+    await press(buttons(t, WORDS.copy)[0] as ReactTestInstance)
+    expect(textIn(t.root)).toContain(WORDS.couldNotCopy)
+    await press(buttons(t, WORDS.copy)[0] as ReactTestInstance)
+    expect(textIn(t.root)).not.toContain(WORDS.couldNotCopy)
+  })
+
+  it('an edit ends the failed copy line', async () => {
+    clipboard.mockResolvedValueOnce(false)
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const t = await render()
+    type(t, '!ls')
+    await press(buttons(t, WORDS.copy)[0] as ReactTestInstance)
+    type(t, '!ls -a')
+    expect(textIn(t.root)).not.toContain(WORDS.couldNotCopy)
+    expect(textIn(t.root)).toContain(WORDS.sendInTerminal)
+  })
+
+  it('the problem line is under the box, not in it', async () => {
+    const t = await render()
+    type(t, '!ls')
+    const box = t.root.find((n) => n.props.testID === 'chat-box' && typeof n.type === 'string')
+    expect(textIn(box)).not.toContain(WORDS.sendInTerminal)
+    expect(box.findAll((n) => String(n.type) === 'TextInput')).toHaveLength(1)
+  })
+
+  it.each([
+    ['an empty box', '', WORDS.answerClaudeFirst],
+    ['a kept text', 'fix it', WORDS.answerClaudeFirstKept]
+  ])('NeedsPermission with %s: no field, one line, Send off', async (_n, text, line) => {
+    useChatInputStore.getState().setText(T, text)
+    useBoardStore.getState().applySnapshot([card('NeedsPermission')])
+    const t = await render()
+    expect(fields(t)).toEqual([])
+    expect(sendButton(t).props.disabled).toBe(true)
+    expect(textIn(t.root)).toBe(line)
+  })
+
+  it('the text is back after the answer', async () => {
+    useChatInputStore.getState().setText(T, 'fix it')
+    useBoardStore.getState().applySnapshot([card('NeedsPermission')])
+    const t = await render()
+    act(() => useBoardStore.getState().applySnapshot([card('Working')]))
+    expect(fields(t)[0]?.props.value).toBe('fix it')
+  })
+})

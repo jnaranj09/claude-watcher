@@ -169,6 +169,7 @@ export function TerminalView({
         case 'tags':
         case 'past.changed':
         case 'chat.changed':
+        case 'chat.activity':
           break
       }
     })

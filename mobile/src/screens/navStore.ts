@@ -14,8 +14,8 @@ export type Route =
   | { name: 'pastChat'; id: string; title: string; endedAt: number }
   | { name: 'share'; files: SharedFile[] }
 
-/** A terminal never switched shows its terminal (the default until F18). */
-const DEFAULT_MODE: ChatMode = 'terminal'
+/** A terminal never switched opens in Chat. */
+const DEFAULT_MODE: ChatMode = 'chat'
 
 interface NavStore {
   route: Route

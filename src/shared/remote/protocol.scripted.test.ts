@@ -28,7 +28,7 @@ describe('the phone card and `scripted`', () => {
     expect(RemoteSessionSchema.safeParse({ ...card, scripted }).success).toBe(false)
   })
 
-  it('is protocol 8', () => {
-    expect(PROTOCOL_VERSION).toBe(8)
+  it('is protocol 8 or later', () => {
+    expect(PROTOCOL_VERSION).toBeGreaterThanOrEqual(8)
   })
 })

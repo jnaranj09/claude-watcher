@@ -1,6 +1,6 @@
 // Invariant I25 of the phone Chat view (spec 2026-12-16 "Invariants", "Phone" Mode; D26): modes per
-// terminal, kept for the app's life. `chat` on t1, back to the list, reopen t1 → `chat`; t2 →
-// `terminal` (the default until F18); a notification route to t1 → `chat`; a double tap on the same
+// terminal, kept for the app's life. `terminal` on t1, back to the list, reopen t1 → `terminal`; t2 →
+// `chat` (the default since F22); a notification route to t1 → `chat`; a double tap on the same
 // segment changes nothing. A new table beside `navStore.test.ts` (an existing test stays as it is).
 // LOCKED (`docs/agent/invariants.lock`): a builder never edits this file; changing an invariant is
 // the owner's act.
@@ -14,21 +14,21 @@ beforeEach(() => {
 })
 
 describe('I25: modes per terminal', () => {
-  it('a terminal never set is in terminal mode', () => {
-    expect(nav().modeFor('t1')).toBe('terminal')
+  it('a terminal never set is in chat mode', () => {
+    expect(nav().modeFor('t1')).toBe('chat')
   })
 
-  it('chat on t1, back to the list, reopen t1 → chat; t2 → terminal', () => {
+  it('terminal on t1, back to the list, reopen t1 → terminal; t2 → chat', () => {
     nav().open('t1')
-    nav().setMode('t1', 'chat')
+    nav().setMode('t1', 'terminal')
     nav().back()
     expect(nav().route).toEqual({ name: 'list' })
     nav().open('t1')
     expect(nav().route).toEqual({ name: 'terminal', terminalId: 't1' })
-    expect(nav().modeFor('t1')).toBe('chat')
+    expect(nav().modeFor('t1')).toBe('terminal')
     nav().open('t2')
-    expect(nav().modeFor('t2')).toBe('terminal')
-    expect(nav().modeFor('t1')).toBe('chat')
+    expect(nav().modeFor('t2')).toBe('chat')
+    expect(nav().modeFor('t1')).toBe('terminal')
   })
 
   it('a notification route to t1 shows its kept mode', () => {

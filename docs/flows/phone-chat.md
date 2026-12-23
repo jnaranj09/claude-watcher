@@ -1,6 +1,6 @@
 ---
 flow: phone-chat
-checked: 2026-12-18 — chat.page and chat.item now declare 500 `internal`; the flow itself is unchanged
+checked: 2026-12-23 — the newest page also answers `queued`, a message claude took in the middle of a turn shows as a prompt, and the status row is gone (`ChatView` draws a tail after the last item, `phone-chat-send.md`, and goes to the end again one frame after a size change); the read path is unchanged
 covers:
   - src/main/chat/createChat.ts
   - src/main/chat/chatSource.ts
@@ -10,6 +10,7 @@ covers:
   - src/main/chat/chatAdapter/index.ts
   - src/main/chat/chatAdapter/walk.ts
   - src/main/chat/chatAdapter/items.ts
+  - src/main/chat/chatAdapter/queue.ts
   - src/main/chat/chatAdapter/blocks.ts
   - src/main/chat/chatAdapter/lexCache.ts
   - src/main/chat/chatAdapter/marked.ts
@@ -23,7 +24,6 @@ covers:
   - mobile/src/chat/ChatView.tsx
   - mobile/src/chat/ChatItemView.tsx
   - mobile/src/chat/ChatBlocks.tsx
-  - mobile/src/chat/ChatStatusRow.tsx
   - mobile/src/chat/CopyButton.tsx
   - mobile/src/chat/LinkSheet.tsx
   - mobile/src/chat/PastChatScreen.tsx
@@ -32,11 +32,13 @@ covers:
 
 # Phone chat: read a conversation from the transcript
 
-The phone's Chat view shows a session's conversation as typed blocks, never HTML. Main reads the
+The phone's Chat view shows a session's conversation as typed blocks, never HTML. A terminal opens
+in it; sending and Stop are in `phone-chat-send.md`. Main reads the
 transcript by session id only (never a path from a hook body, a Past record or the phone), backward,
 one page at a time. A live terminal's `chat.changed { terminalId }` push (the transcript grew,
 coalesced per terminal, sent by `remoteSession.ts`) tells the phone to pull the newest page again;
-a Past record is read once. The `Chat` / `Terminal` switch on the terminal screen is the `SegmentedButton`.
+a Past record is read once. The newest page also answers `queued`: the texts the operator sent that
+claude still holds, replayed from the transcript's queue lines (ADR 0007). The `Chat` / `Terminal` switch on the terminal screen is the `SegmentedButton`.
 After a `/clear` the card keeps the old session id until the new id's first hook (the next
 prompt), so until then Chat reads the old conversation (known limit, owner 2026-12-17).
 
@@ -50,6 +52,7 @@ flowchart LR
   service --> source[chatSource]
   source --> reader[backward reader]
   reader --> adapter[adapter]
+  adapter --> queue[queue replay]
   adapter --> answer[ChatPage answer]
   answer --> data
   store --> view[ChatView]
@@ -70,8 +73,9 @@ flowchart LR
 | source  | finds `<sessionId>.jsonl` by session id and re-checks the real path                                                                              | `src/main/chat/chatSource.ts:createChatSource`         |
 | reader  | complete lines, newest first, within the read budget                                                                                             | `src/main/chat/chatReader.ts:readBackward`             |
 | adapter | walks the conversation branch, lexes markdown, builds items and blocks within the caps                                                           | `src/main/chat/chatAdapter/index.ts:buildPage`         |
+| queue   | which sent texts claude still holds (equal texts count one by one after a `dequeue`); only a text the phone could have typed leaves main         | `src/main/chat/chatAdapter/queue.ts:replayQueue`       |
 | answer  | the page shape, checked in main before it is sent                                                                                                | `src/shared/remote/chat.ts:ChatPageSchema`             |
-| view    | the list, Show more, the New messages chip, the failure and empty states                                                                         | `mobile/src/chat/ChatView.tsx:ChatView`                |
+| view    | the list and its tail, Show more, the New messages chip, the failure and empty states                                                            | `mobile/src/chat/ChatView.tsx:ChatView`                |
 | item    | one message and its blocks as native views                                                                                                       | `mobile/src/chat/ChatItemView.tsx:ChatItemView`        |
 | copy    | copies one message or code block byte for byte, fetching a cut message through `chat.item`                                                       | `mobile/src/chat/CopyButton.tsx:CopyButton`            |
 | past    | reads a Past record in the Chat view; Open sits in its top bar                                                                                   | `mobile/src/chat/PastChatScreen.tsx:PastChatScreen`    |

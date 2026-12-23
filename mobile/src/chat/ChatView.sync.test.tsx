@@ -185,7 +185,6 @@ describe('I8 (a): /clear while Chat shows, both frame orders', () => {
       expect(newestPulls()).toHaveLength(2)
       expect(has(tree, `chat-copy-${answer(5).id}`)).toBe(true)
       expect(has(tree, `chat-copy-${answer(1).id}`)).toBe(false)
-      expect(has(tree, 'chat-status-row')).toBe(true)
       await deliver({ type: 'chat.changed', terminalId: T })
       expect(newestPulls()).toHaveLength(3)
     }

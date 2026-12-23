@@ -1,5 +1,5 @@
-// An empty conversation uses the shared `EmptyState` (the idle icon and the line); a live view
-// keeps its `Terminal` button under it. The loading spinner is `onVar`, like the app's others.
+// An empty conversation uses the shared `EmptyState` (the idle icon and the line), live or past,
+// with no `Terminal` button. The loading spinner is `onVar`, like the app's others.
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ChatPage, ChatTarget } from '@shared/remote/chat'
@@ -51,13 +51,13 @@ async function mount(
 }
 
 describe('Chat view empty state', () => {
-  it('live: EmptyState icon + line, and the Terminal button under it', async () => {
+  it('live: EmptyState icon + line, no Terminal button', async () => {
     const root = await mount({ kind: 'live', terminalId: 't1' }, () => Promise.resolve(EMPTY))
     expect(root.findAll((n) => String(n.type) === 'Image').length).toBe(1)
     expect(textIn(root)).toContain(WORDS.chatEmptyLive)
     expect(
       root.findAll((n) => String(n.type) === 'Pressable' && textIn(n) === WORDS.terminal).length
-    ).toBeGreaterThan(0)
+    ).toBe(0)
   })
 
   it('past: EmptyState icon + line, no Terminal button', async () => {

@@ -82,11 +82,11 @@ export type ApiErrorCode = (typeof API_ERROR_CODES)[number]
  * The codes only the remote commands answer (spec 2026-11-25 §8): the phone's launch folder,
  * terminal handles, the tag write refusals (spec
  * 2026-12-10) and `prompt_changed` (the template's prompt is not the one the phone showed, spec
- * 2026-12-14), and the Chat view's `cursor_stale`, `item_stale` and `too_large` (spec
- * 2026-12-16). Kept OUT of `API_ERROR_CODES` on purpose: that enum is the HTTP wire's, and the
- * OpenAPI error table is generated from it, so a code no HTTP route can answer must not appear
- * there. A command's `ApiErr` may carry either
- * list; the HTTP router only ever sees the first.
+ * 2026-12-14), the Chat view's `cursor_stale`, `item_stale` and `too_large` (spec 2026-12-16),
+ * and Chat Send's `input_no_room` and Stop's `not_working`, `stop_recent` and `stop_menu_open`
+ * (spec 2026-12-22). Kept OUT of `API_ERROR_CODES` on purpose: that enum is the HTTP wire's, and
+ * the OpenAPI error table is generated from it, so a code no HTTP route can answer must not appear
+ * there. A command's `ApiErr` may carry either list; the HTTP router only ever sees the first.
  */
 export const REMOTE_ONLY_ERROR_CODES = [
   'folder_not_recent',
@@ -98,7 +98,11 @@ export const REMOTE_ONLY_ERROR_CODES = [
   'prompt_changed',
   'cursor_stale',
   'item_stale',
-  'too_large'
+  'too_large',
+  'input_no_room',
+  'not_working',
+  'stop_recent',
+  'stop_menu_open'
 ] as const
 export type RemoteOnlyErrorCode = (typeof REMOTE_ONLY_ERROR_CODES)[number]
 

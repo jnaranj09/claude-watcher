@@ -19,7 +19,8 @@ takes caller text IN, never out: `sessions.send`, into a `Scripted` card (ADR 00
   allowed; HTTP `/v1` rules below are unchanged. Its commands are their own list, `remoteCommands`
   (`remote/commands/`), built with `defineCommand` (they include `past.list` / `past.open`, the phone's Past sessions: a record id
   in, main resolves the rest, the desktop's view never changes; and `sessions.tag` / `past.tag`, one
-  tag on or off per call through `ApiContext.tagToggle`, never the tags store, T-P14);
+  tag on or off per call through `ApiContext.tagToggle`, never the tags store, T-P14; and `chat.send` /
+  `chat.stop`, the phone's Chat Send and Stop through `ApiContext.phoneChat`, ADR 0006, T-P17);
   `apiCommands` never changes for the phone.
   Sensor: `src/main/remote/commands/index.test.ts`. Its two file routes (`POST /v1/remote/files`
   upload, `GET /v1/remote/files/<offerId>` download; `remote/remoteFiles.ts`) are plain HTTP on
@@ -107,7 +108,8 @@ export const sessionsGetCommand = defineCommand({
 - **Send** (`POST /v1/sessions/{id}/messages`, `sessions.send`, ADR 0005): body `{ text }`
   (`SendTextSchema`: one line, 1–500), 202 `{ sent: true }`. The only route that takes caller text,
   and only for a `Scripted` card. No pre-check of its own: it calls `ctx.sendToSession`, the ONE
-  guarded send core (`src/main/send/`, shared with the `send_to_session` MCP tool), and maps the
+  guarded send core (`src/main/send/`, shared with the `send_to_session` MCP tool and the phone's
+  `chat.send`), and maps the
   code: 404 `session_not_found`, 403 `session_not_scripted` (the only 403), 409 for the rest
   (`session_not_live`, `input_not_ready`, `input_has_draft`, `input_recent`, `send_in_progress`,
   `send_not_confirmed` are retryable; `send_left_in_box` and `claude_untested`, which also means an

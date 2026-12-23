@@ -226,7 +226,7 @@ export const REMOTE_TERMS = {
   /** The chip that scrolls down to new messages while the operator reads further up. */
   newMessages: 'New messages',
   chatLoading: 'Loading the conversation.',
-  chatEmptyLive: 'No messages yet. Send a prompt in Terminal.',
+  chatEmptyLive: 'No messages yet.',
   chatEmptyPast: 'No messages in this conversation.',
   chatLoadFailed: 'Could not load the conversation.',
   chatNotFound: 'Could not find this conversation on the desktop.',
@@ -239,5 +239,37 @@ export const REMOTE_TERMS = {
   /** The Past row's Read button (TalkBack), same shape as `Tags: <name>`. */
   readSession: (name: string): string => `Read: ${name}`,
   /** The past chat's top bar subtitle; `ended` is the Past row's own date text. */
-  pastSessionEnded: (ended: string): string => `Past session · ${ended}`
+  pastSessionEnded: (ended: string): string => `Past session · ${ended}`,
+
+  // ---- Chat Send and Stop (spec 2026-12-22-phone-chat-send `### Texts`, `## Copy`). `Message`,
+  //  `Send`, `Answer Claude first.` and `That session is no longer running.` are above. ----
+  stop: 'Stop',
+  /** Why a send was refused. */
+  draftInTerminal: 'Finish or clear the draft in Terminal.',
+  leftInTerminal: 'The message may still be in Terminal: finish or clear it there.',
+  claudeNotReady: 'Claude is not ready for a message. Check Terminal.',
+  chatClaudeUntested: 'Chat cannot send to this claude version yet. Use Terminal.',
+  noRoomInTerminal: "Too long for the terminal's size now. Use Terminal.",
+  /** Why Send is off for the typed text. */
+  tooLongForChat: 'Too long for Chat (500 characters max). Use Terminal.',
+  sendInTerminal: 'Send this one in Terminal.',
+  /** `answerClaudeFirst` while the box holds text. */
+  answerClaudeFirstKept: 'Answer Claude first. Your message is kept.',
+  /** Stop's results. `stopMenuOpen` is for `stop_menu_open`: the screen is not claude's own input
+   *  box, a menu or not. */
+  stopMenuOpen: 'Could not stop Claude from Chat. Stop it in Terminal.',
+  stopFailed: 'Could not stop Claude.',
+  stopFailedRetry: 'Could not stop Claude. Try again.',
+  stoppedNextStarted: 'Stopped. Claude started your next message.',
+
+  // ---- The pending message and the dots (spec 2026-12-23-phone-chat-composer `### Texts`,
+  // `## Copy`). -----------------------------------------------------------------------------------
+  sendingMessage: 'Sending',
+  queued: 'Queued',
+  notSent: 'Not sent',
+  mayHaveArrived: 'No answer. It may have arrived.',
+  tapToEdit: 'Tap the message to edit it.',
+  /** The dots' TalkBack name. */
+  claudeWorking: 'Claude is working.',
+  nothingNewFor: (time: string): string => `Nothing new for ${time}`
 } as const

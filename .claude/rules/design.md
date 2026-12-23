@@ -23,17 +23,23 @@ more than one place comes from `copy/terms.ts`; a spec lists every new word in i
 
 ## UI pipeline (every UI change goes through all eight stages, in order)
 
-Design system: own primitives in `src/renderer/src/components/` (owner's pick). There is no design
-file yet, so stages 1–3 are prose only until `TASKS.md` T11 adds one.
+Design system: own primitives in `src/renderer/src/components/` (owner's pick). The design file is
+`design/desktop-ui.fig` (OpenPencil), Default theme only: Liquid Glass and Paper are not in it. The
+phone has its own, `design/phone-ui.pen` (`mobile-design.md`).
 
-1. **Design first.** A new token or reusable component is designed before it is coded. No design
-   file yet: the reference is the running app and the "Reuse before you draw" rule above. Prose
-   only; a miss shows in stage 6.
+1. **Design first.** A new token or primitive goes into `design/desktop-ui.fig` before it is coded;
+   then run `npm run design:snapshot` (needs `openpencil` on PATH) and commit
+   `design/desktop-ui.json` with it. The guards below read that snapshot, never edit it by hand.
+   Sensor: a `.fig` changed without a new snapshot turns both guards red; the order itself is prose
+   only.
 2. **Tokens follow the design.** Tokens live in `src/shared/theme/tokens.ts` and
-   `src/renderer/src/styles/tokens.css`. Sensor: `styles/tokens.test.ts`; guard `design-tokens`
-   when a design file exists (T11).
-3. **Components follow the design.** Each reusable component maps to one primitive. Prose only
-   until T11 adds guard `design-parity`.
+   `src/renderer/src/styles/tokens.css` (motion: `styles/motion.css`). Sensor:
+   `styles/tokens.test.ts`; guard `design-tokens` (`tests/main/designTokens.guard.test.ts`): same
+   names and same resolved values as the design file.
+3. **Components follow the design.** Each design component maps to one primitive and its variants to
+   the primitive's exported union; `design/design-map.json` holds the exceptions. Sensor: guard
+   `design-parity` (`tests/main/designParity.guard.test.ts`). A new component folder is red until it
+   is drawn or listed there as a feature folder. It compares names, not the drawing (reviewer).
 4. **Only primitives style.** Raw spacing, borders, radii, colours, shadows, z-index, type and
    motion values come from tokens, and banned elements stay out of feature code. Sensor:
    stylelint (`stylelint.config.mjs`, in `npm run lint`; old raw values sit in

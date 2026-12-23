@@ -74,7 +74,9 @@ after must match).
     channels only under `C9_SMOKE=1`. No IPC argument becomes a spawn cwd. Every value put into a
     shell command is quoted. API: localhost only, bearer token, no caller prose (one exception, ADR 0005:
     `sessions.send` and `send_to_session` into a `Scripted` card, only through the guarded send
-    core `src/main/send/`; any other route or writer for caller text is **High**), state-only wire,
+    core `src/main/send/`; any other route or writer for caller text is **High**. The paired phone's
+    `chat.send` types the operator's own line into any card through the same core, ADR 0006; any
+    other caller of that door is **High**), state-only wire,
     responses validated before writing. A new outside input, route, workflow or dependency
     with network access has its threat-model row (`docs/threat-model.md`)
     naming a real check. No credential for an outside service in the repo or CI. New actions

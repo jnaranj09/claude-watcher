@@ -27,6 +27,10 @@ export type ChatFailure = RpcFailureCode | 'bad_answer'
 
 export interface ChatEntry extends Held {
   target: ChatTarget
+  /** The texts claude still held in its queue on the last newest page. */
+  queued?: readonly string[]
+  /** How many newest pages landed, also ones equal to the last: what a pending message counts. */
+  landed: number
   mode: ChatMode
   phase: 'loading' | 'shown' | 'failed'
   earlierPhase: 'idle' | 'loading' | 'failed'
@@ -99,7 +103,14 @@ export const useChatStore = create<ChatStore>((set, get) => {
         // A replace moves the held cursor: a Show more in flight is dropped when it settles.
         const earlierReset: Partial<ChatEntry> =
           merged.earlier === held.earlier ? {} : { earlierPhase: 'idle', earlierFailure: null }
-        newestSettled(key, link.id, { ...merged, ...earlierReset, phase: 'shown', failure: null })
+        newestSettled(key, link.id, {
+          ...merged,
+          ...earlierReset,
+          queued: page.queued ?? [],
+          landed: held.landed + 1,
+          phase: 'shown',
+          failure: null
+        })
       },
       (error: unknown) => {
         const held = current(key, link.id)
@@ -153,6 +164,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
         items: [],
         earlier: null,
         gap: false,
+        landed: 0,
         phase: 'loading',
         earlierPhase: 'idle',
         stale: true,

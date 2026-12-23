@@ -4,6 +4,9 @@
 // and the screens use is here.
 import { act, createElement, useState, type ReactElement, type ReactNode } from 'react'
 
+// React Native has it as a global; Node does not.
+globalThis.requestAnimationFrame ??= (callback) => Number(setTimeout(() => callback(0), 0))
+
 type Props = Record<string, unknown> & { children?: ReactNode }
 
 function host(name: string): (props: Props) => ReactElement {
@@ -19,12 +22,34 @@ export const KeyboardAvoidingView = host('KeyboardAvoidingView')
 export const ActivityIndicator = host('ActivityIndicator')
 export const Image = host('Image')
 
-/** `Keyboard` for tests: `dismissCalls.count` counts `Keyboard.dismiss()` (the focused field let go). */
+/** `Keyboard` for tests: `dismissCalls.count` counts `Keyboard.dismiss()` (the focused field let go);
+ *  `showKeyboard(true|false, screenY)` is the system opening, moving or closing it, `screenY` its top
+ *  edge in the window. */
 export const dismissCalls = { count: 0 }
+type KeyboardListener = () => void
+const keyboardListeners = {
+  keyboardDidShow: new Set<KeyboardListener>(),
+  keyboardDidHide: new Set<KeyboardListener>()
+}
+let keyboardMetrics: { screenY: number } | undefined
 export const Keyboard = {
   dismiss: (): void => {
     dismissCalls.count += 1
+  },
+  isVisible: (): boolean => keyboardMetrics !== undefined,
+  metrics: (): { screenY: number } | undefined => keyboardMetrics,
+  addListener(
+    event: keyof typeof keyboardListeners,
+    listener: KeyboardListener
+  ): { remove: () => void } {
+    keyboardListeners[event].add(listener)
+    return { remove: () => keyboardListeners[event].delete(listener) }
   }
+}
+/** Test hook: call inside `act`. */
+export function showKeyboard(open: boolean, screenY = 500): void {
+  keyboardMetrics = open ? { screenY } : undefined
+  keyboardListeners[open ? 'keyboardDidShow' : 'keyboardDidHide'].forEach((l) => l())
 }
 
 /** Test hook: every `AccessibilityInfo.setAccessibilityFocus` call, with the handle it got. */

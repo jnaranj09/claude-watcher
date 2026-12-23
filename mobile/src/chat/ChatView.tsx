@@ -1,19 +1,25 @@
 // The Chat view of one target (spec 2026-12-16 "Phone": Show more, Scroll and `New messages`,
 // Failed with items held; `### States`; machines M1 and M2). It reads the target's `chatStore`
-// entry; the screen that shows it opens and closes that entry and feeds its mode. Read-only: no
-// control here sends `input` (I15).
+// entry; the screen that shows it opens and closes that entry and feeds its mode. It only shows the
+// conversation: nothing of its own sends anything to claude (the message box, Stop and the `tail`
+// are `ChatLayer`'s).
 //
 // - First load (nothing held, a pull running): a spinner and `Loading the conversation.`.
 // - Failed: the Banner with `Try again` sits above the held items; with nothing held it is the whole
 //   body. A Past session whose transcript is gone shows `pastTranscriptMissing` with no Try again.
 // - Empty (shown, nothing held, no `earlier`): the shared `EmptyState` (the idle moon and the empty
-//   line), plus `Terminal` under it on a live view.
+//   line).
+// - `tail` (the live view's pending messages and dots) is drawn in the list after the items. With
+//   nothing held it takes the place of the spinner and of the empty line, and stands under the
+//   failed banner.
+// - A new `sendingId` is a Send: the list scrolls to the end.
 // - At the top: `Show more` while `earlier` is set, or the gap line in its place.
 // - A failed copy, or a link no app opened, shows its one line above the body until a later copy
 //   succeeds or the newest item changes.
 // - Opening, or a new item while at the bottom, scrolls to the bottom; a new item while scrolled up
 //   keeps the list still and shows a `New messages` chip that scrolls down.
-import { useRef, useState, type ComponentRef } from 'react'
+// - A list at the bottom stays there when its viewport shrinks (the keyboard, the notice, the box).
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react'
 import {
   ActivityIndicator,
   ScrollView,
@@ -23,7 +29,6 @@ import {
 } from 'react-native'
 import type { ChatTarget } from '@shared/remote/chat'
 import { WORDS } from '../copy'
-import { useNavStore } from '../screens/navStore'
 import { Banner } from '../ui/Banner'
 import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
@@ -71,7 +76,15 @@ function Centered({ children }: { children: React.ReactNode }): React.JSX.Elemen
   )
 }
 
-export function ChatView({ target }: { target: ChatTarget }): React.JSX.Element {
+export interface ChatViewProps {
+  target: ChatTarget
+  /** Undefined when there is nothing to draw after the items. */
+  tail?: ReactNode
+  /** The message being sent; null when none is. */
+  sendingId?: number | null
+}
+
+export function ChatView({ target, tail, sendingId = null }: ChatViewProps): React.JSX.Element {
   const c = useColors()
   const key = chatKey(target)
   const entry = useChatStore((s) => s.entries[key])
@@ -90,6 +103,19 @@ export function ChatView({ target }: { target: ChatTarget }): React.JSX.Element 
     if (shownLast !== null && lastId !== null && !atBottom) setChip(true)
   }
 
+  // A Send goes to the end, wherever the list was read.
+  const [shownSending, setShownSending] = useState(sendingId)
+  if (sendingId !== shownSending) {
+    setShownSending(sendingId)
+    if (sendingId !== null) {
+      setChip(false)
+      setAtBottom(true)
+    }
+  }
+  useEffect(() => {
+    if (sendingId !== null) scroll.current?.scrollToEnd({ animated: false })
+  }, [sendingId])
+
   const toBottom = (): void => {
     setChip(false)
     setAtBottom(true)
@@ -103,22 +129,24 @@ export function ChatView({ target }: { target: ChatTarget }): React.JSX.Element 
     if (bottom) setChip(false)
   }
 
-  // Opening, and a new item while at the bottom, land at the end.
-  const onContentSize = (): void => {
-    if (atBottom) scroll.current?.scrollToEnd({ animated: false })
+  // Opening, a new item, a line under a bubble and a smaller viewport, while at the bottom, land at
+  // the end. Android can still have the old height when the size event comes (it then goes to the old
+  // end, and the last line stays behind the box), so the list goes there again on the next frame.
+  const stayAtBottom = (): void => {
+    if (!atBottom) return
+    const toEnd = (): void => scroll.current?.scrollToEnd({ animated: false })
+    toEnd()
+    requestAnimationFrame(toEnd)
   }
 
   const retry = (): void => useChatStore.getState().ask(key)
   const showMore = (): void => useChatStore.getState().showMore(key)
-  const toTerminal = (): void => {
-    if (target.kind === 'live') useNavStore.getState().setMode(target.terminalId, 'terminal')
-  }
 
   const body = ((): React.JSX.Element => {
     if (entry === undefined) return <Centered>{null}</Centered>
-    const held = entry.items.length > 0
-    if (!held && entry.phase === 'failed') return <FailedBanner entry={entry} onRetry={retry} />
-    if (!held && entry.phase === 'loading') {
+    const bare = entry.items.length === 0 && tail === undefined
+    if (bare && entry.phase === 'failed') return <FailedBanner entry={entry} onRetry={retry} />
+    if (bare && entry.phase === 'loading') {
       return (
         <Centered>
           <ActivityIndicator color={c.onVar} />
@@ -128,14 +156,11 @@ export function ChatView({ target }: { target: ChatTarget }): React.JSX.Element 
         </Centered>
       )
     }
-    if (!held && entry.earlier === null && !entry.gap) {
+    if (bare && entry.earlier === null && !entry.gap) {
       return (
         <EmptyState
           icon="idle"
           text={target.kind === 'live' ? WORDS.chatEmptyLive : WORDS.chatEmptyPast}
-          {...(target.kind === 'live'
-            ? { action: <Button label={WORDS.terminal} variant="tonal" onPress={toTerminal} /> }
-            : {})}
         />
       )
     }
@@ -147,9 +172,11 @@ export function ChatView({ target }: { target: ChatTarget }): React.JSX.Element 
         ) : null}
         <ScrollView
           ref={scroll}
+          testID="chat-list"
           onScroll={onScroll}
           scrollEventThrottle={16}
-          onContentSizeChange={onContentSize}
+          onContentSizeChange={stayAtBottom}
+          onLayout={stayAtBottom}
           maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
           contentContainerStyle={{ gap: space.xxl, padding: space.lg }}
         >
@@ -177,6 +204,7 @@ export function ChatView({ target }: { target: ChatTarget }): React.JSX.Element 
               onCopied={() => setNotice(null)}
             />
           ))}
+          {tail}
         </ScrollView>
         {chip ? (
           <View

@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; img-src 'self' data:; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Catch-up: epic 5 Phone Chat: new message box, pending messages, activity dots, round 1</title>
+<style>
+:root {
+  --bg: #1b1b1d; --surface: #232326; --border: #343438; --fg: #e6e6e8; --muted: #9a9aa0; --dim: #6e6e74;
+  --ok: #3fb950; --warn: #d29922; --track: #3a3a3f; color-scheme: dark;
+  --sans: Inter, system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; padding: 32px 32px 128px; background: var(--bg); color: var(--fg); font: 14px/1.4 var(--sans);
+  overflow-wrap: anywhere; }
+h1 { margin: 0; font-size: 22px; font-weight: 600; }
+h2 { margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); }
+h3, h4, h5, h6 { margin: 12px 0 0; font-size: 14px; font-weight: 600; }
+p, ul, pre { margin: 0; }
+ul { padding-left: 20px; }
+code, pre { font: 13px/1.5 var(--mono); }
+section { margin-top: 24px; }
+.sub { margin-top: 4px; color: var(--muted); }
+.head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; margin-bottom: 6px; }
+.hint { font-size: 12px; color: var(--muted); }
+.panel, pre.diagram { padding: 12px 16px; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 6px; }
+.checks { padding-left: 16px; list-style: none; }
+.check { display: flex; gap: 0 12px; }
+.check + .check { margin-top: 6px; }
+.check .dot { flex: none; width: 8px; height: 8px; margin: 6px -4px 0 0; border-radius: 50%; background: var(--track); }
+.dot.ok { background: var(--ok); }
+.dot.warn { background: var(--warn); }
+.check .name { flex: none; }
+.seen { flex: 1; min-width: 0; color: var(--muted); }
+.seen pre { margin-top: 2px; color: var(--fg); white-space: pre-wrap; }
+.built > * + * { margin-top: 8px; }
+.built > p, .built > ul, .say > p { max-width: 840px; }
+pre.diagram, pre.stat { overflow-x: auto; overflow-wrap: normal; }
+pre.drawing { opacity: 0; }
+img { max-width: 100%; border-radius: 6px; }
+.none { color: var(--muted); }
+ul.items { list-style: none; padding: 0; }
+.items > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px 32px;
+  padding: 12px 16px; }
+.say { grid-column: 1; grid-row: 1; }
+.id { margin-top: 4px; font: 12px/1.5 var(--mono); color: var(--muted); }
+.commits { margin-top: 6px; color: var(--muted); }
+.marks { grid-column: 2; grid-row: 1; display: flex; border: 1px solid var(--border); border-radius: 6px; }
+.note { grid-column: 1; width: 100%; max-width: 780px; margin: 0; padding: 4px 12px; line-height: 22px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
+textarea { font: inherit; color: var(--fg); resize: none; }
+textarea::placeholder { color: var(--muted); }
+textarea.note { min-height: 32px; field-sizing: content; }
+button { font: inherit; font-size: 13px; color: var(--fg); border-radius: 6px; cursor: pointer; }
+button:disabled { cursor: default; }
+button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px solid var(--muted);
+  outline-offset: 2px; }
+.marks button { height: 28px; padding: 0 12px; border: 0; background: none; }
+.marks:has([aria-pressed="true"]) button, .marks button:disabled { color: var(--muted); }
+.marks button[aria-pressed="true"] { background: var(--track); }
+.marks button[data-ui="Mark/accept"][aria-pressed="true"] { color: var(--ok); }
+.marks button[data-ui="Mark/send-back"][aria-pressed="true"] { color: var(--warn); }
+.action + .action { margin-top: 10px; }
+label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+label:has(input:disabled:not(:checked)) { color: var(--muted); cursor: default; }
+input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--fg); }
+.off { margin-top: 4px; font-size: 13px; color: var(--muted); }
+.off:empty { display: none; }
+#bar { position: fixed; right: 0; bottom: 0; left: 0; padding: 8px 32px 16px; background: var(--bg); }
+.row { display: flex; align-items: center; gap: 8px; }
+.row > div { flex: 1; min-width: 0; }
+#bar-text.copied { color: var(--ok); }
+#bar-text.blocked, #no-script { color: var(--warn); }
+.row button { height: 32px; padding: 0 12px; white-space: nowrap; }
+#accept-rest { background: var(--track); border: 1px solid var(--dim); }
+#copy { background: var(--fg); border: 1px solid var(--fg); color: var(--bg); }
+#copy:disabled { background: none; border-color: var(--border); color: var(--muted); }
+@media (hover: hover) {
+  .marks button:enabled:not([aria-pressed="true"]):hover { color: var(--fg); }
+  #accept-rest:enabled:hover { border-color: var(--muted); }
+}
+#sign-text { display: block; width: 100%; max-height: 98px; margin-top: 12px; padding: 8px 12px;
+  font: 13px/20px var(--mono); field-sizing: content; background: var(--bg); border: 1px solid var(--border);
+  border-radius: 6px; }
+@media (max-width: 760px) {
+  .check { flex-wrap: wrap; }
+  .check .name { flex: 1; }
+  .check .seen { flex-basis: 100%; }
+  .name + .seen { padding-left: 16px; }
+}
+</style>
+</head>
+<body data-signed data-epic="5" data-round="1" data-code="e798889a">
+<header>
+<h1>Phone Chat: new message box, pending messages, activity dots</h1>
+<p class="sub">Epic 5, round 1. Repo <code>claude-watcher</code>, commit <code>7a92133d750b</code>.</p>
+</header>
+<main>
+<section>
+<div class="head"><h2>Checks</h2></div>
+<ul class="panel checks">
+<li class="check"><span class="dot ok"></span><p class="name">Design review</p><div class="seen"><p>Done. 1 pass: architect-reviewer, qa-reviewer, ui-reviewer. 24 confirmed and fixed, not reviewed again.</p></div></li>
+<li class="check"><span class="dot warn"></span><p class="name">Final review</p><div class="seen"><p>Done. 3 passes: architect-reviewer, qa-reviewer, code-reviewer, security-reviewer, ui-reviewer. 5 open:</p><p>architect-reviewer#1 (minor): item f60</p><p>architect-reviewer#2 (minor): item f61</p><p>code-reviewer#1 (minor): item f68</p><p>code-reviewer#2 (minor): item f64</p><p>code-reviewer#3 (minor): item f65</p></div></li>
+<li class="check"><span class="dot ok"></span><p class="name">Full gate</p><div class="seen"><p>Passed on this commit, 15 min.</p></div></li>
+<li class="check"><div class="seen"><p>Rule files changed: .claude/rules/mobile-design.md, .claude/rules/session-engine.md, .claude/rules/zod-boundaries.md, CLAUDE.md</p></div></li>
+<li class="check"><div class="seen"><p>After the merge, add these lines to docs/agent/invariants.lock:</p><pre>9e28d14a24ef5c5e03d2bf9a8ebaf15a97e46c9b02a343680e1f1e1c069f41ba  src/main/chat/queue.invariant.test.ts
+ba64e8ad7289130e930ce6830377307a08c809284c3068046ea00318f279d256  src/main/chat/queuedCommand.invariant.test.ts
+e4ccb06322eb9423d7027a13f556e0a40eaed4eca8c58f118f64d1e63cdbd3fa  src/main/chat/activity.invariant.test.ts
+27414c1e745212c4bcb72fedb7a00d9a06edf9542de59e7e9d2c026896a43d8b  src/main/chat/test/queueLines.ts
+88ac2f86aaa67f161377a1f8c4ff6566ad45858477024968ff5986ecc3879e42  mobile/src/chat/pending.invariant.test.ts
+41be3a770a64ccdd8b7eca9068fb552f393bb5088ca13e6a0677d832a115d9d0  mobile/src/chat/chatTail.invariant.test.ts
+147ac27defe6b8d3df34b89f547a3974f7fee96f8578796269cef169d3f7f95b  mobile/src/chat/noTerminalButton.invariant.test.tsx</pre></div></li>
+</ul>
+</section>
+<section>
+<div class="head"><h2>What was built</h2></div>
+<div class="built">
+<p>The phone&#x27;s Chat has a new message box, shows your message the moment you send it, and has three dots that move only when claude really does something. It was tried on an emulator with a stand-in claude. It was not tried on your own phone, and not with a real claude in the finished app.</p>
+<h4>What you get on the phone</h4>
+<ul><li>A tall, rounded message box. <code>Send</code> and <code>Stop</code> are small round icons inside it, bottom right.</li><li>No status row and no Terminal button inside Chat. The status is in the top bar.</li><li>Your message shows at once as a lighter bubble: <code>Sending</code>, then <code>Queued</code> if claude is busy, then a normal bubble.</li><li>A message you send while claude works now shows in Chat. Before, it was skipped.</li><li><code>Not sent</code> with <code>Try again</code>, or <code>No answer. It may have arrived.</code> Nothing is ever sent again by itself.</li><li>Three dots that move only with proof. When nothing new shows for 10 seconds they stop, and a line says <code>Nothing new for 10s</code>.</li></ul>
+<h4>The ten states: design beside the app, dark and light</h4>
+<p>In the app a short conversation starts at the top. The design draws it at the bottom. That was already so before this change.</p>
+<p>Empty box, and a long text with the keyboard open.</p>
+<p><img src="Empty.jpg" alt="Empty box, design and app"></p>
+<p><img src="LongText.jpg" alt="Long text with the keyboard, design and app"></p>
+<p>Claude works, and claude works with text typed.</p>
+<p><img src="Working.jpg" alt="Working, design and app"></p>
+<p><img src="WorkingTyped.jpg" alt="Working with text typed, design and app"></p>
+<p>A queued message.</p>
+<p><img src="Queued.jpg" alt="Queued, design and app"></p>
+<p>Nothing new. In the app shot the queued message was already taken, so there is one more bubble.</p>
+<p><img src="NothingNew.jpg" alt="Nothing new, design and app"></p>
+<p>Not sent, without and with a reason.</p>
+<p><img src="NotSent.jpg" alt="Not sent, design and app"></p>
+<p><img src="NotSentReason.jpg" alt="Not sent with a reason, design and app"></p>
+<p>No answer from the desktop.</p>
+<p><img src="NoAnswer.jpg" alt="No answer, design and app"></p>
+<p>Claude waits for you.</p>
+<p><img src="NeedsYou.jpg" alt="Needs you, design and app"></p>
+<h4>How it works</h4>
+<pre class="diagram">flowchart TD
+  tap[You tap Send] --&gt; bubble[Light bubble: Sending]
+  bubble --&gt; main[Desktop checks claude&#x27;s box and types the text]
+  main --&gt;|refused| notsent[Not sent, reason, Try again]
+  main --&gt;|no answer in 15 s| maybe[No answer. It may have arrived.]
+  main --&gt;|ok| record[claude writes the message to its queue]
+  record --&gt; queued[Bubble says Queued]
+  queued --&gt; taken[claude takes it]
+  taken --&gt; normal[Normal bubble]</pre>
+<ul><li><code>Queued</code> comes from claude&#x27;s own queue lines in the transcript, never from a guess.</li><li>For the dots, the desktop looks at claude&#x27;s screen once a second while you view a working session. New text or a new token count is proof. Claude&#x27;s spinner is not proof: it keeps turning when the API is stuck.</li><li>The phone and the desktop go to protocol version 10, so both apps must be updated together.</li></ul>
+<h4>Choices I made that you may want to change</h4>
+<ul><li><code>Nothing new for 20s</code> in place of <code>No activity for 20s</code>: deep thinking looks the same on claude&#x27;s screen, so the app can&#x27;t know that there is no activity.</li><li>A tap on a <code>Not sent</code> or <code>No answer</code> bubble puts its text back in the box. Without <code>Try again</code> a small line says so: <code>Tap the message to edit it.</code></li><li>When the text may still be in claude&#x27;s terminal, <code>Not sent</code> has no <code>Try again</code>: a second send could double it.</li><li>The reason stands under its own bubble, not above the box.</li><li>After the desktop says ok and before the queue is read, the bubble has no label.</li><li>The line moves in steps of 10 seconds, then in minutes.</li><li>The box grows to 6 rows, before 4, and to at most a third of the free height.</li><li>A long command with no output, such as a silent build, also shows <code>Nothing new</code>.</li></ul>
+<h4>What the reviews found</h4>
+<p>Three passes of the final review. Everything important is fixed. The main ones:</p>
+<ul><li>A message with a space at its end never said <code>Queued</code>, and could be sent twice after no answer.</li><li>The message box could cover the last line of the conversation. Android scrolled before it knew the new height. With the computer kept busy, 7 of 25 tries failed before the fix and 0 of 41 after it.</li><li>A short message such as <code>taken back</code> could lose its last word. That bug was there before this change. It is fixed for every sent message.</li><li>The tests that were deleted with the status row were the only ones for two things that still matter. They have new tests.</li></ul>
+<p>I also made a mistake you should know: my plan told a builder to change three locked tests. It used a script, which the lock hook does not see. You accepted those changes and updated the lock yourself.</p>
+<h4>After the merge: seven lines for the lock file</h4>
+<p>The new rule tests are not in <code>docs/agent/invariants.lock</code> yet. Only you may add them:</p>
+<ul><li><code>9e28d14a24ef5c5e03d2bf9a8ebaf15a97e46c9b02a343680e1f1e1c069f41ba  src/main/chat/queue.invariant.test.ts</code></li><li><code>ba64e8ad7289130e930ce6830377307a08c809284c3068046ea00318f279d256  src/main/chat/queuedCommand.invariant.test.ts</code></li><li><code>e4ccb06322eb9423d7027a13f556e0a40eaed4eca8c58f118f64d1e63cdbd3fa  src/main/chat/activity.invariant.test.ts</code></li><li><code>27414c1e745212c4bcb72fedb7a00d9a06edf9542de59e7e9d2c026896a43d8b  src/main/chat/test/queueLines.ts</code></li><li><code>88ac2f86aaa67f161377a1f8c4ff6566ad45858477024968ff5986ecc3879e42  mobile/src/chat/pending.invariant.test.ts</code></li><li><code>41be3a770a64ccdd8b7eca9068fb552f393bb5088ca13e6a0677d832a115d9d0  mobile/src/chat/chatTail.invariant.test.ts</code></li><li><code>147ac27defe6b8d3df34b89f547a3974f7fee96f8578796269cef169d3f7f95b  mobile/src/chat/noTerminalButton.invariant.test.tsx</code></li></ul>
+</div>
+</section>
+<section>
+<div class="head"><h2>Rulings</h2><p class="hint">Accept keeps the PM&#x27;s decision.</p></div>
+<ul class="panel items">
+<li data-item="r1">
+<div class="say"><p>Size stays Medium, although phone and desktop get one new message type and one new field. Both apps ship together and must have the same version. If wrong: less review than a Large task gets.</p><p class="id">r1</p></div>
+<div class="marks" role="group" aria-label="r1"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r2">
+<div class="say"><p>Proof that claude does something is a change of what its screen says: text, tool output or token count. Measured: claude redraws its spinner every second even when the API is stuck. If wrong: dots move while claude is stuck.</p><p class="id">r2</p></div>
+<div class="marks" role="group" aria-label="r2"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r3">
+<div class="say"><p>The dots stop after 10 seconds without proof. Measured: the longest gap while a reply streams is 2 seconds. If wrong: one number to change.</p><p class="id">r3</p></div>
+<div class="marks" role="group" aria-label="r3"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r4">
+<div class="say"><p>The line says Nothing new for 20s, not No activity for 20s. In deep thinking claude&#x27;s screen shows nothing new for 48 seconds and more, the same as a stuck API. If wrong: one text to change.</p><p class="id">r4</p></div>
+<div class="marks" role="group" aria-label="r4"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r5">
+<div class="say"><p>Queued comes from claude&#x27;s own queue lines in the transcript. If wrong: a message shows with no label instead of Queued.</p><p class="id">r5</p></div>
+<div class="marks" role="group" aria-label="r5"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r6">
+<div class="say"><p>I approved the spec, ADR 0007 and the nine rules for the tests, after a design review with 24 findings, all fixed. If wrong: words or small behaviour to change after your first test on the phone.</p><p class="id">r6</p></div>
+<div class="marks" role="group" aria-label="r6"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r7">
+<div class="say"><p>I approved the plan: seven tasks, the rule tests first, desktop and phone built side by side. If wrong: rework inside this branch.</p><p class="id">r7</p></div>
+<div class="marks" role="group" aria-label="r7"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r8">
+<div class="say"><p>I approved the six new rule test files, and settled five small gaps they showed, such as when a bubble goes away. If wrong: a bubble stays too long or ends too early. No text is sent twice.</p><p class="id">r8</p></div>
+<div class="marks" role="group" aria-label="r8"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r9">
+<div class="say"><p>ESLint now skips the archived sign-off pages under docs/history. The page script of the last epic made npm run lint fail on main, and it is a signed record. If wrong: a script put there is not linted.</p><p class="id">r9</p></div>
+<div class="marks" role="group" aria-label="r9"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="r10">
+<div class="say"><p>Same text queued twice, and claude takes the first in the middle of a turn: the second can still lose its Queued label. That record looks the same as a message pulled back on the desktop. No message is lost or sent twice.</p><p class="id">r10</p></div>
+<div class="marks" role="group" aria-label="r10"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+</ul>
+</section>
+<section>
+<div class="head"><h2>Parked findings</h2><p class="hint">Accept leaves it as it is. Send back to have it fixed.</p></div>
+<ul class="panel items">
+<li data-item="f49">
+<div class="say"><p>A queued shell command such as !ls is remembered too long, so a later equal message could say Queued too long. Accepted: it never happened in your transcripts.</p><p class="id">f49</p></div>
+<div class="marks" role="group" aria-label="f49"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="f60">
+<div class="say"><p>Unused code stays: the framed text field has a several-rows mode that no screen uses now. TextField.maxRows.test.tsx tests it, so removing it needs your OK to change that test.</p><p class="id">f60</p></div>
+<div class="marks" role="group" aria-label="f60"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="f61">
+<div class="say"><p>The locked ChatView.sync.test.tsx still says in a comment and in a test title that the status row is back. Only words, and only you may edit a locked file.</p><p class="id">f61</p></div>
+<div class="marks" role="group" aria-label="f61"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="f64">
+<div class="say"><p>The same status row words in ChatView.sync.test.tsx, found by a second reviewer.</p><p class="id">f64</p></div>
+<div class="marks" role="group" aria-label="f64"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="f65">
+<div class="say"><p>The test motion.guard.test.ts names its rule after the pull indicator only, but the dots repeat too. The check works, only the name is old. Renaming it needs your OK to change that test.</p><p class="id">f65</p></div>
+<div class="marks" role="group" aria-label="f65"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="f68">
+<div class="say"><p>One sentence in the spec stood in the wrong place. It is moved. The spec is not in the repo.</p><p class="id">f68</p></div>
+<div class="marks" role="group" aria-label="f68"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+</ul>
+</section>
+<section>
+<div class="head"><h2>Rejected findings</h2><p class="hint">Accept agrees that no fix is needed.</p></div>
+<ul class="panel items">
+<li data-item="f46">
+<div class="say"><p>A reviewer wanted the rule for when a send may start in one place only. The copies agree today, so it is an idea for later, not a fault.</p><p class="id">f46</p></div>
+<div class="marks" role="group" aria-label="f46"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="f47">
+<div class="say"><p>The new box, buttons and dots are missing in design/phone-ui.pen. Rejected only for its form: it is true. Pencil was not connected, so the update is on your next steps.</p><p class="id">f47</p></div>
+<div class="marks" role="group" aria-label="f47"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="f57">
+<div class="say"><p>Try again has no fix for a lost last word. It shows whole in every screenshot.</p><p class="id">f57</p></div>
+<div class="marks" role="group" aria-label="f57"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="f58">
+<div class="say"><p>One line of the phone design rules lost its indent. The formatter writes it that way.</p><p class="id">f58</p></div>
+<div class="marks" role="group" aria-label="f58"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+</ul>
+</section>
+<section>
+<div class="head"><h2>Not sure</h2><p class="hint">Accept keeps it as built. Send back to change it.</p></div>
+<ul class="panel items">
+<li data-item="u1">
+<div class="say"><p>After Enter, the message box keeps one empty row until the next key. Chat sends one line only, so Enter types a space. Accept leaves it so.</p><p class="id">u1</p></div>
+<div class="marks" role="group" aria-label="u1"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="u2">
+<div class="say"><p>Older bug, not from this change: Show more jumps to the start of the loaded messages, so you lose your place. Accept leaves it for a new task.</p><p class="id">u2</p></div>
+<div class="marks" role="group" aria-label="u2"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="u3">
+<div class="say"><p>A Send right after the phone opens a session can be refused with: Claude is not ready for a message. Check Terminal. Claude is redrawing its screen then, and Try again works. Seen in a test only. Accept leaves it so.</p><p class="id">u3</p></div>
+<div class="marks" role="group" aria-label="u3"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="u4">
+<div class="say"><p>The first full gate run was red: threatModel.guard.test.ts hit its 5 second limit while 16 test workers ran at once. Alone it takes half a second, here and on main. The whole gate with 6 workers, same tests and limits, is green. Accept means that is fine.</p><p class="id">u4</p></div>
+<div class="marks" role="group" aria-label="u4"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+</ul>
+</section>
+<section>
+<div class="head"><h2>Risk questions</h2><p class="hint">Accept keeps it as built. Send back to change it.</p></div>
+<ul class="panel items">
+<li data-item="q1">
+<div class="say"><p>Is it right that the dots stand still during long deep thinking, although claude does work then?</p><p class="id">q1</p></div>
+<div class="marks" role="group" aria-label="q1"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="q2">
+<div class="say"><p>What happens to the bubbles when Android closes the app? They are in memory only: a message that claude has shows as normal, one that was not sent is lost with its text.</p><p class="id">q2</p></div>
+<div class="marks" role="group" aria-label="q2"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+<li data-item="q3">
+<div class="say"><p>What if a new claude version changes its screen or its queue lines? The dots stand still and Queued is missing. Sending is refused with a reason when the desktop does not find claude&#x27;s input box, as before this change.</p><p class="id">q3</p></div>
+<div class="marks" role="group" aria-label="q3"><button type="button" data-ui="Mark/accept" aria-pressed="true" disabled>Accept</button><button type="button" data-ui="Mark/send-back" aria-pressed="false" disabled>Send back</button></div>
+</li>
+</ul>
+</section>
+<section>
+<div class="head"><h2>Changed files</h2></div>
+<pre class="panel stat"> .claude/rules/mobile-design.md                     |  51 +-
+ .claude/rules/session-engine.md                    |   7 +-
+ .claude/rules/zod-boundaries.md                    |   5 +-
+ CLAUDE.md                                          |   2 +-
+ docs/adr/0007-phone-chat-activity-and-queue.md     |  45 ++
+ docs/agent/findings.md                             | 104 +--
+ docs/agent/invariants.lock                         |   5 +-
+ docs/flows/phone-chat-activity.md                  |  49 ++
+ docs/flows/phone-chat-send.md                      |  41 +-
+ docs/flows/phone-chat.md                           |  11 +-
+ docs/flows/phone-rpc.md                            |   2 +-
+ docs/flows/scripted-send.md                        |   2 +-
+ docs/threat-model.md                               |   2 +-
+ eslint.config.mjs                                  |   2 +
+ mobile/App.tsx                                     |   3 +
+ mobile/assets/icons/LICENSE-lucide.txt             |   2 +-
+ mobile/assets/icons/send.png                       | Bin 0 -&gt; 230 bytes
+ mobile/assets/icons/send@2x.png                    | Bin 0 -&gt; 336 bytes
+ mobile/assets/icons/send@3x.png                    | Bin 0 -&gt; 507 bytes
+ mobile/assets/icons/stop.png                       | Bin 0 -&gt; 174 bytes
+ mobile/assets/icons/stop@2x.png                    | Bin 0 -&gt; 329 bytes
+ mobile/assets/icons/stop@3x.png                    | Bin 0 -&gt; 509 bytes
+ mobile/src/chat/ChatInput.test.tsx                 |  41 +-
+ mobile/src/chat/ChatInput.tsx                      | 132 ++--
+ mobile/src/chat/ChatItemView.tsx                   |   2 +-
+ mobile/src/chat/ChatLayer.test.tsx                 | 134 ++--
+ mobile/src/chat/ChatLayer.tsx                      |  57 +-
+ mobile/src/chat/ChatNotice.tsx                     |  78 +--
+ mobile/src/chat/ChatStatusRow.offline.test.tsx     |  64 --
+ mobile/src/chat/ChatStatusRow.test.tsx             | 208 ------
+ mobile/src/chat/ChatStatusRow.tsx                  |  61 --
+ mobile/src/chat/ChatTail.test.tsx                  | 427 ++++++++++++
+ mobile/src/chat/ChatTail.tsx                       |  67 ++
+ mobile/src/chat/ChatView.empty.test.tsx            |   8 +-
+ mobile/src/chat/ChatView.sync.test.tsx             |   1 -
+ mobile/src/chat/ChatView.tsx                       |  60 +-
+ mobile/src/chat/PendingBubble.tsx                  | 149 ++++
+ mobile/src/chat/StopButton.test.tsx                |  16 +-
+ mobile/src/chat/StopButton.tsx                     |  34 +-
+ mobile/src/chat/activityStore.test.tsx             |  97 +++
+ mobile/src/chat/activityStore.ts                   |  55 ++
+ mobile/src/chat/chatBinding.ts                     |  12 +-
+ mobile/src/chat/chatInputLines.test.ts             |  67 +-
+ mobile/src/chat/chatInputLines.ts                  |  55 +-
+ mobile/src/chat/chatInputStore.invariant.test.ts   |  99 ---
+ mobile/src/chat/chatInputStore.pending.test.ts     | 469 +++++++++++++
+ mobile/src/chat/chatInputStore.test.ts             | 100 ++-
+ mobile/src/chat/chatInputStore.ts                  | 269 ++++++--
+ mobile/src/chat/chatStore.queued.test.ts           |  72 ++
+ mobile/src/chat/chatStore.ts                       |  14 +-
+ mobile/src/chat/chatTail.invariant.test.ts         | 120 ++++
+ mobile/src/chat/chatTail.test.ts                   | 133 ++++
+ mobile/src/chat/chatTail.ts                        | 100 +++
+ mobile/src/chat/chatWords.test.ts                  |  16 +
+ .../src/chat/noTerminalButton.invariant.test.tsx   | 171 +++++
+ mobile/src/chat/pending.invariant.test.ts          | 532 +++++++++++++++
+ mobile/src/chat/queuedText.ts                      |  12 +
+ .../src/screens/TerminalScreen.exitInChat.test.tsx |  97 +++
+ mobile/src/screens/TerminalScreen.tsx              |  13 +-
+ mobile/src/screens/boardStore.ts                   |   4 +-
+ mobile/src/screens/sessionModel.statusLine.test.ts |  42 ++
+ mobile/src/screens/sessionModel.ts                 |   5 +-
+ mobile/src/terminal/TerminalView.tsx               |   1 +
+ mobile/src/ui/ActionButton.test.tsx                |  76 +++
+ mobile/src/ui/ActionButton.tsx                     |  97 +++
+ mobile/src/ui/ActivityDots.test.tsx                |  85 +++
+ mobile/src/ui/ActivityDots.tsx                     | 117 ++++
+ mobile/src/ui/EmptyState.tsx                       |  21 +-
+ mobile/src/ui/MessageBox.test.tsx                  | 131 ++++
+ mobile/src/ui/MessageBox.tsx                       |  78 +++
+ mobile/src/ui/Text.hug.test.tsx                    |  21 +
+ mobile/src/ui/Text.tsx                             |  29 +-
+ mobile/src/ui/TextField.maxRows.test.tsx           |   9 -
+ mobile/src/ui/TextField.tsx                        | 109 ++-
+ mobile/src/ui/index.ts                             |   3 +
+ mobile/src/ui/motion.guard.test.ts                 |   9 +-
+ mobile/src/ui/testing/reactNativeStub.tsx          |   3 +
+ mobile/src/ui/tokens.motion.test.ts                |  10 +-
+ mobile/src/ui/tokens.ts                            |  16 +-
+ mobile/src/ui/touchTarget.test.tsx                 |  13 +
+ src/main/chat/__fixtures__/activity/2.1/README.md  |  13 +
+ .../chat/__fixtures__/activity/2.1/stall-mid.jsonl | 113 ++++
+ .../__fixtures__/activity/2.1/stall-start.jsonl    | 432 ++++++++++++
+ .../chat/__fixtures__/activity/2.1/stream.jsonl    |  96 +++
+ .../chat/__fixtures__/activity/2.1/think.jsonl     | 329 +++++++++
+ src/main/chat/__fixtures__/activity/2.1/tool.jsonl | 752 +++++++++++++++++++++
+ src/main/chat/activity.invariant.test.ts           | 168 +++++
+ src/main/chat/activityWatch.test.ts                | 272 ++++++++
+ src/main/chat/activityWatch.ts                     | 138 ++++
+ src/main/chat/chatAdapter/index.ts                 |  29 +-
+ src/main/chat/chatAdapter/items.ts                 |  72 +-
+ src/main/chat/chatAdapter/queue.sameText.test.ts   |  41 ++
+ src/main/chat/chatAdapter/queue.ts                 |  89 +++
+ src/main/chat/chatPage.queued.test.ts              | 114 ++++
+ src/main/chat/chatPage.ts                          |   7 +-
+ src/main/chat/createChat.ts                        |  36 +-
+ src/main/chat/queue.invariant.test.ts              | 262 +++++++
+ src/main/chat/queuedCommand.invariant.test.ts      | 121 ++++
+ src/main/chat/screenSigns.test.ts                  |  64 ++
+ src/main/chat/screenSigns.ts                       |  59 ++
+ src/main/chat/test/queueLines.ts                   |  65 ++
+ src/main/index.ts                                  |   5 +-
+ src/main/pty/terminalMirror.ts                     |   3 +-
+ src/main/remote/remoteSession.activity.test.ts     | 149 ++++
+ src/main/remote/remoteSession.reminders.test.ts    |   2 +-
+ src/main/remote/remoteSession.ts                   |  22 +-
+ src/main/send/inputLine.ts                         |   3 +-
+ src/shared/copy/remoteTerms.ts                     |  21 +-
+ src/shared/remote/chat.queued.schema.test.ts       |  16 +
+ src/shared/remote/chat.ts                          |  15 +-
+ src/shared/remote/protocol.test.ts                 |   2 +-
+ src/shared/remote/protocol.ts                      |  13 +-
+ src/shared/schemas/transcriptEntry.ts              |   9 +-
+ tests/acceptance/fakePhone.ts                      |   8 +-
+ tests/acceptance/phoneChatQueue.scenario.ts        | 174 +++++
+ tests/main/phoneActivityWiring.guard.test.ts       |  61 ++
+ 116 files changed, 7825 insertions(+), 1204 deletions(-)</pre>
+</section>
+<section>
+<div class="head"><h2>Spend</h2></div>
+<div class="panel"><p>6,786,734 tokens counted. No cap.</p></div>
+</section>
+<section>
+<div class="head"><h2>Final actions</h2></div>
+<div class="panel">
+<div class="action"><label data-ui="Check/action"><input type="checkbox" data-action="merge" aria-describedby="off-merge" autocomplete="off" disabled checked> Merge into main</label><p class="off" id="off-merge"></p></div>
+</div>
+</section>
+</main>
+<footer id="bar">
+<div class="panel">
+<p id="bar-text">Signed on 2026-12-23. This is a record.</p>
+</div>
+</footer>
+<script src="mermaid.min.js"></script>
+<script src="signoff.js"></script>
+</body>
+</html>

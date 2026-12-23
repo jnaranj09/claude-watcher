@@ -69,7 +69,7 @@ beforeEach(() => {
   dismissCalls.count = 0
   useConnectionStore.setState({ ...INITIAL_CONNECTION, state: 'connected' })
   useBoardStore.getState().applySnapshot([card])
-  useNavStore.setState({ route: { name: 'terminal', terminalId: T }, modes: {} })
+  useNavStore.setState({ route: { name: 'terminal', terminalId: T }, modes: { [T]: 'terminal' } })
 })
 afterEach(() => {
   if (tree !== undefined) act(() => tree?.unmount())

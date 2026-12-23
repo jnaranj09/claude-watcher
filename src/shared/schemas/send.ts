@@ -1,5 +1,5 @@
-// Scripted sessions (F18, ADR 0005): the one line a send types into a scripted card, and the
-// `sessions.send` request and response shapes. OUR shapes (fail-closed, `.strict()`). The text is
+// The one line a guarded send types into a card (ADR 0005: a `Scripted` card; ADR 0006: the phone's
+// `chat.send`, any card), and the `sessions.send` request and response shapes. OUR shapes (fail-closed, `.strict()`). The text is
 // SENSITIVE: never log it or echo it back; a refusal is the rule's code only.
 import { z } from 'zod'
 import { isLineUnsafe } from './launch'

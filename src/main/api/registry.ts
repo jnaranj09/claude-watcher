@@ -17,6 +17,8 @@ import type { ApiSeam } from './apiSeam'
 import type { TagToggle } from '../../shared/schemas/tag'
 import type { TagToggleResult } from '../tags/tagToggle'
 import type { SendToSession } from '../send/guardedSend'
+import type { PhoneSendResult } from '../send/sendWiring'
+import type { StopResult } from '../send/stopTurn'
 
 export type ApiOk<O> = { ok: true; status: 200 | 201 | 202; body: O }
 export type ApiErr = {
@@ -90,6 +92,13 @@ export interface ApiContext {
   /** The phone's Chat view (`chat.page`, `chat.item`): the chat service's two reads. A target
    *  names a terminal or a Past record id; main finds the transcript itself (I6). */
   chat: Pick<ChatService, 'page' | 'item'>
+  /** The phone's Chat Send and Stop (`chat.send`, `chat.stop`), by terminal id: the send wiring's
+   *  phone door (ADR 0006), which takes any card. Only those two commands may call it (guard
+   *  `tests/main/phoneChatDoor.guard.test.ts`). */
+  phoneChat: {
+    send(terminalId: string, text: string): Promise<PhoneSendResult>
+    stop(terminalId: string): Promise<StopResult>
+  }
   /** `sessions.send` only: type one line into the scripted card of a session, through the ONE
    *  guarded send core behind main's session-id adapter (`send/sendWiring.ts`). */
   sendToSession: SendToSession

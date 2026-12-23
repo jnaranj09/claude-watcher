@@ -2,14 +2,19 @@
 // E29, R8). A line gives at most one item (prompt, command, answer or a marker) plus the tool calls
 // it makes; the caller folds calls. All `text` blocks of one assistant line join with a blank line
 // into ONE answer; its `tool_use` blocks are newer than its text and fold under id `…:1` (R8).
+// - A human `queued_command` attachment (a message claude took in the middle of a turn) shows as
+//   the same text on a user line would.
 // - Skipped, not counted (known shapes): `isMeta` lines, `thinking` blocks, `tool_result` user
-//   lines, `attachment` lines, `system` lines (the boundary only steers the walk), file-history and
-//   summary lines, and user text starting with one of `SKIPPED_PREFIXES`.
+//   lines, every other `attachment` line, `queue-operation` lines, `system` lines (the boundary
+//   only steers the walk), file-history and summary lines, and user text starting with one of
+//   `SKIPPED_PREFIXES`.
 // - Skipped and counted: an entry of an unknown `type`, a content block of an unknown type, a
 //   user or assistant line with no message.
 // The answer's text goes out whole in `chat.item` (`answerFullText`).
+import { z } from 'zod'
 import { CHAT_ITEM_TEXT_MAX, type ChatItem } from '../../../shared/remote/chat'
 import {
+  ContentPartSchema,
   TranscriptEntrySchema,
   type TranscriptEntry
 } from '../../../shared/schemas/transcriptEntry'
@@ -34,7 +39,7 @@ const COUNTED: LineParts = { item: null, calls: null, skipped: 1 }
 
 /** User text that is claude's own output, not the operator's words (D42). A `<command-message>`
  *  that also holds `<command-name>` is a command (E29), checked first. */
-const SKIPPED_PREFIXES = [
+export const SKIPPED_PREFIXES = [
   '<task-notification>',
   '<command-message>',
   '<local-command-stdout>',
@@ -69,12 +74,9 @@ function fromUserText(id: string, text: string): LineParts {
 
 type Parts = NonNullable<NonNullable<TranscriptEntry['message']>['content']>
 
-function userParts(entry: TranscriptEntry, id: string): LineParts {
-  if (entry.isCompactSummary === true) return ready({ kind: 'compacted', id })
-  const content: Parts | undefined = entry.message?.content
-  if (content === undefined) return COUNTED
-  if (typeof content === 'string') return fromUserText(id, content)
-  if (content.some((p) => p.type === 'tool_result')) return NONE
+/** The text of a message's content, and how many of its parts are of a type not known here. */
+function joinParts(content: Parts): { text: string; skipped: number } {
+  if (typeof content === 'string') return { text: content, skipped: 0 }
   const pieces: string[] = []
   let skipped = 0
   for (const p of content) {
@@ -82,7 +84,54 @@ function userParts(entry: TranscriptEntry, id: string): LineParts {
     else if (p.type === 'image') pieces.push('[image]')
     else skipped += 1
   }
-  return { ...fromUserText(id, pieces.join('\n\n')), skipped }
+  return { text: pieces.join('\n\n'), skipped }
+}
+
+const isToolResult = (content: Parts): boolean =>
+  typeof content !== 'string' && content.some((p) => p.type === 'tool_result')
+
+/** The attachment of a message the operator sent that claude took in the middle of a turn. Task
+ *  notifications and other sessions' messages use the same type with another mode or origin. */
+const HumanQueuedCommandSchema = z.object({
+  type: z.literal('queued_command'),
+  commandMode: z.literal('prompt'),
+  origin: z.object({ kind: z.literal('human') }),
+  isMeta: z.unknown().optional(),
+  prompt: z.union([z.string(), z.array(ContentPartSchema)])
+})
+
+function queuedPrompt(entry: TranscriptEntry): Parts | null {
+  if (entry.type !== 'attachment' || entry.isMeta === true) return null
+  const parsed = HumanQueuedCommandSchema.safeParse(entry.attachment)
+  return parsed.success && parsed.data.isMeta !== true ? parsed.data.prompt : null
+}
+
+/** The words of the operator on one line (a user line or a human `queued_command`), else null. */
+export function operatorText(entry: TranscriptEntry): string | null {
+  if (entry.type !== 'user') {
+    const queued = queuedPrompt(entry)
+    return queued === null ? null : joinParts(queued).text
+  }
+  const content = entry.message?.content
+  if (entry.isMeta === true || entry.isCompactSummary === true) return null
+  return content === undefined || isToolResult(content) ? null : joinParts(content).text
+}
+
+function messageParts(id: string, content: Parts): LineParts {
+  const { text, skipped } = joinParts(content)
+  return { ...fromUserText(id, text), skipped }
+}
+
+function userParts(entry: TranscriptEntry, id: string): LineParts {
+  if (entry.isCompactSummary === true) return ready({ kind: 'compacted', id })
+  const content: Parts | undefined = entry.message?.content
+  if (content === undefined) return COUNTED
+  return isToolResult(content) ? NONE : messageParts(id, content)
+}
+
+function attachmentParts(entry: TranscriptEntry, id: string): LineParts {
+  const prompt = queuedPrompt(entry)
+  return prompt === null ? NONE : messageParts(id, prompt)
 }
 
 interface AssistantContent {
@@ -124,7 +173,7 @@ function assistantParts(entry: TranscriptEntry, id: string): LineParts {
   }
 }
 
-const QUIET_TYPES = new Set(['system', 'attachment', 'file-history-snapshot', 'summary'])
+const QUIET_TYPES = new Set(['system', 'queue-operation', 'file-history-snapshot', 'summary'])
 
 /** What one line on the walk shows. `id` is `<offset>:<uuid>` of the line. */
 export function lineParts(entry: TranscriptEntry, id: string): LineParts {
@@ -132,6 +181,7 @@ export function lineParts(entry: TranscriptEntry, id: string): LineParts {
   if (entry.isApiErrorMessage === true) return ready({ kind: 'apiError', id })
   if (entry.type === 'user') return userParts(entry, id)
   if (entry.type === 'assistant') return assistantParts(entry, id)
+  if (entry.type === 'attachment') return attachmentParts(entry, id)
   return entry.type !== undefined && QUIET_TYPES.has(entry.type) ? NONE : COUNTED
 }
 

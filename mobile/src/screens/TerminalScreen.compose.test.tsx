@@ -11,6 +11,7 @@ import { INITIAL_CONNECTION, useConnectionStore } from '../connection/state'
 import { useBoardStore } from './boardStore'
 import { ClientProvider } from './ClientContext'
 import { composeFor, useComposeStore } from './composeModel'
+import { useNavStore } from './navStore'
 import { TerminalScreen } from './TerminalScreen'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -79,6 +80,7 @@ function pendingDone(): void {
 
 beforeEach(() => {
   sent = []
+  useNavStore.getState().setMode(T, 'terminal')
   useComposeStore.setState({ boxes: {} })
   useConnectionStore.setState({ ...INITIAL_CONNECTION, state: 'connected' })
   useBoardStore.getState().applySnapshot([card({})])

@@ -30,6 +30,8 @@ export const REMOTE = `127.0.0.1:${REMOTE_PORTS.e2e}`
 export interface FakePhone {
   /** The device token the pairing gave: the file routes' bearer. */
   token: string
+  /** Every frame as main wrote it, before the schema: for what a frame must NOT hold. */
+  raw: () => unknown[]
   send: (frame: PhoneFrame) => void
   /** How many frames have arrived so far: pass it to `waitFor` to look only at later ones. */
   mark: () => number
@@ -57,8 +59,11 @@ export async function pairedPhone(page: Page, frames: MainFrame[]): Promise<Fake
     headers: { Authorization: `Bearer ${token}` }
   })
   const waiters = new Set<() => void>()
+  const raw: unknown[] = []
   ws.on('message', (data) => {
-    const parsed = MainFrameSchema.safeParse(JSON.parse(String(data)))
+    const json: unknown = JSON.parse(String(data))
+    raw.push(json)
+    const parsed = MainFrameSchema.safeParse(json)
     if (parsed.success) frames.push(parsed.data)
     waiters.forEach((wake) => wake())
   })
@@ -88,6 +93,7 @@ export async function pairedPhone(page: Page, frames: MainFrame[]): Promise<Fake
     })
   return {
     token,
+    raw: () => raw,
     send,
     rpc: (command, body) => {
       const id = `a${++nextId}`

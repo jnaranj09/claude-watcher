@@ -21,8 +21,7 @@ export function statusOf(session: RemoteSession): Status {
 
 /**
  * The status line of a session: its column's word, then ` · <tool>` only while a tool waits
- * (`Needs you · Bash`). One helper, so the terminal screen's subtitle and the Chat view's status row
- * read one text (spec 2026-12-16 "Phone" Status row, I21).
+ * (`Needs you · Bash`).
  */
 export function sessionStatusLine(session: RemoteSession): string {
   const tool = session.pendingToolName
@@ -31,7 +30,7 @@ export function sessionStatusLine(session: RemoteSession): string {
 }
 
 /**
- * The status words under a terminal's name, and in its Chat status row: the session's status line
+ * The status words under a terminal's name: the session's status line
  * while the desktop answers; else what the screen shows instead (`Connecting…`, or the last known
  * screen), never a status drawn as live (mobile-design.md). Undefined: connected, no card.
  */

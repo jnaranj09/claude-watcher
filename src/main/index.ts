@@ -213,7 +213,7 @@ import {
   resolveClaudeOnDisk,
   type LaunchIpc
 } from './ipc/registerLaunchIpc'
-import { createChat, CHAT_NO_SERVICE } from './chat/createChat'
+import { createChat, createChatActivity, CHAT_NO_SERVICE } from './chat/createChat'
 import type { ChatService } from './chat/chatPage'
 import { createSessionHub, hubReducers, type SessionHub } from './hub/sessionHub'
 import { makeCreateWindow } from './window/createWindow'
@@ -364,7 +364,7 @@ const ptys = new Map<Electron.WebContents, IPty>()
 // (after app-ready).
 let terminalManager: TerminalManager | null = null
 
-// Scripted sessions — when the operator last typed into each terminal (memory only, app-global like
+// Guarded send and the phone's Stop — when the operator last typed into each terminal (memory only, app-global like
 // the manager whose input path feeds it).
 const operatorInput = createOperatorInput(() => Date.now())
 
@@ -643,14 +643,15 @@ const filesMcp = createFilesMcp({
   log: (line) => console.warn(line)
 })
 // One run's `claude --version` reads (R37): the launch gate reads through it; a memory save reuses
-// its answer instead of a second blocking login-shell probe on main; the scripted send's refresh
+// its answer instead of a second blocking login-shell probe on main; the guarded send's refresh
 // reads through the non-blocking probe.
 const claudeVersionReads = createVersionReads(
   () => readClaudeVersionRaw(SHELL),
   () => readClaudeVersionRawAsync(SHELL)
 )
-// Scripted sessions: the ONE guarded send core (R25) behind main's session-id adapter
-// (send/sendWiring.ts). Every door shares it; every lookup is a getter read at the send.
+// The ONE guarded send core (R25) and the phone's Stop (send/sendWiring.ts): the API and MCP reach
+// it by session id, the phone by terminal id. Every door shares it; every lookup is a getter read at
+// the send.
 const sendWiring = createSendWiring({
   hub: () => hub,
   terminals: () => terminalManager,
@@ -1021,8 +1022,6 @@ function buildCommandContext(): ApiContext {
         return launchIpc.openPast(id)
       }
     },
-    // The phone's one tag write (`sessions.tag`, `past.tag`): the same core the desktop's
-    // `CH.sessionTag` / `CH.pastSessionTag` run. No hub (SMOKE) has no live session.
     // The phone's Chat view: no hub (SMOKE) has no session, so every target is not found.
     chat: {
       page: (target, before) =>
@@ -1032,6 +1031,10 @@ function buildCommandContext(): ApiContext {
     },
     // Scripted sessions (`sessions.send`): the one send core's adapter, the MCP tool's too.
     sendToSession: sendWiring.sendToSession,
+    // The phone's Chat Send and Stop (`chat.send`, `chat.stop`): the same wiring's phone door.
+    phoneChat: { send: sendWiring.sendFromPhone, stop: sendWiring.stopFromPhone },
+    // The phone's one tag write (`sessions.tag`, `past.tag`): the same core the desktop's
+    // `CH.sessionTag` / `CH.pastSessionTag` run. No hub (SMOKE) has no live session.
     tagToggle: buildTagToggle({
       hub: () => hub,
       pastSessions: requirePastSessionsStore,
@@ -1765,7 +1768,8 @@ app
               terminals: terminalManager,
               commands: remoteCommands,
               context: buildCommandContext(),
-              appVersion: app.getVersion()
+              appVersion: app.getVersion(),
+              activity: createChatActivity({ hub, terminals: terminalManager })
             }
     })
 

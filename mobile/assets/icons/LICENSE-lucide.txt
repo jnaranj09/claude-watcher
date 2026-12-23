@@ -2,7 +2,7 @@ These icons (each at 1x, @2x, @3x) are Lucide icons (https://lucide.dev, lucide-
 drawn white as PNG: add (plus), archive, back (arrow-left), camera, close (x), delete (trash-2),
 download, file, folder, history, mark-seen (eye), more (ellipsis-vertical), photos (images),
 rename (pencil), tag, type-path (text-cursor-input), chat (message-square), terminal
-(square-terminal), copy.
+(square-terminal), copy, send (arrow-up, stroke 2.25).
 
 ISC License
 

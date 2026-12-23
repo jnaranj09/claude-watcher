@@ -20,6 +20,8 @@ import type { PastSession } from '../../shared/schemas/pastSession'
 import type { PastSessionOpenOutcome } from '../pty/pastSessionOpen'
 import type { TagToggleResult } from '../tags/tagToggle'
 import type { ChatItemOutcome, ChatPageOutcome, ChatRefusal } from '../chat/chatPage'
+import type { PhoneSendResult } from '../send/sendWiring'
+import type { StopResult } from '../send/stopTurn'
 import type { AnyApiCommand, ApiContext } from './registry'
 import { createApiEventHub, type ApiSeam, type ApiSessionEvent } from './apiSeam'
 import { createApiServer, type ApiServer, type ApiServerOptions } from './apiServer'
@@ -110,6 +112,9 @@ export interface FakeContextSeed {
   /** What `ctx.chat.page` / `.item` answer. Default `session_not_found`. */
   chatPageOutcome: ChatPageOutcome
   chatItemOutcome: ChatItemOutcome
+  /** What `ctx.phoneChat.send` / `.stop` answer. Default `session_not_live`. */
+  phoneSendOutcome: PhoneSendResult
+  phoneStopOutcome: StopResult
 }
 
 const CHAT_NOT_FOUND: ChatRefusal = { ok: false, status: 404, code: 'session_not_found' }
@@ -130,6 +135,8 @@ export function makeFakeContext(over: Partial<FakeContextSeed> = {}): {
   tagCalls: string[]
   /** `ctx.chat` calls, as `page:<target json>|<before>` / `item:<target json>|<itemId>`. */
   chatCalls: string[]
+  /** `ctx.phoneChat` calls, as `send:<terminalId>|<text>` / `stop:<terminalId>`. */
+  phoneChatCalls: string[]
 } {
   // `?? makeFakeSeam()` would be wrong here: an EXPLICIT `seam: null` is the no-window case a
   // test is asking for, not an omission to be defaulted away.
@@ -144,6 +151,7 @@ export function makeFakeContext(over: Partial<FakeContextSeed> = {}): {
   const openCalls: string[] = []
   const tagCalls: string[] = []
   const chatCalls: string[] = []
+  const phoneChatCalls: string[] = []
   const notFound: TagToggleResult = { ok: false, code: 'session_not_found' }
   const ctx: ApiContext = {
     seam: () => seam,
@@ -201,6 +209,16 @@ export function makeFakeContext(over: Partial<FakeContextSeed> = {}): {
         return Promise.resolve(over.chatItemOutcome ?? CHAT_NOT_FOUND)
       }
     },
+    phoneChat: {
+      send: (terminalId, text) => {
+        phoneChatCalls.push(`send:${terminalId}|${text}`)
+        return Promise.resolve(over.phoneSendOutcome ?? { ok: false, code: 'session_not_live' })
+      },
+      stop: (terminalId) => {
+        phoneChatCalls.push(`stop:${terminalId}`)
+        return Promise.resolve(over.phoneStopOutcome ?? { ok: false, code: 'session_not_live' })
+      }
+    },
     tagToggle: {
       live: (req) => {
         tagCalls.push(`live:${req.id},${req.tagId},${String(req.on)}`)
@@ -216,7 +234,18 @@ export function makeFakeContext(over: Partial<FakeContextSeed> = {}): {
     spawnTimeoutMs: 50,
     log: (m) => log.push(m)
   }
-  return { ctx, seam, launcher, log, hubLaunches, serviceCalls, openCalls, tagCalls, chatCalls }
+  return {
+    ctx,
+    seam,
+    launcher,
+    log,
+    hubLaunches,
+    serviceCalls,
+    openCalls,
+    tagCalls,
+    chatCalls,
+    phoneChatCalls
+  }
 }
 
 /** The bearer every test sends. 64 hex-ish chars, the shape `apiToken.ts` mints. */

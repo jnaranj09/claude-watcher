@@ -76,8 +76,8 @@ For everything else, decide, record it, and continue.
    guessing. The UI never claims what it cannot verify.
 3. **The operator stays in control.** No background event steals the view. Nothing is
    auto-submitted into claude, except a template's initial prompt (claude's start argument,
-   skippable in-app) and a send into a `Scripted` card (ADR 0005). claude keeps every key typed in
-   its terminal.
+   skippable in-app), a send into a `Scripted` card (ADR 0005) and the operator's own Send in the
+   paired phone's Chat, into any card (ADR 0006). claude keeps every key typed in its terminal.
 4. **One standard per job.** One component, one token set, one layout, each enforced by a guard
    test. Two ways of doing one thing is a defect.
 5. **Production-grade polish.** "Every action ends in a visible result." It must "look like a real
@@ -102,9 +102,10 @@ For everything else, decide, record it, and continue.
   notification click). "So if I'm working and an API call creates a session I'm taken out of
   focus?" → that was fixed before merge.
 - **Type, never submit.** Shortcuts, the expander and the API's template prompt never press Enter
-  for the operator, except where the API passes the prompt as claude's positional argument, and a
-  send into a `Scripted` card (owner, ADR 0005): one line, submitted only when claude's input box
-  shows exactly it.
+  for the operator, except where the API passes the prompt as claude's positional argument, a
+  send into a `Scripted` card (owner, ADR 0005) and the Send of the paired phone's Chat, into any
+  card (owner, 2026-12-22, ADR 0006): one line, submitted only when claude's input box shows exactly
+  it.
 - **Every exit is Archive or Delete.** Archive is the default: it is reversible and has no
   confirm. Delete is explicit: red, with a confirm, and keeps nothing, except the memory items
   the session saved: they stay, marked `Session deleted` (owner, 2026-11-11).
@@ -447,11 +448,11 @@ yet. Prefer turning prose-only rules into sensors.
     release checks: DAST (`tests/e2e/dast.e2e.ts`, CI job `dast`), fuzz targets, signed releases.
 24. **One design source; the code follows it.** Tokens and primitives come from one source and
     only primitives style. _Consensus_. Sensors: `styles/tokens.test.ts`, the spacing and hex
-    guards, the banned-primitive guards. No design file yet, so `design-tokens` and
-    `design-parity` wait for T11 (`design.md` "UI pipeline").
+    guards, the banned-primitive guards, and guards `design-tokens` and `design-parity` against
+    `design/desktop-ui.fig` (`design.md` "UI pipeline").
 25. **UI basics are probed in a real browser.** axe on every opened state, a layout probe, and an
-    action probe (every tap shows feedback). _Consensus_. Sensor: prose only until T12 adds
-    `eslint-plugin-jsx-a11y`, `@axe-core/playwright` and guards `ui-probe`, `action-feedback`.
+    action probe (every tap shows feedback). _Consensus_. Sensors: `eslint-plugin-jsx-a11y`,
+    `@axe-core/playwright`, guards `ui-probe` and `action-feedback` (`design.md` "UI pipeline").
 26. **A change is seen working in the real app.** Tests prove the parts; the seams break only in
     the running app. _Consensus_. Sensor: the drive recipe (`run-app.md`,
     `tests/drive/driveApp.mjs`); the reviewer asks for the drive evidence. Guard `drive-recipe`
@@ -645,48 +646,48 @@ Specs and plans are git-ignored. Write them there and never `git add` them.
 
 ## 11. Default answers
 
-| Question                                   | Answer                                                                                                                                                          |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| New config surface?                        | `ManageDialog`: rail \| right column, placeholder when nothing is open, `+ New` at the bottom of the rail                                                       |
-| Settings-like surface?                     | Categories as rail rows, opens on the first, saves on change, no Save button                                                                                    |
-| Global or per-workspace?                   | Items: `workspaceId \| null`; a workspace view lists its own rows + global (Include global, remembered), every row marked. App settings: global. Alerts: global |
-| Setting or hard-code?                      | Felt by the operator → setting with a fixed list, recommended default, `Off` as an option. Internal → hard-code                                                 |
-| Confirm dialog?                            | Reversible → no. Destructive → arm in place (`Delete` → `Confirm delete`)                                                                                       |
-| A control the user can't use now?          | Do not render it (only exception: disabled reorder arrows)                                                                                                      |
-| Menu, dropdown or list popup?              | `Popover` parts. `Select` for value pickers                                                                                                                     |
-| Spacing?                                   | A role token by job. Never `--space-N` or px                                                                                                                    |
-| Colour?                                    | An existing token. Otherwise a new documented, themeable token                                                                                                  |
-| Show a workspace?                          | Tint plus name (`WorkspaceLabel`). Never a dot                                                                                                                  |
-| Show status?                               | Dot plus text label, fixed colours                                                                                                                              |
-| Need feedback?                             | §9                                                                                                                                                              |
-| Async button?                              | `useAsyncAction` / `busy`                                                                                                                                       |
-| Error copy?                                | Map a code to a plain sentence                                                                                                                                  |
-| Bad config or input?                       | Fail closed to a safe default, keep the user's setting, show it in the UI, log code + path                                                                      |
-| Optimistic update?                         | Only as view-state that expires when main answers. Revert and toast on failure                                                                                  |
-| Library or build it?                       | Build a small primitive. No UI kit                                                                                                                              |
-| New key binding?                           | Avoid. Never global. Never steal a key from claude's terminal                                                                                                   |
-| Background event takes focus?              | Never                                                                                                                                                           |
-| Auto-submit into claude?                   | Never, except a template's initial prompt (claude's start argument, skippable in-app) and a send into a `Scripted` card (ADR 0005).                             |
-| File watcher or live reload?               | No. Rescan on open, plus a Reload button                                                                                                                        |
-| Per-workspace or per-terminal override?    | Out of scope. One global choice                                                                                                                                 |
-| Light-theme support?                       | Yes, with tested contrast floors                                                                                                                                |
-| New status or state?                       | No. Use tags and rules                                                                                                                                          |
-| Label for something the app already names? | The existing word, from `copy/terms.ts`. A new word only when the owner picks it, and then every place changes                                                  |
-| Feature naming?                            | A name that can't be confused with an existing field ("workspace", not "project"). New code says `claude-watcher`                                               |
-| Cross-platform?                            | Write it portable (`$SHELL`, POSIX). Gate Linux-only paths. Linux ships first; macOS and Windows later, unsigned at first                                       |
-| Orphaned reference?                        | Keep it, hide it or label it, and make it fixable. Never drop it silently                                                                                       |
-| Bigger scope?                              | Ship the thin version. Put the rest on IdeasBoard                                                                                                               |
-| New helper or abstraction?                 | Search for an existing one first. Only with a second real caller. Inline it when it grows a one-caller flag                                                     |
-| Split a file or function?                  | Where the pieces are tangled together, not at a line count                                                                                                      |
-| Need `as`?                                 | Parse with Zod instead. If you must, inside a small named, tested helper                                                                                        |
-| A state with variants?                     | A discriminated union with an exhaustive `never` check. No boolean pairs                                                                                        |
-| A test is red?                             | Fix the code. Never skip, delete, `.only`, loosen or re-record it to get green                                                                                  |
-| Mock or real?                              | Real code. Mock only at process edges (pty, fs, Electron)                                                                                                       |
-| Snapshot test?                             | No                                                                                                                                                              |
-| Coverage target?                           | No. Fault-inject the guards instead                                                                                                                             |
-| A `catch` with nothing in it?              | Log a `code=`, or comment why swallowing is safe                                                                                                                |
-| Add a line to CLAUDE.md or a rule file?    | Only after an agent repeated a mistake, and only what the code can't tell. Prefer a sensor                                                                      |
-| Rewrite or refactor?                       | Refactor in small steps behind green gates. Rewrite only a local wrong abstraction                                                                              |
+| Question                                   | Answer                                                                                                                                                                |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| New config surface?                        | `ManageDialog`: rail \| right column, placeholder when nothing is open, `+ New` at the bottom of the rail                                                             |
+| Settings-like surface?                     | Categories as rail rows, opens on the first, saves on change, no Save button                                                                                          |
+| Global or per-workspace?                   | Items: `workspaceId \| null`; a workspace view lists its own rows + global (Include global, remembered), every row marked. App settings: global. Alerts: global       |
+| Setting or hard-code?                      | Felt by the operator → setting with a fixed list, recommended default, `Off` as an option. Internal → hard-code                                                       |
+| Confirm dialog?                            | Reversible → no. Destructive → arm in place (`Delete` → `Confirm delete`)                                                                                             |
+| A control the user can't use now?          | Do not render it (only exception: disabled reorder arrows)                                                                                                            |
+| Menu, dropdown or list popup?              | `Popover` parts. `Select` for value pickers                                                                                                                           |
+| Spacing?                                   | A role token by job. Never `--space-N` or px                                                                                                                          |
+| Colour?                                    | An existing token. Otherwise a new documented, themeable token                                                                                                        |
+| Show a workspace?                          | Tint plus name (`WorkspaceLabel`). Never a dot                                                                                                                        |
+| Show status?                               | Dot plus text label, fixed colours                                                                                                                                    |
+| Need feedback?                             | §9                                                                                                                                                                    |
+| Async button?                              | `useAsyncAction` / `busy`                                                                                                                                             |
+| Error copy?                                | Map a code to a plain sentence                                                                                                                                        |
+| Bad config or input?                       | Fail closed to a safe default, keep the user's setting, show it in the UI, log code + path                                                                            |
+| Optimistic update?                         | Only as view-state that expires when main answers. Revert and toast on failure                                                                                        |
+| Library or build it?                       | Build a small primitive. No UI kit                                                                                                                                    |
+| New key binding?                           | Avoid. Never global. Never steal a key from claude's terminal                                                                                                         |
+| Background event takes focus?              | Never                                                                                                                                                                 |
+| Auto-submit into claude?                   | Never, except a template's initial prompt (claude's start argument, skippable in-app), a send into a `Scripted` card (ADR 0005) and the phone's Chat Send (ADR 0006). |
+| File watcher or live reload?               | No. Rescan on open, plus a Reload button                                                                                                                              |
+| Per-workspace or per-terminal override?    | Out of scope. One global choice                                                                                                                                       |
+| Light-theme support?                       | Yes, with tested contrast floors                                                                                                                                      |
+| New status or state?                       | No. Use tags and rules                                                                                                                                                |
+| Label for something the app already names? | The existing word, from `copy/terms.ts`. A new word only when the owner picks it, and then every place changes                                                        |
+| Feature naming?                            | A name that can't be confused with an existing field ("workspace", not "project"). New code says `claude-watcher`                                                     |
+| Cross-platform?                            | Write it portable (`$SHELL`, POSIX). Gate Linux-only paths. Linux ships first; macOS and Windows later, unsigned at first                                             |
+| Orphaned reference?                        | Keep it, hide it or label it, and make it fixable. Never drop it silently                                                                                             |
+| Bigger scope?                              | Ship the thin version. Put the rest on IdeasBoard                                                                                                                     |
+| New helper or abstraction?                 | Search for an existing one first. Only with a second real caller. Inline it when it grows a one-caller flag                                                           |
+| Split a file or function?                  | Where the pieces are tangled together, not at a line count                                                                                                            |
+| Need `as`?                                 | Parse with Zod instead. If you must, inside a small named, tested helper                                                                                              |
+| A state with variants?                     | A discriminated union with an exhaustive `never` check. No boolean pairs                                                                                              |
+| A test is red?                             | Fix the code. Never skip, delete, `.only`, loosen or re-record it to get green                                                                                        |
+| Mock or real?                              | Real code. Mock only at process edges (pty, fs, Electron)                                                                                                             |
+| Snapshot test?                             | No                                                                                                                                                                    |
+| Coverage target?                           | No. Fault-inject the guards instead                                                                                                                                   |
+| A `catch` with nothing in it?              | Log a `code=`, or comment why swallowing is safe                                                                                                                      |
+| Add a line to CLAUDE.md or a rule file?    | Only after an agent repeated a mistake, and only what the code can't tell. Prefer a sensor                                                                            |
+| Rewrite or refactor?                       | Refactor in small steps behind green gates. Rewrite only a local wrong abstraction                                                                                    |
 
 ## 12. Reversals: old → current (do not revive the old side)
 
@@ -743,6 +744,7 @@ Specs and plans are git-ignored. Write them there and never `git add` them.
 | The app's mod only reports; it never changes claude                                                 | `watcher-bridge` still only reports; `watcher-memory` adds memory to what claude reads (four ways, never a rewrite or a deny)         | Owner 2026-11-11: the mod is for recall                                                                      |
 | A Reopen re-runs the template's initial prompt (the override is the durable recipe)                 | A Reopen runs no initial prompt; only the first spawn of a launch passes it                                                           | Owner, 2026-12-14 (G9): a resumed session must not re-send a prompt                                          |
 | Caller text never reaches claude, and the app never presses Enter for anyone                        | Both, for a card marked `Scripted`: `sessions.send` and `send_to_session` through the one guarded send                                | Owner, 2026-12-21 (ADR 0005): PM sessions that run without him typing                                        |
+| Only a card marked `Scripted` takes a typed message                                                 | The paired phone's Chat Send too, into any card, through the same guarded send                                                        | Owner, 2026-12-22 (ADR 0006): reply from the phone                                                           |
 
 ## 13. Rejected — don't propose these again
 
@@ -751,8 +753,8 @@ Specs and plans are git-ignored. Write them there and never `git add` them.
 - More statuses or custom statuses (use tags and rules). A drag-and-drop kanban. Hiding empty
   columns.
 - OS-global hotkeys, app self-raise on session events, hide-to-tray, KWin or Konsole focus tricks.
-- Auto-submit (`\r`), `term.paste()`, echo-then-backspace expansion. Reversed for scripted cards
-  only, for the guarded send's Enter and bracketed paste (ADR 0005).
+- Auto-submit (`\r`), `term.paste()`, echo-then-backspace expansion. Reversed only for the guarded
+  send's Enter and bracketed paste: scripted cards (ADR 0005) and the phone's Chat Send (ADR 0006).
 - Free-text prompts from API callers (reversed for scripted cards only, ADR 0005). LAN binding (the one exception: the remote server on the Tailscale address, §7). CORS. Swagger saving the token.
 - A workspace-level default template (template ordering belongs to a future favourites feature).
 - An "All workspaces" board. Auto-assigning a workspace by folder.
