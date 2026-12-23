@@ -23,8 +23,11 @@ interface World {
   release: () => void
 }
 
-/** One card with `scripted` absent over the fake claude. With `hold`, reads wait for `release`. */
-function world(opts: { width?: number; hold?: boolean } = {}): World {
+const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
+
+/** One card with `scripted` absent over the fake claude. From read number `holdFrom` on (1 is
+ *  the first), reads wait for `release`. */
+function world(opts: { width?: number; holdFrom?: number } = {}): World {
   const fake = createFakeClaude({ now: () => Date.now(), ...(opts.width && { width: opts.width }) })
   const writes: string[] = []
   const logs: string[] = []
@@ -35,7 +38,8 @@ function world(opts: { width?: number; hold?: boolean } = {}): World {
     fake.draw()
     cb(fake.screen())
   }
-  let holding = opts.hold === true
+  let holdFrom = opts.holdFrom ?? Infinity
+  let reads = 0
   const deps: SendWiringDeps = {
     hub: () => ({
       terminalIdFor: (id) => (id === SESSION ? TERMINAL : null),
@@ -45,7 +49,8 @@ function world(opts: { width?: number; hold?: boolean } = {}): World {
     }),
     terminals: () => ({
       readScreen: (_id, cb) => {
-        if (holding) held.push(() => read(cb))
+        reads += 1
+        if (reads >= holdFrom) held.push(() => read(cb))
         else read(cb)
       },
       writeSend: (_id, data) => {
@@ -60,7 +65,7 @@ function world(opts: { width?: number; hold?: boolean } = {}): World {
     log: (line) => logs.push(line)
   }
   const release = (): void => {
-    holding = false
+    holdFrom = Infinity
     for (const answer of held.splice(0)) answer()
   }
   return { wiring: createSendWiring(deps), deps, writes, logs, card, release }
@@ -99,7 +104,7 @@ describe('sendFromPhone', () => {
   })
 
   it('a phone send and an API send at once: one paste, one send_in_progress', async () => {
-    const w = world({ hold: true })
+    const w = world({ holdFrom: 1 })
     w.card.scripted = true
     const phone = w.wiring.sendFromPhone(TERMINAL, TEXT)
     const api = w.wiring.sendToSession(SESSION, 'other words')
@@ -108,11 +113,35 @@ describe('sendFromPhone', () => {
     expect(results.filter((r) => r.ok)).toHaveLength(1)
     expect(results.filter((r) => !r.ok)).toEqual([{ ok: false, code: 'send_in_progress' }])
     expect(w.writes.filter((data) => data !== '\r')).toHaveLength(1)
+    // The phone's room check is awaited first, so the API call is the one that reaches the core.
+    expect(results).toEqual([{ ok: false, code: 'send_in_progress' }, { ok: true }])
+  })
+
+  it('an API send while a phone send is in flight is send_in_progress', async () => {
+    const w = world({ holdFrom: 2 })
+    w.card.scripted = true
+    const phone = w.wiring.sendFromPhone(TERMINAL, TEXT)
+    await settle() // the room check has read, the core's read is held
+    const api = w.wiring.sendToSession(SESSION, 'other words')
+    w.release()
+    expect(await api).toEqual({ ok: false, code: 'send_in_progress' })
+    expect(await phone).toEqual({ ok: true })
+    expect(w.writes).toEqual([paste(TEXT), '\r'])
   })
 
   it('a card that needs permission by the time of the read gets no write', async () => {
-    const w = world({ hold: true })
+    const w = world({ holdFrom: 1 })
     const pending = w.wiring.sendFromPhone(TERMINAL, TEXT)
+    w.card.status = 'NeedsPermission'
+    w.release()
+    expect(await pending).toEqual({ ok: false, code: 'input_not_ready' })
+    expect(w.writes).toEqual([])
+  })
+
+  it('a card that needs permission during the core’s own read gets no write', async () => {
+    const w = world({ holdFrom: 2 })
+    const pending = w.wiring.sendFromPhone(TERMINAL, TEXT)
+    await settle()
     w.card.status = 'NeedsPermission'
     w.release()
     expect(await pending).toEqual({ ok: false, code: 'input_not_ready' })

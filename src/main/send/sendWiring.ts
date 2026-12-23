@@ -6,8 +6,9 @@
 // `roomCheck.ts`). `index.ts` builds it once and calls `dispose` on quit.
 //
 // For `sendToSession` the adapter turns the caller's session id into the terminal it runs in (the
-// hub's binding; an id with none is `session_not_found`). The core then works by terminal id, so a send in flight
-// keeps its terminal across a `/clear`: `card()` reads the card the terminal is bound to NOW.
+// hub's binding; an id with none is `session_not_found`). The core then works by terminal id, so a
+// send in flight keeps its terminal across a `/clear`: `card()` reads the card the terminal is
+// bound to NOW.
 // `scripted` is the card's optional flag mapped with `=== true` (absent = off, ruling R1). The
 // claude version is the one installed binary's, the answer the launch gate already read
 // (`createVersionReads`, ruling R3), read again on a timer once it is `SEND_VERSION_TTL_MS` old.

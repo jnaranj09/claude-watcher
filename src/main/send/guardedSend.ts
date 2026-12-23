@@ -2,8 +2,9 @@
 // "type a message into a card". Its default door takes a `Scripted` card only; the paired phone's
 // door (ADR 0006) skips that one check and no other. It pastes only into a visibly empty input
 // box, and presses Enter only when the box shows exactly the sent text, with no operator write
-// since the paste (the model that passed: SendGuard4, `shown = 2` and the sticky `opSinceP1`). A wrong Enter
-// can approve a permission dialog or submit the operator's draft, so every unknown refuses.
+// since the paste (the model that passed: SendGuard4, `shown = 2` and the sticky `opSinceP1`). A
+// wrong Enter can approve a permission dialog or submit the operator's draft, so every unknown
+// refuses.
 //
 // Each screen read and the write it decides happen in ONE `readScreen` callback, with no await
 // between them. Built once in main's wiring; the API command, the MCP tool and the phone share it,

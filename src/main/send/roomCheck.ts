@@ -9,12 +9,15 @@ import type { ScreenCell, ScreenRead } from './screenRead'
 const BOX_MARGIN = 4
 /** Rows needed beside the text and what sits under the box: two borders and one spare row. */
 const BOX_FRAME_ROWS = 3
-/** Characters a terminal draws two columns wide: East Asian wide ranges and the astral planes. */
+/** Characters a terminal draws two columns wide: East Asian wide ranges, emoji drawn as pictures
+ *  and the astral planes. */
 const WIDE =
-  /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6\u{10000}-\u{10ffff}]/u
+  /[\p{Emoji_Presentation}\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6\u{10000}-\u{10ffff}]/u
+
+const charColumns = (ch: string): number => (WIDE.test(ch) ? 2 : 1)
 
 const columns = (word: string): number =>
-  Array.from(word).reduce((sum, ch) => sum + (WIDE.test(ch) ? 2 : 1), 0)
+  Array.from(word).reduce((sum, ch) => sum + charColumns(ch), 0)
 
 /** The rows `text` takes, wrapped by words at `width`; a longer word is cut. */
 function wrappedRows(text: string, width: number): number {
@@ -27,9 +30,16 @@ function wrappedRows(text: string, width: number): number {
       continue
     }
     if (used >= 0) rows += 1
-    const cuts = Math.max(0, Math.ceil(size / width) - 1)
-    rows += cuts
-    used = size - cuts * width
+    // Cut character by character: a wide one that does not fit leaves a column empty.
+    used = 0
+    for (const ch of word) {
+      const wide = charColumns(ch)
+      if (used + wide > width) {
+        rows += 1
+        used = 0
+      }
+      used += wide
+    }
   }
   return rows
 }

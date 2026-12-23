@@ -120,9 +120,20 @@ describe('the room rule', () => {
     { what: '6 emoji', text: '😀'.repeat(6), fits: false },
     { what: '5 CJK characters, two columns each', text: '漢'.repeat(5), fits: true },
     { what: '6 CJK characters', text: '漢'.repeat(6), fits: false },
+    { what: '5 basic-plane emoji, two columns each', text: '✅⭐✅⭐✅', fits: true },
+    { what: '6 basic-plane emoji', text: '✅⭐✅⭐✅⭐', fits: false },
     { what: '10 accented letters', text: 'é'.repeat(10), fits: true }
   ])('$what', ({ text, fits }) => {
     // Height 4 with 0 rows below: only a one-row text fits.
     expect(fitsOnScreen(emptyBox(14, 4, 0, 0), text)).toBe(fits)
+  })
+
+  // 15 columns: a box row holds 11, so five wide characters and one column left empty.
+  it.each([
+    { count: 10, fits: true },
+    { count: 11, fits: false }
+  ])('a long word of $count wide characters at an odd width: $fits', ({ count, fits }) => {
+    // Height 5 with 0 rows below: two rows of text fit.
+    expect(fitsOnScreen(emptyBox(15, 5, 0, 0), '漢'.repeat(count))).toBe(fits)
   })
 })
