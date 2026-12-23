@@ -236,6 +236,31 @@ describe('M1: the sent line', () => {
     expect(phaseNow()?.kind).toBe('sent')
   })
 
+  it.each<[string, string, ChatItem, ChatItem]>([
+    ['prompt', 'fix it', prompt('p1', 'fix it'), prompt('p2', 'fix it')],
+    ['command', '/review x', command('c1', '/review'), command('c2', '/review')]
+  ])(
+    'a tools item that changes its id while claude works does not end it (%s)',
+    async (_kind, text, older, sent) => {
+      // A tools item has the id of its newest call, so the next call replaces it.
+      const tools = (id: string): ChatItem => ({
+        kind: 'tools',
+        id,
+        names: ['Bash'],
+        more: false,
+        count: 1
+      })
+      const answer: ChatItem = { kind: 'interrupted', id: 'i1' }
+      showItems([older, answer, tools('t1')])
+      tap(text)
+      await answerOk()
+      showItems([older, answer, tools('t2')])
+      expect(phaseNow()?.kind).toBe('sent')
+      showItems([older, answer, tools('t2'), sent])
+      expect(phaseNow()).toEqual({ kind: 'idle' })
+    }
+  )
+
   it('ends when the held items were replaced and the item at the tap is gone', async () => {
     showItems([prompt('p1', 'earlier')])
     tap('fix it')

@@ -14,7 +14,9 @@ import { chatKey, useChatStore } from './chatStore'
 export type InputPhase =
   | { kind: 'idle' }
   | { kind: 'sending'; text: string }
-  /** `working`: the card was Working at the tap. `after`: the newest item's id then. */
+  /** `working`: the card was Working at the tap. `after`: the id then of the newest item that is
+   *  not a `tools` one. A `tools` item takes the id of its newest call, so it changes while claude
+   *  works, and an `after` no longer held would count older items as newer. */
   | { kind: 'sent'; text: string; working: boolean; after: string | null }
   | { kind: 'refused'; code: RpcFailureCode }
   /** No answer: the desktop may or may not have the message. */
@@ -84,7 +86,7 @@ export const useChatInputStore = create<ChatInputStore>((set, get) => {
       const sending: InputPhase = { kind: 'sending', text }
       const working =
         selectByTerminal(useBoardStore.getState().sessions, terminalId)?.status === 'Working'
-      const after = liveItems(terminalId).at(-1)?.id ?? null
+      const after = liveItems(terminalId).findLast((i) => i.kind !== 'tools')?.id ?? null
       put(terminalId, { text, phase: sending })
 
       // The entry while it still waits for THIS request: a dropped one takes no answer.
