@@ -17,7 +17,7 @@ import { TagSchema } from '../schemas/tag'
  * the desktop's own `protocolVersion` and `appVersion`, so the phone can tell which side is older
  * and which app to update.
  */
-export const PROTOCOL_VERSION = 8
+export const PROTOCOL_VERSION = 9
 
 /** The most tags one `tags` frame carries (the store has no cap): main sends the first ones in the
  *  phone's draw order (global first, then each workspace's, catalog order) and logs the cut. */
@@ -66,6 +66,20 @@ export const REMOTE_ERROR_CODES = [
   'cursor_stale',
   'item_stale',
   'too_large',
+  // Chat Send and Stop (spec 2026-12-22): the guarded send's refusals, then Stop's (which shares
+  // `session_not_live`).
+  'session_not_live',
+  'claude_untested',
+  'input_not_ready',
+  'input_has_draft',
+  'input_recent',
+  'send_in_progress',
+  'send_not_confirmed',
+  'send_left_in_box',
+  'input_no_room',
+  'not_working',
+  'stop_recent',
+  'stop_menu_open',
   'internal'
 ] as const
 export type RemoteErrorCode = (typeof REMOTE_ERROR_CODES)[number]

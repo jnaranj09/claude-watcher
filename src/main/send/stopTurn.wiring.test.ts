@@ -11,9 +11,7 @@ import { createLaunchedSet } from '../pty/launchedSet'
 import { createOperatorInput } from '../pty/operatorInput'
 import type { IPtyLike } from '../pty/ptyFactory'
 import { createTerminalManager, type TerminalManager } from '../pty/terminalManager'
-import type { GuardedSendCard } from './guardedSend'
 import { createSendWiring } from './sendWiring'
-import { createStopTurn } from './stopTurn'
 
 const SESSION = 'aaaaaaaa-0000-4000-8000-00000000000a'
 const COLS = 120
@@ -40,7 +38,6 @@ function rig(): {
   terminalId: string
   writes: string[]
   status: () => string | undefined
-  stop: ReturnType<typeof createStopTurn>
   send: ReturnType<typeof createSendWiring>
   /** Fire the send core's pending poll timers. */
   tick: () => void
@@ -124,24 +121,6 @@ function rig(): {
   built.reducer.applyHookStatus(SESSION, { kind: 'status', status: 'Working' })
   draw(box(''))
 
-  const card = (id: string): GuardedSendCard | null => {
-    const sessionId = built.sessionIdForTerminal(id)
-    const session = sessionId === null ? undefined : built.getSession(sessionId)
-    if (sessionId === null || session === undefined) return null
-    return {
-      scripted: session.scripted === true,
-      status: session.status,
-      questionOpen: built.questionOpenFor(sessionId)
-    }
-  }
-  const stop = createStopTurn({
-    card,
-    readScreen: (id, cb) => manager.readScreen(id, cb),
-    lastOperatorWriteAt: (id) => operatorInput.lastWriteAt(id),
-    input: (id, data) => manager.input(id, data, 'phone'),
-    now: () => Date.now(),
-    log: () => undefined
-  })
   const timers: Array<() => void> = []
   const send = createSendWiring({
     hub: () => built,
@@ -161,7 +140,6 @@ function rig(): {
     terminalId,
     writes,
     status: () => built.getSession(SESSION)?.status,
-    stop,
     send,
     tick: () => {
       for (const fn of timers.splice(0)) fn()
@@ -173,7 +151,7 @@ describe('Stop on the real terminal manager, key hooks and hub', () => {
   it('writes one Esc and the card moves to WaitingForInput', async () => {
     const r = rig()
     expect(r.status()).toBe('Working')
-    expect(await r.stop.stop(r.terminalId)).toEqual({ ok: true })
+    expect(await r.send.stopFromPhone(r.terminalId)).toEqual({ ok: true })
     expect(r.writes).toEqual(['\x1b'])
     expect(r.status()).toBe('WaitingForInput')
   })
@@ -182,7 +160,7 @@ describe('Stop on the real terminal manager, key hooks and hub', () => {
     const r = rig()
     const sent = r.send.sendFromPhone(r.terminalId, 'claim 3')
     await vi.waitFor(() => expect(r.writes).toHaveLength(1))
-    expect(await r.stop.stop(r.terminalId)).toEqual({ ok: true })
+    expect(await r.send.stopFromPhone(r.terminalId)).toEqual({ ok: true })
     r.tick()
     expect(await sent).toEqual({ ok: false, code: 'send_left_in_box' })
     expect(r.writes).toEqual(['\x1b[200~claim 3\x1b[201~', '\x1b'])

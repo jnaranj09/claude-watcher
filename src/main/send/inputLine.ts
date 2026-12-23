@@ -1,6 +1,7 @@
 // Spec 2026-12-21 "The input-line reader" (rules 1–5): is claude's input box visibly empty, a
 // draft, under a dialog, or not there at all? Pure: it reads a `ScreenRead`, nothing else.
-// Every unknown is `absent`, which the guarded send refuses (fail closed).
+// Every unknown is `absent`, which the guarded send refuses (fail closed). The phone's Stop
+// (`stopTurn.ts`) reads it too, and goes on when the box is `absent` with the cursor shown.
 import { DIALOG_MARKERS, DIALOG_MARKER_ROWS } from './constants'
 import type { ScreenCell, ScreenRead } from './screenRead'
 

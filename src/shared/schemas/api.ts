@@ -98,7 +98,11 @@ export const REMOTE_ONLY_ERROR_CODES = [
   'prompt_changed',
   'cursor_stale',
   'item_stale',
-  'too_large'
+  'too_large',
+  'input_no_room',
+  'not_working',
+  'stop_recent',
+  'stop_menu_open'
 ] as const
 export type RemoteOnlyErrorCode = (typeof REMOTE_ONLY_ERROR_CODES)[number]
 

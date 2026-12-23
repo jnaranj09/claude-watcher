@@ -1021,8 +1021,6 @@ function buildCommandContext(): ApiContext {
         return launchIpc.openPast(id)
       }
     },
-    // The phone's one tag write (`sessions.tag`, `past.tag`): the same core the desktop's
-    // `CH.sessionTag` / `CH.pastSessionTag` run. No hub (SMOKE) has no live session.
     // The phone's Chat view: no hub (SMOKE) has no session, so every target is not found.
     chat: {
       page: (target, before) =>
@@ -1032,6 +1030,10 @@ function buildCommandContext(): ApiContext {
     },
     // Scripted sessions (`sessions.send`): the one send core's adapter, the MCP tool's too.
     sendToSession: sendWiring.sendToSession,
+    // The phone's Chat Send and Stop (`chat.send`, `chat.stop`): the same wiring's phone door.
+    phoneChat: { send: sendWiring.sendFromPhone, stop: sendWiring.stopFromPhone },
+    // The phone's one tag write (`sessions.tag`, `past.tag`): the same core the desktop's
+    // `CH.sessionTag` / `CH.pastSessionTag` run. No hub (SMOKE) has no live session.
     tagToggle: buildTagToggle({
       hub: () => hub,
       pastSessions: requirePastSessionsStore,

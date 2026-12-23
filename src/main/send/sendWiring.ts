@@ -3,7 +3,8 @@
 // entry stops two sends into one pty: the sessions MCP server's `send_to_session`
 // (`sessionsMcp.ts`) and the API's `sessions.send` (`ApiContext.sendToSession`) by session id, and
 // the paired phone by terminal id (`sendFromPhone`, ADR 0006: any card, after the room check of
-// `roomCheck.ts`). `index.ts` builds it once and calls `dispose` on quit.
+// `roomCheck.ts`). `index.ts` builds it once and calls `dispose` on quit. It also builds the
+// phone's Stop (`stopFromPhone`, `stopTurn.ts`) on the same card, screen and terminals.
 //
 // For `sendToSession` the adapter turns the caller's session id into the terminal it runs in (the
 // hub's binding; an id with none is `session_not_found`). The core then works by terminal id, so a
@@ -12,8 +13,9 @@
 // `scripted` is the card's optional flag mapped with `=== true` (absent = off, ruling R1). The
 // claude version is the one installed binary's, the answer the launch gate already read
 // (`createVersionReads`, ruling R3), read again on a timer once it is `SEND_VERSION_TTL_MS` old.
-// Screen reads flush the terminal's mirror first (`terminalManager.readScreen`); writes go past the
-// operator-input observer (`terminalManager.writeSend`). Every getter is read at the call, so this
+// Screen reads flush the terminal's mirror first (`terminalManager.readScreen`); the send's writes go
+// past the operator-input observer (`terminalManager.writeSend`), Stop's Esc goes through it
+// (`terminalManager.input`, as `phone`). Every getter is read at the call, so this
 // is built before the hub and the terminal manager exist.
 import type { SessionHub } from '../hub/sessionHub'
 import { parseClaudeVersion } from '../pty/claudeVersion'
@@ -28,6 +30,7 @@ import {
 } from './guardedSend'
 import { fitsOnScreen } from './roomCheck'
 import type { ScreenRead } from './screenRead'
+import { createStopTurn, type StopResult } from './stopTurn'
 
 /** How long a send trusts the installed claude's version before it reads it again (claude
  *  auto-updates under a running app). Not in `constants.ts`: those are the spec's values. */
@@ -40,7 +43,11 @@ export interface SendWiringDeps {
     'terminalIdFor' | 'sessionIdForTerminal' | 'getSession' | 'questionOpenFor'
   > | null
   /** The terminal manager, or null before app-ready (a read is then null, a write false). */
-  terminals: () => Pick<TerminalManager, 'readScreen' | 'writeSend'> | null
+  terminals: () =>
+    | (Pick<TerminalManager, 'readScreen' | 'writeSend'> &
+        // Optional: only Stop writes through it, and a send-only fake has none.
+        Partial<Pick<TerminalManager, 'input'>>)
+    | null
   operatorInput: Pick<OperatorInput, 'lastWriteAt' | 'writesSince'>
   /** The run's `claude --version` reads (`createVersionReads`): `last` is the launch gate's answer
    *  (undefined before any read: then `read` runs it once); `readAsync` is the non-blocking probe
@@ -64,6 +71,8 @@ export interface SendWiring {
   /** The phone's door: a text the screen has no room for is `input_no_room` and nothing is
    *  written; else the one core, which skips only the `Scripted` check. */
   sendFromPhone(terminalId: string, text: string): Promise<PhoneSendResult>
+  /** The phone's Stop: one guarded Esc into a `Working` card's terminal (`stopTurn.ts`). */
+  stopFromPhone(terminalId: string): Promise<StopResult>
   /** App quit: every send in flight settles `session_not_live`; no more writes. */
   dispose(): void
 }
@@ -170,6 +179,15 @@ export function createSendWiring(deps: SendWiringDeps): SendWiring {
     log: deps.log
   })
 
+  const turn = createStopTurn({
+    card,
+    readScreen,
+    lastOperatorWriteAt: (terminalId) => deps.operatorInput.lastWriteAt(terminalId),
+    input: (terminalId, data) => deps.terminals()?.input?.(terminalId, data, 'phone') ?? false,
+    now: deps.timers.now,
+    log: deps.log
+  })
+
   /** False only when the screen says `text` will not fit. A read that fails is true: the core
    *  reads again and refuses on its own. */
   async function hasRoom(terminalId: string, text: string): Promise<boolean> {
@@ -190,6 +208,7 @@ export function createSendWiring(deps: SendWiringDeps): SendWiring {
       deps.log(`[claude-watcher][send] code=input_no_room session=${terminalId}`)
       return { ok: false, code: 'input_no_room' }
     },
+    stopFromPhone: turn.stop,
     sendToSession: (sessionId, text) => {
       const terminalId = deps.hub()?.terminalIdFor(sessionId) ?? null
       if (terminalId === null) return Promise.resolve({ ok: false, code: 'session_not_found' })

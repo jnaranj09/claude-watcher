@@ -185,8 +185,8 @@ export interface TerminalManager {
    *  is never read as an approval or interrupt key, nor as an operator write. False for an unknown
    *  or ended terminal, or a write that failed. NEVER log `data`. */
   writeSend(terminalId: string, data: string): boolean
-  /** The guarded send's screen read: once the terminal's mirror has parsed every chunk written
-   *  before this call, `cb(mirror.readScreen())`. `cb(null)` for an unknown or ended terminal (a
+  /** The screen read of the guarded send and the phone's Stop: once the terminal's mirror has
+   *  parsed every chunk written before this call, `cb(mirror.readScreen())`. `cb(null)` for an unknown or ended terminal (a
    *  mirror disposed while it waited answers null too). The caller decides and writes inside `cb`,
    *  with no await between the read and the write. */
   readScreen(terminalId: string, cb: (screen: ScreenRead | null) => void): void

@@ -18,6 +18,8 @@ import { sessionsTagCommand } from './sessionsTag'
 import { pastTagCommand } from './pastTag'
 import { chatPageCommand } from './chatPage'
 import { chatItemCommand } from './chatItem'
+import { chatSendCommand } from './chatSend'
+import { chatStopCommand } from './chatStop'
 
 export const remoteCommands: readonly AnyApiCommand[] = [
   sessionsListCommand,
@@ -35,5 +37,7 @@ export const remoteCommands: readonly AnyApiCommand[] = [
   sessionsTagCommand,
   pastTagCommand,
   chatPageCommand,
-  chatItemCommand
+  chatItemCommand,
+  chatSendCommand,
+  chatStopCommand
 ]
