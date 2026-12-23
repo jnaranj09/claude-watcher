@@ -177,18 +177,19 @@ export interface TerminalManager {
    *  snapshot, then every later chunk once. It reads output only: the caller routes its input. An
    *  unknown terminal closes the sink and returns false. */
   attachSink(terminalId: string, sink: Sink): boolean
-  /** Type into a LIVE terminal from a sink that has no port of its own (the phone's `input` frame):
-   *  the same input path a window's keystrokes take, so the observer (`onInput`) sees it labelled
-   *  with `source`. False for an unknown terminal (nothing is written). NEVER log `data`. */
+  /** Type into a LIVE terminal from a caller that has no port of its own (the phone's `input`
+   *  frame, and the Esc of the phone's Stop): the same input path a window's keystrokes take, so
+   *  the observer (`onInput`) sees it labelled with `source`. False for an unknown terminal
+   *  (nothing is written). NEVER log `data`. */
   input(terminalId: string, data: string, source: InputSource): boolean
   /** The guarded send's writer: `data` goes to the pty WITHOUT the `onInput` observer, so its Enter
    *  is never read as an approval or interrupt key, nor as an operator write. False for an unknown
    *  or ended terminal, or a write that failed. NEVER log `data`. */
   writeSend(terminalId: string, data: string): boolean
   /** The screen read of the guarded send and the phone's Stop: once the terminal's mirror has
-   *  parsed every chunk written before this call, `cb(mirror.readScreen())`. `cb(null)` for an unknown or ended terminal (a
-   *  mirror disposed while it waited answers null too). The caller decides and writes inside `cb`,
-   *  with no await between the read and the write. */
+   *  parsed every chunk written before this call, `cb(mirror.readScreen())`. `cb(null)` for an
+   *  unknown or ended terminal (a mirror disposed while it waited answers null too). The caller
+   *  decides and writes inside `cb`, with no await between the read and the write. */
   readScreen(terminalId: string, cb: (screen: ScreenRead | null) => void): void
   /** Give every remote sink of the terminal whose socket has drained below the low mark a fresh
    *  snapshot (`code=remote_sink_resync`). The remote server calls it while a sink is stalled: a

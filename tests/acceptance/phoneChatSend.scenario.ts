@@ -3,8 +3,7 @@
 // over the real terminal manager, screen mirror and hub. A card that is not `Scripted` takes the
 // line, and claude gets it once. `claude` is a stand-in here: it draws the input box, and writes
 // down each line it is sent.
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test as base, expect } from '../e2e/fixtures'
 import { hookCommon, postHook } from '../e2e/support/hookPost'
@@ -25,7 +24,8 @@ function draw() {
   const rule = '─'.repeat(process.stdout.columns)
   const shown = box === '' ? '\\x1b[2mTry "fix the test"\\x1b[22m' : box
   process.stdout.write(
-    '\\x1b[2J\\x1b[H' + rule + '\\r\\n❯ ' + shown + '\\r\\n' + rule + '\\x1b[2;' + (3 + box.length) + 'H'
+    '\\x1b[2J\\x1b[H' + rule + '\\r\\n❯ ' + shown + '\\r\\n' + rule +
+      '\\x1b[2;' + (3 + box.length) + 'H'
   )
 }
 process.stdin.setRawMode(true)
@@ -46,19 +46,14 @@ draw()
 /** What the stand-in was sent, one line per Enter. */
 const linesIn = (file: string): string => (existsSync(file) ? readFileSync(file, 'utf8') : '')
 
+/** Where the stand-in writes, in the test's own data folder. */
+const receivedIn = (dataDir: string): string => path.join(dataDir, 'received.log')
+
 const test = base.extend<{ received: string }>({
-  // eslint-disable-next-line no-empty-pattern -- Playwright requires the destructured fixtures arg
-  received: async ({}, provide) => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'cw-fake-claude-'))
-    try {
-      await provide(path.join(dir, 'received.log'))
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
-  },
-  appEnv: async ({ appEnv, received }, provide) => {
-    const bin = path.join(path.dirname(received), 'claude')
-    writeFileSync(bin, fakeClaude(received))
+  received: async ({ appEnv }, provide) => provide(receivedIn(appEnv.dataDir)),
+  appEnv: async ({ appEnv }, provide) => {
+    const bin = path.join(appEnv.dataDir, 'claude')
+    writeFileSync(bin, fakeClaude(receivedIn(appEnv.dataDir)))
     chmodSync(bin, 0o755)
     appEnv.env.CLAUDE_WATCHER_CLAUDE_BIN = bin
     await provide(appEnv)
