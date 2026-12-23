@@ -14,7 +14,7 @@
 // one was there (or a session was held). While left, `chat.changed` and reconnect ask nothing and a
 // pending `stale` is dropped (`markLeft`); a card for the terminal coming back ends it, and the
 // session-id rule decides. The board emptied on `connecting` is no delta: it never starts "left".
-// A live view's new items also go to its message box (`useChatInputStore.itemsChanged`).
+// Each newest page a live view lands also goes to its message box (`useChatInputStore.pageLanded`).
 // The board is read from its store, not from the frames, so the order of `bindBoard` and
 // `bindChat` does not matter.
 import type { Client } from '../connection/client'
@@ -81,6 +81,13 @@ export function bindChat(client: Pick<Client, 'onFrame'>): () => void {
     }
   })
 
+  function handLanded(entry: ChatEntry, before: ChatEntry | undefined): void {
+    if (entry.target.kind !== 'live' || entry.sessionId === null) return
+    if (entry.landed === (before?.landed ?? 0)) return
+    const { items, sessionId, queued = [] } = entry
+    useChatInputStore.getState().pageLanded(entry.target.terminalId, { items, queued, sessionId })
+  }
+
   const offChat = useChatStore.subscribe((s, prev) => {
     for (const key of asked.keys()) if (s.entries[key] === undefined) asked.delete(key)
     for (const key of present.keys()) if (s.entries[key] === undefined) present.delete(key)
@@ -89,8 +96,7 @@ export function bindChat(client: Pick<Client, 'onFrame'>): () => void {
       if (entry.target.kind === 'live' && !present.has(key))
         present.set(key, hasCard(entry.target.terminalId))
       if (entry.sessionId !== prev.entries[key]?.sessionId) checkSession(key, entry)
-      if (entry.target.kind === 'live' && entry.items !== prev.entries[key]?.items)
-        useChatInputStore.getState().itemsChanged(entry.target.terminalId, entry.items)
+      handLanded(entry, prev.entries[key])
     }
   })
 

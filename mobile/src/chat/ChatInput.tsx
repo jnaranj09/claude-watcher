@@ -82,7 +82,7 @@ export function ChatInput({
   )
   const entry = useChatInputStore((s) => s.entries[terminalId])
   const text = entry?.text ?? ''
-  const sending = entry?.phase.kind === 'sending'
+  const sending = entry?.pending.some((m) => m.state.kind === 'sending') ?? false
   const problem = textProblem(text)
 
   return (

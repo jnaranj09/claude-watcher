@@ -18,6 +18,7 @@ import { releasePickedCopy } from './src/connection/files'
 import { loadSaved, savedDisk, writeSaved } from './src/connection/savedFiles'
 import { useConnectionStore } from './src/connection/state'
 import { clearPairing, loadPairing } from './src/connection/tokenStore'
+import { bindActivity } from './src/chat/activityStore'
 import { bindChat } from './src/chat/chatBinding'
 import { bindBoard } from './src/screens/boardBinding'
 import { ClientProvider } from './src/screens/ClientContext'
@@ -74,6 +75,7 @@ export function App(): React.JSX.Element {
     void takeShares(filesNative)
     const unbind = bindBoard(client)
     const unbindChat = bindChat(client)
+    const unbindActivity = bindActivity(client)
     void loadPairing().then((pairing) => {
       if (pairing === null) client.disconnect()
       else {
@@ -100,6 +102,7 @@ export function App(): React.JSX.Element {
       stopPersist()
       unbind()
       unbindChat()
+      unbindActivity()
       unwatchShare()
       appState.remove()
       link.remove()

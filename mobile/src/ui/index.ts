@@ -1,5 +1,7 @@
 // The primitives (spec §9): screens compose these and never style a control themselves
 // (mobile-design.md). `touchTarget.test.tsx` renders every component exported here.
+export { ActionButton } from './ActionButton'
+export { ActivityDots } from './ActivityDots'
 export { Banner } from './Banner'
 export { Button } from './Button'
 export { CheckRow } from './CheckRow'
@@ -13,6 +15,7 @@ export { EmptyState } from './EmptyState'
 export { IconButton } from './IconButton'
 export { KeyButton } from './KeyButton'
 export { ListItem } from './ListItem'
+export { MessageBox } from './MessageBox'
 export { NeedsCard } from './NeedsCard'
 export { PhotoTile } from './PhotoTile'
 export { ProgressBar } from './ProgressBar'

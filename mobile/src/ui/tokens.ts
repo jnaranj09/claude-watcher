@@ -148,7 +148,13 @@ export const size = {
    *  `hitSlop` grows its touch area to `touch.min`. */
   compact: 32,
   /** A small icon beside a word (a `SegmentedButton` tab, the chat toolbar's Copy). */
-  iconSmall: 18
+  iconSmall: 18,
+  /** The drawn circle of an `ActionButton`; its pressable is `touch.min`. */
+  action: 36,
+  /** The icon inside it. */
+  actionIcon: 20,
+  /** Between two of claude's activity dots. */
+  dotGap: 6
 } as const
 
 /** M3 window size classes: a window narrower than `mediumMin` dp is compact (a phone held upright). */
@@ -215,6 +221,14 @@ export const motion = {
   /** The shortest time a pull shows `Refreshing`, in ms: one full spin, so an instant answer
    *  still reads as a refresh. A slower answer ends it when it lands. */
   refreshMin: 900,
+  /** One cycle of the activity dots' jump, in ms. */
+  dotCycle: 1200,
+  /** How high an activity dot jumps. */
+  dotRise: 6,
+  /** How much later each dot jumps than the one before it, in ms. */
+  dotStagger: 150,
+  /** A moving dot's opacity at rest; 1 at the top of the jump. */
+  dotLow: 0.5,
   resyncTimeout: RPC_TIMEOUT_MS
 } as const
 

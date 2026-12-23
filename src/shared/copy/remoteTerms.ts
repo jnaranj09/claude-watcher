@@ -266,5 +266,16 @@ export const REMOTE_TERMS = {
   stopMenuOpen: 'Could not stop Claude from Chat. Stop it in Terminal.',
   stopFailed: 'Could not stop Claude.',
   stopFailedRetry: 'Could not stop Claude. Try again.',
-  stoppedNextStarted: 'Stopped. Claude started your next message.'
+  stoppedNextStarted: 'Stopped. Claude started your next message.',
+
+  // ---- The pending message and the dots (spec 2026-12-23-phone-chat-composer `### Texts`,
+  // `## Copy`). -----------------------------------------------------------------------------------
+  sendingMessage: 'Sending',
+  queued: 'Queued',
+  notSent: 'Not sent',
+  mayHaveArrived: 'No answer. It may have arrived.',
+  tapToEdit: 'Tap the message to edit it.',
+  /** The dots' TalkBack name. */
+  claudeWorking: 'Claude is working.',
+  nothingNewFor: (time: string): string => `Nothing new for ${time}`
 } as const
