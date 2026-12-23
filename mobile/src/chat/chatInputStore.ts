@@ -9,15 +9,14 @@ import { SendTextSchema } from '@shared/schemas/send'
 import type { Client } from '../connection/client'
 import { RpcError, type RpcFailureCode } from '../connection/rpc'
 import { selectByTerminal, useBoardStore } from '../screens/boardStore'
-import { chatKey, useChatStore } from './chatStore'
+import { chatKey, useChatStore, type ChatEntry } from './chatStore'
 
 export type InputPhase =
   | { kind: 'idle' }
   | { kind: 'sending'; text: string }
-  /** `working`: the card was Working at the tap. `after`: the id then of the newest item that is
-   *  not a `tools` one. A `tools` item takes the id of its newest call, so it changes while claude
-   *  works, and an `after` no longer held would count older items as newer. */
-  | { kind: 'sent'; text: string; working: boolean; after: string | null }
+  /** `working`: the card was Working at the tap. `after`: the baseline, see `baseline`; only items
+   *  newer than it can be the sent message. */
+  | { kind: 'sent'; text: string; working: boolean; after: string | null | undefined }
   | { kind: 'refused'; code: RpcFailureCode }
   /** No answer: the desktop may or may not have the message. */
   | { kind: 'unknown' }
@@ -41,8 +40,20 @@ interface ChatInputStore {
 
 const NEW_ENTRY: InputEntry = { text: '', phase: { kind: 'idle' } }
 
-const liveItems = (terminalId: string): readonly ChatItem[] =>
-  useChatStore.getState().entries[chatKey({ kind: 'live', terminalId })]?.items ?? []
+const liveChat = (terminalId: string): ChatEntry | undefined =>
+  useChatStore.getState().entries[chatKey({ kind: 'live', terminalId })]
+
+const liveItems = (terminalId: string): readonly ChatItem[] => liveChat(terminalId)?.items ?? []
+
+/** The id of the newest item that is not a `tools` one (a `tools` item takes the id of its newest
+ *  call, so it changes while claude works, and an id no longer held would count older items as
+ *  newer), or null for an empty conversation. Undefined while no page has landed: the history is
+ *  unknown, so the first page sets the baseline and only later items can end `sent`. */
+function baseline(terminalId: string): string | null | undefined {
+  const chat = liveChat(terminalId)
+  if (chat === undefined || chat.sessionId === null) return undefined
+  return chat.items.findLast((i) => i.kind !== 'tools')?.id ?? null
+}
 
 const collapsed = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
@@ -86,7 +97,7 @@ export const useChatInputStore = create<ChatInputStore>((set, get) => {
       const sending: InputPhase = { kind: 'sending', text }
       const working =
         selectByTerminal(useBoardStore.getState().sessions, terminalId)?.status === 'Working'
-      const after = liveItems(terminalId).findLast((i) => i.kind !== 'tools')?.id ?? null
+      const after = baseline(terminalId)
       put(terminalId, { text, phase: sending })
 
       // The entry while it still waits for THIS request: a dropped one takes no answer.
@@ -105,7 +116,13 @@ export const useChatInputStore = create<ChatInputStore>((set, get) => {
       if (held === undefined) return
       put(terminalId, {
         text: held.text === text ? '' : held.text,
-        phase: { kind: 'sent', text, working, after }
+        // Nothing loaded at the tap: a page that landed while sending is the baseline.
+        phase: {
+          kind: 'sent',
+          text,
+          working,
+          after: after === undefined ? baseline(terminalId) : after
+        }
       })
       // The conversation may have the message already.
       get().itemsChanged(terminalId, liveItems(terminalId))
@@ -113,7 +130,10 @@ export const useChatInputStore = create<ChatInputStore>((set, get) => {
     itemsChanged: (terminalId, items) => {
       const entry = get().entries[terminalId]
       if (entry?.phase.kind !== 'sent') return
-      if (shows(items, entry.phase.text, entry.phase.after))
+      const { after } = entry.phase
+      if (after === undefined) {
+        put(terminalId, { ...entry, phase: { ...entry.phase, after: baseline(terminalId) } })
+      } else if (shows(items, entry.phase.text, after))
         put(terminalId, { ...entry, phase: { kind: 'idle' } })
     },
     snapshot: (terminalIds) =>

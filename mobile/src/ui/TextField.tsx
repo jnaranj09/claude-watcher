@@ -1,6 +1,9 @@
 // An outlined M3 text field: a label above, a 56 dp field, helper or error text below. With
-// `maxRows` the field wraps, grows to that many rows, then scrolls. The label is also the TalkBack
+// `maxRows` the field wraps, grows to that many rows (and no higher than `maxHeight`), then
+// scrolls; a row is as high as the platform lays out a hidden line of the same type, since Android
+// does not scale large text linearly. The label is also the TalkBack
 // name. Never a bare `TextInput` in a screen (mobile-design.md).
+import { useEffect, useState } from 'react'
 import { TextInput, useWindowDimensions, View } from 'react-native'
 import { Text } from './Text'
 import { useColors } from './theme'
@@ -17,6 +20,10 @@ export interface TextFieldProps {
   autoFocus?: boolean
   /** Wrap and grow to this many rows; the keyboard's action key then types a line break. */
   maxRows?: number
+  /** With `maxRows`: a second limit on the height. One row always shows. */
+  maxHeight?: number
+  /** With `maxRows`: the height of the field with one row, for what stands beside it. */
+  onOneRowHeight?: (height: number) => void
   testID?: string
 }
 
@@ -30,17 +37,24 @@ export function TextField({
   disabled = false,
   autoFocus = false,
   maxRows,
+  maxHeight = Infinity,
+  onOneRowHeight,
   testID
 }: TextFieldProps): React.JSX.Element {
   const c = useColors()
   const { fontScale } = useWindowDimensions()
+  const [measured, setMeasured] = useState<number | null>(null)
+  // The estimate holds only until the hidden line is laid out.
+  const row = measured ?? type.bodyLarge.lineHeight * fontScale
+  const frame = 2 * space.lg + 2 * (error === undefined ? size.hairline : size.outlineFocus)
+  const oneRow = Math.max(size.field, row + frame)
+  useEffect(() => onOneRowHeight?.(oneRow), [oneRow, onOneRowHeight])
   const rows =
     maxRows === undefined
       ? null
       : {
           paddingVertical: space.lg,
-          // Text grows with the system font size, so the rows do too.
-          maxHeight: maxRows * type.bodyLarge.lineHeight * fontScale + space.lg + space.lg
+          maxHeight: Math.max(oneRow, Math.min(maxRows * row + frame, maxHeight))
         }
   const note = error ?? helper
   return (
@@ -48,6 +62,18 @@ export function TextField({
       <Text variant="labelMedium" tone={error === undefined ? 'onVar' : 'error'}>
         {label}
       </Text>
+      {rows === null ? null : (
+        <View
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={{ position: 'absolute', opacity: 0 }}
+        >
+          <Text variant="bodyLarge" onLayout={(e) => setMeasured(e.nativeEvent.layout.height)}>
+            {' '}
+          </Text>
+        </View>
+      )}
       <TextInput
         accessibilityLabel={label}
         value={value}

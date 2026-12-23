@@ -9,7 +9,7 @@ import { INITIAL_CONNECTION, useConnectionStore } from '../connection/state'
 import { WORDS } from '../copy'
 import { useBoardStore } from '../screens/boardStore'
 import { ClientProvider } from '../screens/ClientContext'
-import { STOP_BUSY_MS, StopButton } from './StopButton'
+import { STOP_ARM_MS, STOP_BUSY_MS, StopButton } from './StopButton'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const T = 't1'
@@ -175,6 +175,40 @@ describe('StopButton', () => {
     await press(t)
     await act(async () => first.fail('internal'))
     expect(onResult).not.toHaveBeenCalled()
+  })
+
+  it('an older ok that lands after a second tap changes nothing', async () => {
+    const t = await render()
+    await press(t)
+    const first = answer
+    await pass(STOP_BUSY_MS)
+    await press(t)
+    await act(async () => first.ok())
+    expect(onResult).not.toHaveBeenCalled()
+    expect(busy(t)).toBe(true)
+  })
+
+  it('does nothing for 600 ms after it appears because the card turned Working, and looks normal', async () => {
+    expect(STOP_ARM_MS).toBe(600)
+    board('NeedsPermission')
+    const t = await render()
+    board('Working')
+    await press(t)
+    await pass(STOP_ARM_MS - 1)
+    await press(t)
+    expect(request).not.toHaveBeenCalled()
+    expect(onStop).not.toHaveBeenCalled()
+    expect(busy(t)).toBe(false)
+    expect(stops(t)[0]?.props.accessibilityState).not.toMatchObject({ disabled: true })
+    await pass(1)
+    await press(t)
+    expect(request).toHaveBeenCalledTimes(1)
+  })
+
+  it('on a screen opened while the card is Working it works at once', async () => {
+    const t = await render()
+    await press(t)
+    expect(request).toHaveBeenCalledTimes(1)
   })
 
   it('unmounted: the timer is cleared and nothing is said', async () => {

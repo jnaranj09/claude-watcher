@@ -1,6 +1,6 @@
 ---
 flow: phone-chat-send
-checked: 2026-12-22 — Stop now writes its Esc only over claude's own input box (said in the intro; diagram unchanged); earlier, the box's text is also dropped when the terminal is gone; new: the phone's Chat Send and Stop (ADR 0006, spec F22)
+checked: 2026-12-22 — the phone: `Stop` waits 600 ms after the card turns Working, the field's height is capped by the layer, and a send with no page loaded takes its baseline from the first one (node rows; diagram unchanged); Stop now writes its Esc only over claude's own input box (said in the intro; diagram unchanged); earlier, the box's text is also dropped when the terminal is gone; new: the phone's Chat Send and Stop (ADR 0006, spec F22)
 covers:
   - mobile/src/chat/ChatLayer.tsx
   - mobile/src/chat/ChatInput.tsx
@@ -55,7 +55,7 @@ flowchart LR
 | layer   | the opaque layer of Chat mode, top to bottom                          | `mobile/src/chat/ChatLayer.tsx:ChatLayer`              |
 | room    | how much of the layer the keyboard covers, as padding inside it       | `mobile/src/chat/useKeyboardRoom.ts:useKeyboardRoom`   |
 | box     | `Message` and `Send`; why a text cannot go from Chat                  | `mobile/src/chat/ChatInput.tsx:ChatInput`              |
-| button  | `Stop`, while connected and `Working`; busy for up to 2 s             | `mobile/src/chat/StopButton.tsx:StopButton`            |
+| button  | `Stop` while `Working`; deaf for 600 ms as it appears, busy up to 2 s | `mobile/src/chat/StopButton.tsx:StopButton`            |
 | notice  | the one result shown: a failure, `Sent.`, or the next-message line    | `mobile/src/chat/ChatNotice.tsx:useChatNotice`         |
 | store   | per terminal, the text and where its Send stands; in memory only      | `mobile/src/chat/chatInputStore.ts:useChatInputStore`  |
 | send    | strict body, then the phone's door                                    | `src/main/remote/commands/chatSend.ts:chatSendCommand` |

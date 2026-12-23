@@ -76,8 +76,8 @@ describe('ChatInput', () => {
     expect(fields(t)[0]?.props.accessibilityLabel).toBe(WORDS.message)
     expect(fields(t)[0]?.props.multiline).toBe(true)
     const style = fields(t)[0]?.props.style as { maxHeight: number }
-    // 4 rows of 24 and 16 above and below.
-    expect(style.maxHeight).toBe(128)
+    // 4 rows of 24, 16 above and below, and the border.
+    expect(style.maxHeight).toBe(130)
     expect(sendButton(t)).toBeDefined()
   })
 
@@ -143,6 +143,17 @@ describe('ChatInput', () => {
     type(t, '!ls -a')
     expect(textIn(t.root)).not.toContain(WORDS.couldNotCopy)
     expect(textIn(t.root)).toContain(WORDS.sendInTerminal)
+  })
+
+  it('Send is centred on a one-row field of the height the platform gives it', async () => {
+    const t = await render()
+    const probe = t.root.find((n) => String(n.type) === 'Text' && n.props.onLayout !== undefined)
+    act(() =>
+      (probe.props.onLayout as (e: unknown) => void)({ nativeEvent: { layout: { height: 40 } } })
+    )
+    const box = t.root.find((n) => n.props.testID === 'chat-send-box' && typeof n.type === 'string')
+    // 40 of text, 16 above and below, and the border.
+    expect(box.props.style).toEqual({ height: 74, justifyContent: 'center' })
   })
 
   it('the problem line is under the whole row, so Send stays level with the field', async () => {

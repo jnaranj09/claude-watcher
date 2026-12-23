@@ -54,12 +54,19 @@ const textNow = (): string | undefined => store().entries[T]?.text
 const phaseNow = (): InputPhase | undefined => store().entries[T]?.phase
 const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 0))
 
+/** A page landed: it names the session and gives its items. */
 const showItems = (items: ChatItem[]): void =>
   useChatStore.setState((s) => {
     const entry = s.entries[KEY]
     if (entry === undefined) throw new Error('no chat entry')
-    return { entries: { ...s.entries, [KEY]: { ...entry, items } } }
+    return { entries: { ...s.entries, [KEY]: { ...entry, sessionId: 's1', items } } }
   })
+
+/** The view opened anew, its first page still on the way. */
+function unload(): void {
+  useChatStore.getState().close(KEY)
+  useChatStore.getState().open(KEY, { kind: 'live', terminalId: T }, client)
+}
 
 /** Types `text` and taps Send; the request stays open. */
 function tap(text: string): void {
@@ -87,6 +94,7 @@ beforeEach(() => {
   unbind = [bindBoard(client), bindChat(client)]
   emit({ type: 'state.snapshot', sessions: [card] })
   useChatStore.getState().open(KEY, { kind: 'live', terminalId: T }, client)
+  showItems([]) // the conversation is loaded, and empty
 })
 
 afterEach(() => unbind.forEach((off) => off()))
@@ -267,6 +275,46 @@ describe('M1: the sent line', () => {
     await answerOk()
     showItems([prompt('p9', 'fix it')])
     expect(phaseNow()).toEqual({ kind: 'idle' })
+  })
+})
+
+describe('M1: sent with no page loaded at the tap', () => {
+  const old: ChatItem[] = [prompt('p1', 'continue'), { kind: 'interrupted', id: 'i1' }]
+
+  it.each<[string, () => Promise<void>]>([
+    [
+      'after the ok',
+      async () => {
+        await answerOk()
+        showItems(old)
+      }
+    ],
+    [
+      'before the ok',
+      async () => {
+        showItems(old)
+        await answerOk()
+      }
+    ]
+  ])(
+    'the first page, landing %s, is the baseline: an old prompt with the same text does not end Sent.',
+    async (_when, land) => {
+      unload()
+      tap('continue')
+      await land()
+      expect(phaseNow()?.kind).toBe('sent')
+      showItems([...old, prompt('p2', 'continue')])
+      expect(phaseNow()).toEqual({ kind: 'idle' })
+    }
+  )
+
+  it('a view opened anew, with no page yet, sets no baseline', async () => {
+    unload()
+    tap('continue')
+    await answerOk()
+    unload()
+    showItems(old)
+    expect(phaseNow()?.kind).toBe('sent')
   })
 })
 

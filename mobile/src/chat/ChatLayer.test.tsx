@@ -300,6 +300,18 @@ describe('ChatLayer parts', () => {
   })
 })
 
+describe('ChatLayer field height', () => {
+  it('the message field takes at most a third of what the keyboard leaves', async () => {
+    const t = await render()
+    const body = host(t, 'chat-body')[0] as ReactTestInstance
+    act(() =>
+      (body.props.onLayout as (e: unknown) => void)({ nativeEvent: { layout: { height: 270 } } })
+    )
+    const field = t.root.find((n) => String(n.type) === 'TextInput')
+    expect((field.props.style as { maxHeight: number }).maxHeight).toBe(90)
+  })
+})
+
 describe('ChatLayer keyboard room', () => {
   const layerOf = (t: ReactTestRenderer): ReactTestInstance =>
     host(t, 'chat-layer')[0] as ReactTestInstance

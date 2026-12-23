@@ -4,7 +4,7 @@
 // the keyboard, as padding inside itself (`useKeyboardRoom`), so nothing under it changes size (I20,
 // R8). With the keyboard open an Idle status row,
 // which has nothing to act on, gives up its height.
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import type { ChatTarget } from '@shared/remote/chat'
 import { useConnectionStore } from '../connection/state'
@@ -38,6 +38,8 @@ export function ChatLayer({
   const idle = useBoardStore((s) => selectByTerminal(s.sessions, terminalId)?.column === 'idle')
   const rowHidden = useKeyboardOpen() && connected && idle
   const { ref, onLayout, room } = useKeyboardRoom()
+  /** What the keyboard leaves of the layer. */
+  const [bodyHeight, setBodyHeight] = useState<number | null>(null)
 
   return (
     <View
@@ -54,8 +56,12 @@ export function ChatLayer({
         backgroundColor: c.bg
       }}
     >
-      {/* The notice's share of the height is of what the keyboard leaves. */}
-      <View style={{ flex: 1 }}>
+      {/* The notice's and the field's share of the height is a third of what the keyboard leaves. */}
+      <View
+        testID="chat-body"
+        style={{ flex: 1 }}
+        onLayout={(e) => setBodyHeight(e.nativeEvent.layout.height)}
+      >
         <ChatView target={target} />
         <ChatNotice notice={notice} onTerminal={onTerminal} />
         {exitPanel ?? (
@@ -64,7 +70,11 @@ export function ChatLayer({
               {rowHidden ? null : <ChatStatusRow terminalId={terminalId} onTerminal={onTerminal} />}
               <StopButton terminalId={terminalId} onStop={onStop} onResult={onStopResult} />
             </View>
-            <ChatInput terminalId={terminalId} onTerminal={onTerminal} />
+            <ChatInput
+              terminalId={terminalId}
+              onTerminal={onTerminal}
+              maxFieldHeight={bodyHeight === null ? undefined : bodyHeight / 3}
+            />
           </>
         )}
       </View>

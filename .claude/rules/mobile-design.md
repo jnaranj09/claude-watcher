@@ -118,6 +118,12 @@ control; a screen composes them and lays them out with `View`.
     decides both (ADR 0006). The Chat keyboard never resizes the terminal underneath. The text leaves the box only when main says it was sent. While
     the card is `NeedsPermission` the box is not drawn and `Answer Claude first.` shows. Sensor:
     `mobile/src/chat/chatInputStore.invariant.test.ts`.
+  - `Stop` appears where the row's `Terminal` was: for `STOP_ARM_MS` after the card turns Working on
+    this screen a press does nothing, and it looks as usual. Sensor: `mobile/src/chat/StopButton.test.tsx`.
+  - The `Message` field grows to 4 rows and to at most a third of what the keyboard leaves of the
+    layer; a row's height comes from the platform's layout, never `lineHeight * fontScale`, and Send is
+    centred on a one-row field. Sensor: `mobile/src/ui/TextField.maxRows.test.tsx`,
+    `mobile/src/chat/ChatLayer.test.tsx`, `mobile/src/chat/ChatInput.test.tsx`.
   - The Chat layer makes its own room for the keyboard (`useKeyboardRoom`); the screen's
     `KeyboardAvoidingView` is off in Chat. Sharing a file to the app opens that terminal in Terminal
     mode, where the compose box is. Sensor: `mobile/src/screens/TerminalScreen.chatKeyboard.test.tsx`,

@@ -2,7 +2,9 @@
 // while connected and the card is `Working`; main decides the rest. Busy from the tap until the card
 // leaves Working, or `STOP_BUSY_MS` when it stays. An ok Stop still Working after that means claude
 // started the next queued message. Keep it mounted while the row is hidden: it owns the timer.
-import { useEffect, useRef, useState } from 'react'
+// It appears where the status row's `Terminal` was, so for `STOP_ARM_MS` after the card turns
+// Working on this screen a press does nothing: a tap meant for `Terminal` must not stop claude.
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { WORDS } from '../copy'
 import { RpcError } from '../connection/rpc'
@@ -16,6 +18,7 @@ import { stopLine } from './chatInputLines'
 import type { Notice } from './ChatNotice'
 
 export const STOP_BUSY_MS = 2000
+export const STOP_ARM_MS = 600
 
 export interface StopButtonProps {
   terminalId: string
@@ -41,6 +44,13 @@ export function StopButton({
   )
   const [busy, setBusy] = useState(false)
   if (busy && !working) setBusy(false)
+  /** When a press starts to count. A screen opened on a Working card never waits. */
+  const armedAt = useRef(0)
+  const wasWorking = useRef(working)
+  useLayoutEffect(() => {
+    if (working && !wasWorking.current) armedAt.current = Date.now() + STOP_ARM_MS
+    wasWorking.current = working
+  }, [working])
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   /** The last tap; an answer of an older one, or one that lands after unmount, says nothing. */
   const tap = useRef(0)
@@ -53,6 +63,7 @@ export function StopButton({
   )
 
   const stop = async (): Promise<void> => {
+    if (Date.now() < armedAt.current) return
     const mine = ++tap.current
     setBusy(true)
     onStop()

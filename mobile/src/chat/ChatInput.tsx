@@ -13,7 +13,7 @@ import { Button } from '../ui/Button'
 import { Text } from '../ui/Text'
 import { TextField } from '../ui/TextField'
 import { useColors } from '../ui/theme'
-import { space } from '../ui/tokens'
+import { size, space } from '../ui/tokens'
 import { textProblem } from './chatInputLines'
 import { useChatInputStore } from './chatInputStore'
 import { CopyButton } from './CopyButton'
@@ -25,6 +25,8 @@ export interface ChatInputProps {
   terminalId: string
   /** `Terminal` under a text Chat cannot send. */
   onTerminal: () => void
+  /** The most the field may take, so that what stands under it stays above the keyboard. */
+  maxFieldHeight?: number | undefined
 }
 
 function TextProblem({
@@ -66,7 +68,12 @@ function TextProblem({
   )
 }
 
-export function ChatInput({ terminalId, onTerminal }: ChatInputProps): React.JSX.Element {
+export function ChatInput({
+  terminalId,
+  onTerminal,
+  maxFieldHeight
+}: ChatInputProps): React.JSX.Element {
+  const [rowHeight, setRowHeight] = useState<number>(size.field)
   const c = useColors()
   const client = useClient()
   const connected = useConnectionStore((s) => s.state === 'connected')
@@ -102,11 +109,13 @@ export function ChatInput({ terminalId, onTerminal }: ChatInputProps): React.JSX
                 label={WORDS.message}
                 value={text}
                 maxRows={MAX_ROWS}
+                {...(maxFieldHeight === undefined ? {} : { maxHeight: maxFieldHeight })}
+                onOneRowHeight={setRowHeight}
                 onChangeText={(typed) => useChatInputStore.getState().setText(terminalId, typed)}
               />
             </View>
             {/* Centres Send on a one-row field; on a taller one it stays by the last row. */}
-            <View style={{ paddingBottom: space.xs }}>
+            <View testID="chat-send-box" style={{ height: rowHeight, justifyContent: 'center' }}>
               <Button
                 label={WORDS.send}
                 busy={sending}
