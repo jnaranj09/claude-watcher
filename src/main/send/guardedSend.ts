@@ -1,12 +1,13 @@
 // The guarded send core (spec 2026-12-21 "The guarded send core", machine M1): the one owner of
-// "type a message into a scripted card". It pastes only into a visibly empty input box, and
-// presses Enter only when the box shows exactly the sent text, with no operator write since the
-// paste (the model that passed: SendGuard4, `shown = 2` and the sticky `opSinceP1`). A wrong Enter
+// "type a message into a card". Its default door takes a `Scripted` card only; the paired phone's
+// door (ADR 0006) skips that one check and no other. It pastes only into a visibly empty input
+// box, and presses Enter only when the box shows exactly the sent text, with no operator write
+// since the paste (the model that passed: SendGuard4, `shown = 2` and the sticky `opSinceP1`). A wrong Enter
 // can approve a permission dialog or submit the operator's draft, so every unknown refuses.
 //
 // Each screen read and the write it decides happen in ONE `readScreen` callback, with no await
-// between them. Built once in main's wiring; the API command and the MCP tool share it, so the
-// per-terminal in-flight entry stops two sends into one pty.
+// between them. Built once in main's wiring; the API command, the MCP tool and the phone share it,
+// so the per-terminal in-flight entry stops two sends into one pty.
 import {
   SEND_CONFIRM_MS,
   SEND_CONFIRM_POLL_MS,
@@ -30,6 +31,10 @@ export type SendRefusal =
 
 export type SendResult = { ok: true } | { ok: false; code: SendRefusal }
 
+/** Who asks. `scripted` (API, MCP) takes only a `Scripted` card; `operator` (the paired phone,
+ *  ADR 0006) takes any card. */
+export type SendDoor = 'scripted' | 'operator'
+
 /** Whether a caller may send again after each refusal: the one owner of the retry class. The
  *  API's `sessions.send` description and the MCP tool's lines are built from it. Not retryable:
  *  the card never takes text (`session_not_scripted`), the install is not tested
@@ -46,8 +51,8 @@ export const SEND_RETRYABLE: Readonly<Record<SendRefusal, boolean>> = {
   send_left_in_box: false
 }
 
-/** What both doors hand the core: main's adapter from session id to terminal (`sendWiring.ts`);
- *  an id bound to no terminal is `session_not_found`. */
+/** What the API and the MCP tool hand the core: main's adapter from session id to terminal
+ *  (`sendWiring.ts`); an id bound to no terminal is `session_not_found`. */
 export type SendToSession = (
   targetSessionId: string,
   text: string
@@ -80,7 +85,8 @@ export interface GuardedSendDeps {
 }
 
 export interface GuardedSend {
-  send(terminalId: string, text: string): Promise<SendResult>
+  /** `door` defaults to the strict one, so a caller that forgets it is refused. */
+  send(terminalId: string, text: string, door?: SendDoor): Promise<SendResult>
   /** App quit: every send in flight settles `session_not_live`, no more writes, no timer left. */
   dispose(): void
 }
@@ -95,6 +101,7 @@ const CLEAR_LINE = '\x15'
 interface Flight {
   terminalId: string
   text: string
+  door: SendDoor
   /** Pending poll timer, or null. */
   timer: unknown
   /** When the paste was written (step 6); operator writes at or after it are "since phase 1". */
@@ -108,6 +115,11 @@ interface Flight {
 /** Step 3: the installed claude's major.minor is a tested one; unknown fails closed. */
 function claudeTested(version: { major: number; minor: number } | null): boolean {
   return version !== null && SEND_TESTED_CLAUDE.includes(`${version.major}.${version.minor}`)
+}
+
+/** Step 2: whether this door may send into this card at all. */
+function takesText(card: GuardedSendCard, door: SendDoor): boolean {
+  return door === 'operator' || card.scripted
 }
 
 /** Step 4: a status on the allow-list and no question open. */
@@ -125,9 +137,15 @@ function lastReadIsOurs(line: InputLine, text: string): boolean {
 /** Step 7's stops: the card check (2, 4) fails, a dialog, or a suggestion list is drawn. */
 function stopsBeforeEnter(
   card: GuardedSendCard,
+  door: SendDoor,
   read: { line: InputLine; suggestionList: boolean }
 ): boolean {
-  return !card.scripted || !inputReady(card) || read.line.kind === 'dialog' || read.suggestionList
+  return (
+    !takesText(card, door) ||
+    !inputReady(card) ||
+    read.line.kind === 'dialog' ||
+    read.suggestionList
+  )
 }
 
 export function createGuardedSend(deps: GuardedSendDeps): GuardedSend {
@@ -188,12 +206,12 @@ export function createGuardedSend(deps: GuardedSendDeps): GuardedSend {
   }
 
   /** Steps 1–5: the checks before any read. */
-  function precheck(terminalId: string): SendRefusal | null {
+  function precheck(terminalId: string, door: SendDoor): SendRefusal | null {
     if (inFlight.has(terminalId)) return 'send_in_progress'
     if (disposed) return 'session_not_live'
     const card = deps.card(terminalId)
     if (card === null) return 'session_not_live'
-    if (!card.scripted) return 'session_not_scripted'
+    if (!takesText(card, door)) return 'session_not_scripted'
     if (!claudeTested(deps.claudeVersion())) return 'claude_untested'
     return readyRefusal(terminalId, card)
   }
@@ -205,7 +223,9 @@ export function createGuardedSend(deps: GuardedSendDeps): GuardedSend {
     // The read may come later than the checks (a mirror flush): check the card again.
     const card = deps.card(flight.terminalId)
     if (card === null) return refuse(flight, 'session_not_live')
-    const again = card.scripted ? readyRefusal(flight.terminalId, card) : 'session_not_scripted'
+    const again = takesText(card, flight.door)
+      ? readyRefusal(flight.terminalId, card)
+      : 'session_not_scripted'
     if (again !== null) return refuse(flight, again)
     const { line } = readInputLine(screen)
     if (line.kind === 'draft') return refuse(flight, 'input_has_draft')
@@ -238,7 +258,7 @@ export function createGuardedSend(deps: GuardedSendDeps): GuardedSend {
       return refuse(flight, 'send_left_in_box')
     }
     const read = readInputLine(screen)
-    if (stopsBeforeEnter(card, read)) return notConfirmed(flight, read.line)
+    if (stopsBeforeEnter(card, flight.door, read)) return notConfirmed(flight, read.line)
     if (read.line.kind === 'draft') return confirmDraft(flight, read.line.text)
     // `empty` (not drawn yet) or `absent` (a redraw): wait, up to the deadline.
     if (deps.now() - flight.t1 >= SEND_CONFIRM_MS) return notConfirmed(flight, read.line)
@@ -260,10 +280,10 @@ export function createGuardedSend(deps: GuardedSendDeps): GuardedSend {
   }
 
   return {
-    send(terminalId, text) {
+    send(terminalId, text, door = 'scripted') {
       let refusal: SendRefusal | null
       try {
-        refusal = precheck(terminalId)
+        refusal = precheck(terminalId, door)
       } catch {
         // A dep threw before any flight or write: nothing to clean up, nothing of ours in the box.
         deps.log(`[claude-watcher][send] code=send_internal_error session=${terminalId}`)
@@ -277,6 +297,7 @@ export function createGuardedSend(deps: GuardedSendDeps): GuardedSend {
         const flight: Flight = {
           terminalId,
           text,
+          door,
           timer: null,
           t1: 0,
           pasted: false,

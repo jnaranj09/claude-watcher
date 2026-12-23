@@ -36,7 +36,7 @@ function isBoxContent(rows: readonly (readonly ScreenCell[])[]): boolean {
 }
 
 /** Rule 1: the lowest pair of full-width rule rows holding a box. `[top, bottom]` or null. */
-function findBox(screen: ScreenRead): [number, number] | null {
+export function findBox(screen: ScreenRead): [number, number] | null {
   const rules: number[] = []
   screen.rows.forEach((row, y) => {
     if (isFullRule(row, screen.cols)) rules.push(y)

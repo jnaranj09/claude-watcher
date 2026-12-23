@@ -35,5 +35,24 @@ Raw pty output of a real claude, replayed by `../../inputLine.test.ts` into a he
 | `marker-in-output.bin`  | After a model answer whose first line is `esc to cancel`, followed by 11 more lines, so the words sit 15 rows above the empty box (outside the 8 rows the reader checks).                                                                                                            | `empty`                           |
 | `ours-pasted.bin`       | `/pm claim 3` pasted, not sent: a slash command with an argument draws no list.                                                                                                                                                                                                      | `draft` `/pm claim 3`             |
 
+## Phone sizes (`phone/`)
+
+Replayed by `../../roomCheck.test.ts`: the room check and the reader at the sizes a phone gives.
+
+- claude: **2.1.356**, **45 columns** × 12, 20 and 40 rows (the file name ends in the size), same
+  recipe, started with `--model haiku` in `/tmp/cw-spike/phone`.
+- One session per size: the files of a size are cumulative, in the order of the rows below.
+- Redacted the same way. The effort also shows as `-----`, and this status line's usage limits and
+  clock as `--%`, `00:00`, `---`.
+
+| File                  | What it is                                                                                                                                 | Reader                            |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- |
+| `placeholder-*`       | Fresh start: the dim placeholder in the box.                                                                                               | `empty`                           |
+| `short-*`             | `fix the login test` pasted.                                                                                                               | `draft`                           |
+| `empty-*`             | After that draft was cleared with Ctrl+U: the footer gains the `ctrl+y to paste deleted text` row.                                         | `empty`                           |
+| `long500-*`           | 500 characters (`word000 word001 …`) pasted after another Ctrl+U. At 12 and 20 rows the box's top border has scrolled off.                 | `draft` at 40 rows, else `absent` |
+| `permission-dialog-*` | A Bash permission prompt (`touch made.txt`), never answered.                                                                               | `absent`                          |
+| `long500-fresh-45x20` | Its own session: the 500 characters pasted right after the start. The footer is one row shorter than in `long500-45x20`, and the box fits. | `draft`                           |
+
 A new claude minor gets its own folder of the same captures before it joins `SEND_TESTED_CLAUDE`
 (guard: `../../testedClaude.guard.test.ts`).

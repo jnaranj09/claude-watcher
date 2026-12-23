@@ -1,11 +1,12 @@
 // The ONE guarded send core of the app (ruling R25) and main's adapter in front of it (spec
-// 2026-12-21 scripted sessions). Both doors share this instance, so its per-terminal in-flight
+// 2026-12-21 scripted sessions). Every caller shares this instance, so its per-terminal in-flight
 // entry stops two sends into one pty: the sessions MCP server's `send_to_session`
-// (`sessionsMcp.ts`) and the API's `sessions.send` (`ApiContext.sendToSession`). `index.ts` builds
-// it once and calls `dispose` on quit.
+// (`sessionsMcp.ts`) and the API's `sessions.send` (`ApiContext.sendToSession`) by session id, and
+// the paired phone by terminal id (`sendFromPhone`, ADR 0006: any card, after the room check of
+// `roomCheck.ts`). `index.ts` builds it once and calls `dispose` on quit.
 //
-// The adapter turns the caller's session id into the terminal it runs in (the hub's binding; an
-// id with none is `session_not_found`). The core then works by terminal id, so a send in flight
+// For `sendToSession` the adapter turns the caller's session id into the terminal it runs in (the
+// hub's binding; an id with none is `session_not_found`). The core then works by terminal id, so a send in flight
 // keeps its terminal across a `/clear`: `card()` reads the card the terminal is bound to NOW.
 // `scripted` is the card's optional flag mapped with `=== true` (absent = off, ruling R1). The
 // claude version is the one installed binary's, the answer the launch gate already read
@@ -21,8 +22,11 @@ import {
   createGuardedSend,
   type GuardedSendCard,
   type GuardedSendDeps,
+  type SendResult,
   type SendToSession
 } from './guardedSend'
+import { fitsOnScreen } from './roomCheck'
+import type { ScreenRead } from './screenRead'
 
 /** How long a send trusts the installed claude's version before it reads it again (claude
  *  auto-updates under a running app). Not in `constants.ts`: those are the spec's values. */
@@ -50,9 +54,15 @@ export interface SendWiringDeps {
   log: (line: string) => void
 }
 
+/** The phone's answer: the core's, plus the refusal only the phone can get. */
+export type PhoneSendResult = SendResult | { ok: false; code: 'input_no_room' }
+
 export interface SendWiring {
   /** Session id → terminal → the one core. */
   sendToSession: SendToSession
+  /** The phone's door: a text the screen has no room for is `input_no_room` and nothing is
+   *  written; else the one core, which skips only the `Scripted` check. */
+  sendFromPhone(terminalId: string, text: string): Promise<PhoneSendResult>
   /** App quit: every send in flight settles `session_not_live`; no more writes. */
   dispose(): void
 }
@@ -142,14 +152,16 @@ export function createSendWiring(deps: SendWiringDeps): SendWiring {
     return raw === null ? null : parseClaudeVersion(raw)
   }
 
+  function readScreen(terminalId: string, cb: (screen: ScreenRead | null) => void): void {
+    const terminals = deps.terminals()
+    if (terminals === null) cb(null)
+    else terminals.readScreen(terminalId, cb)
+  }
+
   const core = createGuardedSend({
     card,
     claudeVersion,
-    readScreen: (terminalId, cb) => {
-      const terminals = deps.terminals()
-      if (terminals === null) cb(null)
-      else terminals.readScreen(terminalId, cb)
-    },
+    readScreen,
     lastOperatorWriteAt: (terminalId) => deps.operatorInput.lastWriteAt(terminalId),
     operatorWritesSince: (terminalId, t) => deps.operatorInput.writesSince(terminalId, t),
     write: (terminalId, data) => deps.terminals()?.writeSend(terminalId, data) ?? false,
@@ -157,7 +169,26 @@ export function createSendWiring(deps: SendWiringDeps): SendWiring {
     log: deps.log
   })
 
+  /** False only when the screen says `text` will not fit. A read that fails is true: the core
+   *  reads again and refuses on its own. */
+  async function hasRoom(terminalId: string, text: string): Promise<boolean> {
+    try {
+      const screen = await new Promise<ScreenRead | null>((resolve) =>
+        readScreen(terminalId, resolve)
+      )
+      return screen === null || fitsOnScreen(screen, text)
+    } catch {
+      deps.log(`[claude-watcher][send] code=send_internal_error session=${terminalId}`)
+      return true
+    }
+  }
+
   return {
+    sendFromPhone: async (terminalId, text) => {
+      if (await hasRoom(terminalId, text)) return core.send(terminalId, text, 'operator')
+      deps.log(`[claude-watcher][send] code=input_no_room session=${terminalId}`)
+      return { ok: false, code: 'input_no_room' }
+    },
     sendToSession: (sessionId, text) => {
       const terminalId = deps.hub()?.terminalIdFor(sessionId) ?? null
       if (terminalId === null) return Promise.resolve({ ok: false, code: 'session_not_found' })
