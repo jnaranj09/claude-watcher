@@ -129,16 +129,14 @@ export function ChatView({ target, tail, sendingId = null }: ChatViewProps): Rea
     if (bottom) setChip(false)
   }
 
-  // Opening, a new item and a smaller viewport, while at the bottom, land at the end.
+  // Opening, a new item, a line under a bubble and a smaller viewport, while at the bottom, land at
+  // the end. Android can still have the old height when the size event comes (it then goes to the old
+  // end, and the last line stays behind the box), so the list goes there again on the next frame.
   const stayAtBottom = (): void => {
-    if (atBottom) scroll.current?.scrollToEnd({ animated: false })
-  }
-
-  // Android still has the old viewport height inside `onLayout`: the end it knows is one row short
-  // when the box grew by one, so the list goes to the end again on the next frame.
-  const viewportChanged = (): void => {
-    stayAtBottom()
-    if (atBottom) requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false }))
+    if (!atBottom) return
+    const toEnd = (): void => scroll.current?.scrollToEnd({ animated: false })
+    toEnd()
+    requestAnimationFrame(toEnd)
   }
 
   const retry = (): void => useChatStore.getState().ask(key)
@@ -178,7 +176,7 @@ export function ChatView({ target, tail, sendingId = null }: ChatViewProps): Rea
           onScroll={onScroll}
           scrollEventThrottle={16}
           onContentSizeChange={stayAtBottom}
-          onLayout={viewportChanged}
+          onLayout={stayAtBottom}
           maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
           contentContainerStyle={{ gap: space.xxl, padding: space.lg }}
         >

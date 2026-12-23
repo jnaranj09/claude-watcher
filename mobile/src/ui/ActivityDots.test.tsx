@@ -75,7 +75,11 @@ describe('ActivityDots', () => {
     const group = host(tree, 'View').filter((n) => n.props.accessible === true)
     expect(group.map((n) => n.props.accessibilityLabel)).toEqual([WORDS.claudeWorking])
     expect(group[0]?.findAll((n) => String(n.type) === 'Text')).toEqual([])
-    expect(host(tree, 'Text')[0]?.children[0]).toBe('Nothing new for 20s')
+    // The lone space is `hug`'s slack: it keeps the last word on the line.
+    expect(host(tree, 'Text').map((n) => n.children.filter((k) => typeof k === 'string'))).toEqual([
+      ['Nothing new for 20s'],
+      [' ']
+    ])
     expect(tree.root.findAll((n) => n.props.accessibilityLiveRegion !== undefined)).toEqual([])
   })
 })

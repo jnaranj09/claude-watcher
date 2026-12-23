@@ -358,16 +358,47 @@ describe('Send and the list', () => {
     expect(scrollToEnd).toHaveBeenCalledTimes(1)
   })
 
-  it('a smaller viewport goes to the end again on the next frame', async () => {
+  it.each(['onLayout', 'onContentSizeChange'])(
+    '%s at the end goes there again on the next frame',
+    async (event) => {
+      await render()
+      await send('fix it')
+      await act(() => new Promise<void>((r) => requestAnimationFrame(() => r())))
+      scrollToEnd.mockClear()
+      await act(async () => {
+        ;(host('chat-list')[0]?.props[event] as () => void)()
+        expect(scrollToEnd).toHaveBeenCalledTimes(1)
+        await new Promise((r) => requestAnimationFrame(r))
+      })
+      expect(scrollToEnd).toHaveBeenCalledTimes(2)
+    }
+  )
+
+  it('a smaller viewport leaves a reader further up alone, on the next frame too', async () => {
+    chat({ items: [{ kind: 'prompt', id: 'p1', text: 'earlier', cut: false }] })
     await render()
-    await send('fix it')
+    readingUp()
     scrollToEnd.mockClear()
     await act(async () => {
       ;(host('chat-list')[0]?.props.onLayout as () => void)()
-      expect(scrollToEnd).toHaveBeenCalledTimes(1)
       await new Promise((r) => requestAnimationFrame(r))
     })
-    expect(scrollToEnd).toHaveBeenCalledTimes(2)
+    expect(scrollToEnd).not.toHaveBeenCalled()
+  })
+
+  it('a prompt, a pending text and the lines under it keep the slack for their last word', async () => {
+    const raw = (node: ReactTestInstance | string): string =>
+      typeof node === 'string' ? node : node.children.map(raw).join('')
+    chat({ items: [{ kind: 'prompt', id: 'p1', text: 'earlier', cut: false }] })
+    await render()
+    await send('fix it')
+    await fail('input_has_draft')
+    const list = raw(host('chat-list')[0] as ReactTestInstance)
+    for (const text of ['earlier', 'fix it', WORDS.notSent, WORDS.draftInTerminal])
+      expect(list).toContain(`${text} `)
+    await send('and this')
+    await fail('rpc_timeout')
+    expect(raw(tail())).toContain(`${WORDS.mayHaveArrived} ${WORDS.tapToEdit} `)
   })
 
   it('a Send takes the New messages chip away', async () => {

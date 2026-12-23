@@ -20,6 +20,16 @@ describe('replayQueue', () => {
     expect(replayQueue(events)).toEqual([])
   })
 
+  it('a removed text leaves the queue before it counts as taken', () => {
+    expect(replayQueue([enq('a'), deq, enq('a'), leave('a')])).toEqual([])
+  })
+
+  it('messages claude shows joined as one are each done', () => {
+    const joined = [enq('a'), enq('b'), deq, deq, shown('a\nb')]
+    expect(replayQueue([...joined, enq('a'), shown('a')])).toEqual([])
+    expect(replayQueue([...joined, enq('a')])).toEqual(['a'])
+  })
+
   it('its own line is found trimmed', () => {
     expect(replayQueue([enq('go on '), enq('go on'), deq, shown('go on')])).toEqual(['go on'])
   })
