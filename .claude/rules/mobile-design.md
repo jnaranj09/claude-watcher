@@ -122,7 +122,7 @@ control; a screen composes them and lays them out with `View`.
     top, small round `ActionButton`s (36 dp drawn, 48 dp touch) bottom right. `Send` is always there, grey
     until the text can go; `Stop` stands left of it only while `Working`. The text grows to 6 rows and to at
     most a third of what the keyboard leaves of the layer, then scrolls; a row's height comes from the platform's
-    layout, never `lineHeight * fontScale`. Sensor: `mobile/src/ui/TextField.maxRows.test.tsx`,
+    layout, never `lineHeight * fontScale`. Sensor: `mobile/src/ui/MessageBox.test.tsx`,
     `mobile/src/chat/ChatLayer.test.tsx`, `mobile/src/chat/ChatInput.test.tsx`.
   - For `STOP_ARM_MS` after the card turns Working on this screen a press on `Stop` does nothing, and it
     looks as usual. Sensor: `mobile/src/chat/StopButton.test.tsx`.
@@ -130,8 +130,12 @@ control; a screen composes them and lays them out with `View`.
     no fill, its state under it: `Sending`, `Queued` (only for a text in the page's `queued`), `Not sent` with
     `Try again` (none when the text may still be in Terminal) and its reason, `No answer. It may have arrived.` It keeps
     the text; nothing is sent again by itself. A tap puts the text back in the box only for `Not sent` and for `No
-    answer` not labelled `Queued`: a message claude has is never taken back. Sensor:
+answer` not labelled `Queued`: a message claude has is never taken back. Sensor:
     `mobile/src/chat/pending.invariant.test.ts`, `mobile/src/chat/chatTail.invariant.test.ts`.
+  - A text in a box as wide as the text (a bubble, the lines under it) sets `Text`'s `hug`: without its slack
+    Android now and then breaks the last word off. Sensor: `mobile/src/ui/Text.hug.test.tsx`.
+  - Every look at the page's `queued` goes through `mobile/src/chat/queuedText.ts`: claude trims a queued text.
+    Sensor: `mobile/src/chat/chatInputStore.pending.test.ts`.
   - **The dots (`ui/ActivityDots`) move only with proof** (ADR 0007): `chat.activity` under `CHAT_QUIET_MS`. Then
     they stand still and faded with `Nothing new for …`; with no answer from main, still and faded with no line. Under
     reduced motion proof is still dots that are not faded.

@@ -1,5 +1,6 @@
 ---
 flow: phone-chat-activity
+checked: 2026-12-23 — `chatTail.ts` compares queued texts without outer spaces and the quiet line keeps its last word (`Text`'s `hug`); the activity flow is unchanged
 covers:
   - src/main/chat/activityWatch.ts
   - src/main/chat/screenSigns.ts

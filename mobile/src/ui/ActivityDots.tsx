@@ -107,7 +107,7 @@ export function ActivityDots({ state, line }: ActivityDotsProps): React.JSX.Elem
       </View>
       {line === null ? null : (
         <View style={{ flexShrink: 1 }}>
-          <Text variant="bodySmall" tone="onVar">
+          <Text variant="bodySmall" tone="onVar" hug>
             {line}
           </Text>
         </View>

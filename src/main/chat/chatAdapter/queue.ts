@@ -44,6 +44,12 @@ export function leavesMain(text: string): boolean {
 
 type Queue = (string | null)[]
 
+interface Replay {
+  queue: Queue
+  /** Texts a `dequeue` took whose own line has not shown yet: that line takes nothing more. */
+  taken: string[]
+}
+
 /** Drop the oldest entry with `text`; false when there is none. */
 function drop(queue: Queue, text: string): boolean {
   const at = queue.findIndex((t) => t?.trim() === text.trim())
@@ -51,19 +57,21 @@ function drop(queue: Queue, text: string): boolean {
   return at >= 0
 }
 
-function apply(queue: Queue, event: QueueEvent): void {
+function apply({ queue, taken }: Replay, event: QueueEvent): void {
   switch (event.kind) {
     case 'enqueue':
       queue.push(event.text)
       return
-    case 'dequeue':
-      queue.shift()
+    case 'dequeue': {
+      const text = queue.shift()
+      if (typeof text === 'string') taken.push(text)
       return
+    }
     case 'shown':
-      drop(queue, event.text)
+      if (!drop(taken, event.text)) drop(queue, event.text)
       return
     case 'leave': {
-      if (drop(queue, event.text)) return
+      if (drop(queue, event.text) || drop(taken, event.text)) return
       const unnamed = queue.indexOf(null)
       if (unnamed >= 0) queue.splice(unnamed, 1)
     }
@@ -73,7 +81,9 @@ function apply(queue: Queue, event: QueueEvent): void {
 /** The texts still queued after `events` (oldest first), oldest first, the newest
  *  `CHAT_QUEUED_MAX`. */
 export function replayQueue(events: readonly QueueEvent[]): string[] {
-  const queue: Queue = []
-  for (const event of events) apply(queue, event)
-  return queue.filter((t): t is string => t !== null && leavesMain(t)).slice(-CHAT_QUEUED_MAX)
+  const replay: Replay = { queue: [], taken: [] }
+  for (const event of events) apply(replay, event)
+  return replay.queue
+    .filter((t): t is string => t !== null && leavesMain(t))
+    .slice(-CHAT_QUEUED_MAX)
 }

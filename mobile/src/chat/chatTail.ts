@@ -2,6 +2,7 @@
 // messages and claude's dots. Pure: the card, the queue and the activity come in as values.
 import { CHAT_QUIET_MS } from '@shared/remote/chat'
 import { canRetry, type PendingMessage, type PendingState } from './chatInputStore'
+import { isQueued, queuedIndex } from './queuedText'
 
 export type DotsState = 'moving' | 'quiet' | 'unknown'
 export type PendingLabel = 'sending' | 'queued' | 'notSent' | 'mayHaveArrived' | null
@@ -50,7 +51,7 @@ function queuedIds(pending: readonly PendingMessage[], queued: readonly string[]
   const ids = new Set<number>()
   for (const { id, text, state } of [...pending].reverse()) {
     if (state.kind !== 'sent' && state.kind !== 'unknown') continue
-    const at = left.indexOf(text)
+    const at = queuedIndex(left, text)
     if (at === -1) continue
     left.splice(at, 1)
     ids.add(id)
@@ -67,7 +68,7 @@ const LABELS: Record<PendingState['kind'], PendingLabel> = {
 
 /** `takeBack`'s own rule, so that a bubble that looks tappable always answers the tap. */
 function editable({ state, text }: PendingMessage, queued: readonly string[]): boolean {
-  return state.kind === 'refused' || (state.kind === 'unknown' && !queued.includes(text))
+  return state.kind === 'refused' || (state.kind === 'unknown' && !isQueued(queued, text))
 }
 
 function dotsOf(input: TailInput): ChatTail['dots'] {

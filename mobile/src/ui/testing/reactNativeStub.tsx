@@ -4,6 +4,9 @@
 // and the screens use is here.
 import { act, createElement, useState, type ReactElement, type ReactNode } from 'react'
 
+// React Native has it as a global; Node does not.
+globalThis.requestAnimationFrame ??= (callback) => Number(setTimeout(() => callback(0), 0))
+
 type Props = Record<string, unknown> & { children?: ReactNode }
 
 function host(name: string): (props: Props) => ReactElement {

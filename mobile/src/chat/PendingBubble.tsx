@@ -39,7 +39,7 @@ function Message({ bubble, onTakeBack }: Pick<PendingBubbleProps, 'bubble' | 'on
     paddingVertical: space.md
   }
   const text = (
-    <Text variant="chatBody" tone="onVar" selectable={!editable}>
+    <Text variant="chatBody" tone="onVar" selectable={!editable} hug>
       {message.text}
     </Text>
   )
@@ -119,7 +119,12 @@ export function PendingBubble({
           }}
         >
           {label === null ? null : (
-            <Text variant="bodySmall" tone={label === 'notSent' ? 'error' : 'onVar'} align="right">
+            <Text
+              variant="bodySmall"
+              tone={label === 'notSent' ? 'error' : 'onVar'}
+              align="right"
+              hug
+            >
               {LABELS[label]}
             </Text>
           )}
@@ -128,13 +133,13 @@ export function PendingBubble({
         {/* The line stands on the lower part of `Try again`'s target: a touch goes through it. */}
         {reason === null ? null : (
           <View pointerEvents="none">
-            <Text variant="bodySmall" tone="onVar" align="right">
+            <Text variant="bodySmall" tone="onVar" align="right" hug>
               {reason}
             </Text>
           </View>
         )}
         {hint ? (
-          <Text variant="bodySmall" tone="onVar" align="right">
+          <Text variant="bodySmall" tone="onVar" align="right" hug>
             {WORDS.tapToEdit}
           </Text>
         ) : null}

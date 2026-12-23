@@ -11,6 +11,7 @@ import { RpcError, type RpcFailureCode } from '../connection/rpc'
 import { useConnectionStore } from '../connection/state'
 import { selectByTerminal, useBoardStore } from '../screens/boardStore'
 import { chatKey, useChatStore, type ChatEntry } from './chatStore'
+import { isQueued } from './queuedText'
 
 export type PendingState =
   | { kind: 'sending' }
@@ -167,7 +168,7 @@ function endShown(entry: InputEntry, page: LandedPage): InputEntry {
   }
   const lastShown = entry.pending.findLastIndex((m) => ended.has(m.id))
   const passed = (m: PendingMessage, index: number): boolean =>
-    index < lastShown && m.state.kind === 'sent' && !page.queued.includes(m.text)
+    index < lastShown && m.state.kind === 'sent' && !isQueued(page.queued, m.text)
   const pending = entry.pending
     .filter((m, index) => !ended.has(m.id) && !passed(m, index))
     .map((m) => placed(m, page))
@@ -178,7 +179,7 @@ function endShown(entry: InputEntry, page: LandedPage): InputEntry {
  *  counts once the message was seen queued, or the conversation is another one. */
 function counted(message: PendingMessage, page: LandedPage): PendingMessage | null {
   if (message.state.kind === 'refused') return message
-  if (page.queued.includes(message.text)) return { ...message, seenQueued: true, missing: 0 }
+  if (isQueued(page.queued, message.text)) return { ...message, seenQueued: true, missing: 0 }
   const gone = message.seenQueued || message.sessionId !== page.sessionId
   if (message.state.kind !== 'sent' || !gone) return message
   const missing = message.missing + 1
@@ -248,7 +249,7 @@ export const useChatInputStore = create<ChatInputStore>((set, get) => {
       if (entry === undefined || message === undefined) return
       const { kind } = message.state
       const queued = liveChat(terminalId)?.queued ?? []
-      if (kind !== 'refused' && (kind !== 'unknown' || queued.includes(message.text))) return
+      if (kind !== 'refused' && (kind !== 'unknown' || isQueued(queued, message.text))) return
       const pending = entry.pending.filter((m) => m.id !== id)
       put(terminalId, {
         text: [message.text, entry.text].filter((t) => t !== '').join(' '),

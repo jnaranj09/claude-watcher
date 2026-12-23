@@ -440,3 +440,30 @@ describe('a snapshot without the terminal', () => {
     expect(store().entries[T]).toBeUndefined()
   })
 })
+
+// claude writes a queued text trimmed; a phone keyboard leaves a space at the end.
+describe('a text with outer spaces is the one claude holds trimmed', () => {
+  it('it counts as queued, and unanswered it cannot be taken back', async () => {
+    tap('fix it ')
+    await fail(new RpcError('rpc_timeout', null))
+    await land([], ['fix it'])
+    expect(first().seenQueued).toBe(true)
+    store().takeBack(T, first().id)
+    expect([texts(), box()]).toEqual([['fix it '], ''])
+  })
+
+  it('the item of a later message does not end it while it is queued', async () => {
+    await sent('first ')
+    await sent('second')
+    await land([prompt('p1', 'second')], ['first'])
+    expect(texts()).toEqual(['first '])
+  })
+})
+
+it('an unanswered message stays however many pages no longer have it queued', async () => {
+  tap('fix it')
+  await fail(new RpcError('rpc_timeout', null))
+  await land([], ['fix it'])
+  for (let i = 0; i < 3; i++) await land([])
+  expect(kinds()).toEqual(['unknown'])
+})

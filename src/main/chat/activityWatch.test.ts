@@ -6,6 +6,7 @@ import type { ScreenRead } from '../send/screenRead'
 import { createActivityWatch, type ActivityWatch } from './activityWatch'
 
 const RULE = '─'.repeat(20)
+const blank = { ch: ' ', dim: false }
 
 function screen(text: string, o: { cols?: number; box?: boolean } = {}): ScreenRead {
   const cols = o.cols ?? 20
@@ -159,6 +160,30 @@ describe('createActivityWatch (M2)', () => {
     r.set({ screen: screen('d', { cols: 21 }) })
     r.run()
     expect(quiet(r)).toEqual([null, null, null, 0])
+  })
+
+  it('one more row is a size change too (the phone keyboard)', () => {
+    const taller = (text: string): ScreenRead => {
+      const read = screen(text)
+      return { ...read, rows: [...read.rows, read.rows.at(-1)?.map(() => blank) ?? []] }
+    }
+    const r = started()
+    r.run()
+    r.set({ screen: taller('b') })
+    r.run()
+    r.set({ screen: taller('c') })
+    r.run()
+    expect(quiet(r)).toEqual([null, null, null])
+  })
+
+  it('the turn start one terminal was waiting for is not proof for the next', () => {
+    const r = rig(false)
+    r.watch.start('t1')
+    r.run()
+    r.watch.start('t2')
+    r.set({ working: true })
+    r.run()
+    expect(quiet(r)).toEqual([null])
   })
 
   it('a tick while a read runs is skipped', () => {

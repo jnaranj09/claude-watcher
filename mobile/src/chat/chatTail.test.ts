@@ -122,3 +122,12 @@ describe('the dots', () => {
     expect(quietWords(ms)).toBe(words)
   })
 })
+
+it.each([
+  ['fix it ', 'fix it'],
+  [' fix it', 'fix it'],
+  ['fix it', 'fix it ']
+])('%j is labelled Queued when claude holds %j, and is not editable', (text, held) => {
+  const t = tail({ pending: [message(1, unknown, { text })], queued: [held] })
+  expect(all(t).map((b) => [b.label, b.editable])).toEqual([['queued', false]])
+})

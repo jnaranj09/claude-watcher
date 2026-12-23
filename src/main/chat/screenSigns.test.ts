@@ -38,6 +38,10 @@ describe('screenSigns', () => {
     })
   })
 
+  it.each([...'·✢✳✶✻✽*'])('a row that starts with %s and still runs is the spinner', (glyph) => {
+    expect(rowsOf(['● said', `${glyph} Forming… (3s)`])).toEqual(['said'])
+  })
+
   it('a notice that claude waits for the API is a spinner row', () => {
     expect(rowsOf(['● said', '✻ Waiting for API response · retry', '  check it'])).toEqual(['said'])
   })

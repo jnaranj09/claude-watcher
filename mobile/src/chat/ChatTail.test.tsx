@@ -80,8 +80,9 @@ async function render(exitPanel: React.JSX.Element | null = null): Promise<void>
 }
 
 const root = (): ReactTestInstance => (tree as ReactTestRenderer).root
+/** The words of a node; the lone space that `Text`'s `hug` ends in is no word. */
 const textIn = (node: ReactTestInstance | string): string =>
-  typeof node === 'string' ? node : node.children.map(textIn).join('')
+  typeof node === 'string' ? (node === ' ' ? '' : node) : node.children.map(textIn).join('')
 const host = (testID: string): ReactTestInstance[] =>
   root().findAll((n) => typeof n.type === 'string' && n.props.testID === testID)
 const tail = (): ReactTestInstance => host('chat-tail')[0] as ReactTestInstance
@@ -215,6 +216,15 @@ describe('a message that was not sent', () => {
     expect(textIn(region)).toContain(WORDS.notSent)
   })
 
+  it('while claude waits, a kept text that cannot go gives no reason', async () => {
+    board('NeedsPermission')
+    await render()
+    act(() => useChatInputStore.getState().setText(T, '!ls'))
+    expect(textIn(root())).not.toContain(WORDS.sendInTerminal)
+    board('YourTurn')
+    expect(textIn(root())).toContain(WORDS.sendInTerminal)
+  })
+
   it('Try again is drawn off while it would send nothing', async () => {
     await render()
     await send('fix it')
@@ -335,6 +345,40 @@ describe('Send and the list', () => {
       })
     )
   }
+
+  it('the bubble stands after the items, and the list follows as it is laid out', async () => {
+    chat({ items: [{ kind: 'prompt', id: 'p1', text: 'earlier', cut: false }] })
+    await render()
+    readingUp()
+    await send('fix it')
+    const shown = textIn(host('chat-list')[0] as ReactTestInstance)
+    expect(shown.indexOf('earlier')).toBeLessThan(shown.indexOf('fix it'))
+    scrollToEnd.mockClear()
+    act(() => (host('chat-list')[0]?.props.onContentSizeChange as () => void)())
+    expect(scrollToEnd).toHaveBeenCalledTimes(1)
+  })
+
+  it('a smaller viewport goes to the end again on the next frame', async () => {
+    await render()
+    await send('fix it')
+    scrollToEnd.mockClear()
+    await act(async () => {
+      ;(host('chat-list')[0]?.props.onLayout as () => void)()
+      expect(scrollToEnd).toHaveBeenCalledTimes(1)
+      await new Promise((r) => requestAnimationFrame(r))
+    })
+    expect(scrollToEnd).toHaveBeenCalledTimes(2)
+  })
+
+  it('a Send takes the New messages chip away', async () => {
+    chat({ items: [{ kind: 'prompt', id: 'p1', text: 'earlier', cut: false }] })
+    await render()
+    readingUp()
+    chat({ items: [{ kind: 'prompt', id: 'p2', text: 'newer', cut: false }] })
+    expect(textIn(root())).toContain(WORDS.newMessages)
+    await send('fix it')
+    expect(textIn(root())).not.toContain(WORDS.newMessages)
+  })
 
   it('a Send and a Try again scroll to the end; an answer does not', async () => {
     chat({ items: [{ kind: 'prompt', id: 'p1', text: 'earlier', cut: false }] })

@@ -75,7 +75,7 @@ describe('ActivityDots', () => {
     const group = host(tree, 'View').filter((n) => n.props.accessible === true)
     expect(group.map((n) => n.props.accessibilityLabel)).toEqual([WORDS.claudeWorking])
     expect(group[0]?.findAll((n) => String(n.type) === 'Text')).toEqual([])
-    expect(host(tree, 'Text').map((n) => n.children.join(''))).toEqual(['Nothing new for 20s'])
+    expect(host(tree, 'Text')[0]?.children[0]).toBe('Nothing new for 20s')
     expect(tree.root.findAll((n) => n.props.accessibilityLiveRegion !== undefined)).toEqual([])
   })
 })

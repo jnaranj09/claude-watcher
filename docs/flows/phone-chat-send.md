@@ -9,6 +9,7 @@ covers:
   - mobile/src/chat/ChatTail.tsx
   - mobile/src/chat/PendingBubble.tsx
   - mobile/src/chat/chatTail.ts
+  - mobile/src/chat/queuedText.ts
   - mobile/src/ui/MessageBox.tsx
   - mobile/src/ui/ActionButton.tsx
   - mobile/src/chat/chatInputStore.ts
@@ -30,7 +31,7 @@ notice, and the message box with `Stop` and `Send` inside. Chat sends no `input`
 the layer only, so the terminal under it, and so the pty, keeps its size.
 
 A tap on `Send` moves the text from the box to a pending bubble: `Sending`, then no label or `Queued`
-(only when the newest page's `queued` has the text). It ends when the conversation shows the message.
+(only when the newest page's `queued` has the text, outer spaces aside: claude trims it). It ends when the conversation shows the message.
 A refusal says `Not sent`, with its reason and `Try again`; no answer says
 `No answer. It may have arrived.`; a tap on either puts the text back in the box. The phone never sends
 again by itself, and a snapshot without the terminal drops the list: the terminal is gone.

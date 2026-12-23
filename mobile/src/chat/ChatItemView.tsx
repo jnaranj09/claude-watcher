@@ -97,7 +97,7 @@ export function ChatItemView(props: ChatItemViewProps): React.JSX.Element {
             paddingVertical: space.md
           }}
         >
-          <Text variant="chatBody" selectable>
+          <Text variant="chatBody" selectable hug>
             {item.text}
           </Text>
         </View>

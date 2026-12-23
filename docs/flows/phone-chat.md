@@ -1,6 +1,6 @@
 ---
 flow: phone-chat
-checked: 2026-12-23 — the newest page also answers `queued`, a message claude took in the middle of a turn shows as a prompt, and the status row is gone (`ChatView` draws a tail after the last item, `phone-chat-send.md`); the read path is unchanged
+checked: 2026-12-23 — the newest page also answers `queued`, a message claude took in the middle of a turn shows as a prompt, and the status row is gone (`ChatView` draws a tail after the last item, `phone-chat-send.md`, and goes to the end again one frame after its height changes); the read path is unchanged
 covers:
   - src/main/chat/createChat.ts
   - src/main/chat/chatSource.ts
@@ -73,7 +73,7 @@ flowchart LR
 | source  | finds `<sessionId>.jsonl` by session id and re-checks the real path                                                                              | `src/main/chat/chatSource.ts:createChatSource`         |
 | reader  | complete lines, newest first, within the read budget                                                                                             | `src/main/chat/chatReader.ts:readBackward`             |
 | adapter | walks the conversation branch, lexes markdown, builds items and blocks within the caps                                                           | `src/main/chat/chatAdapter/index.ts:buildPage`         |
-| queue   | which sent texts claude still holds; only a text the phone could have typed leaves main                                                          | `src/main/chat/chatAdapter/queue.ts:replayQueue`       |
+| queue   | which sent texts claude still holds (equal texts count one by one); only a text the phone could have typed leaves main                           | `src/main/chat/chatAdapter/queue.ts:replayQueue`       |
 | answer  | the page shape, checked in main before it is sent                                                                                                | `src/shared/remote/chat.ts:ChatPageSchema`             |
 | view    | the list and its tail, Show more, the New messages chip, the failure and empty states                                                            | `mobile/src/chat/ChatView.tsx:ChatView`                |
 | item    | one message and its blocks as native views                                                                                                       | `mobile/src/chat/ChatItemView.tsx:ChatItemView`        |
