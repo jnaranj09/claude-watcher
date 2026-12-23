@@ -40,7 +40,10 @@ export type SendDoor = 'scripted' | 'operator'
  *  screen. A new session stays `Connecting` until its first prompt (claude sends no hook before
  *  it): the trust question draws no box. `NeedsAttention` is claude asking in its answer, which is
  *  what the phone replies to; it is also an MCP server's input form, which draws no box either.
- *  claude's own question menu is `questionOpen`, refused for both doors. */
+ *  An open question menu of claude's (`questionOpen`) is refused for both doors, but main can lose
+ *  track of one: a `PreToolUse(AskUserQuestion)` with no `tool_use_id` is not tracked, and main's
+ *  own `Stop` clears a subagent's open question or permission prompt. Then only the screen read
+ *  refuses: those screens draw no box either. */
 const DOOR_STATUSES: Readonly<Record<SendDoor, readonly string[]>> = {
   scripted: SEND_STATUSES,
   operator: [...SEND_STATUSES, 'Connecting', 'NeedsAttention']

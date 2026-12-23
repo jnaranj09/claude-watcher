@@ -1,7 +1,7 @@
 // claude's other views, on real captures (`__fixtures__/2.1/README.md`, "Other views"): a
 // subagent's view and the agent view draw an input box like the session's own, and a text sent
 // there goes to the subagent or starts a new session. Neither may read `empty`. The trust question
-// draws no box, and neither does an MCP server's input form.
+// draws no box, and neither do an MCP server's input form and claude's own question menu.
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -65,10 +65,23 @@ describe("claude's other views", () => {
     expect(readInputLine(screen).line).toEqual({ kind: 'absent' })
   })
 
-  it('a draft typed before the form arrived stays under it, as a dialog', async () => {
-    const screen = await capture('elicit-form-late-draft-120x40')
-    expect(readInputLine(screen).line).toEqual({ kind: 'dialog' })
-  })
+  it.each(['form', 'url'].flatMap((kind) => SIZES.map((size) => `${kind}-late-draft-${size}`)))(
+    'a draft typed before the elicitation arrived stays under it, as a dialog (%s)',
+    async (name) => {
+      const screen = await capture(`elicit-${name}`)
+      expect(readInputLine(screen).line).toEqual({ kind: 'dialog' })
+    }
+  )
+
+  // The menu itself, its free-text row focused, and a text typed in that row.
+  it.each(['menu', 'other', 'typed'].flatMap((v) => SIZES.map((size) => `${v}-${size}`)))(
+    "claude's question menu (%s) has no box",
+    async (name) => {
+      const screen = await capture(`question-${name}`)
+      expect(findBox(screen)).toBeNull()
+      expect(readInputLine(screen).line).toEqual({ kind: 'absent' })
+    }
+  )
 
   it.each(SIZES)('the trust question at %s has no box', async (size) => {
     const screen = await capture(`trust-${size}`)

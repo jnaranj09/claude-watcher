@@ -102,14 +102,21 @@ Screens a send must not take for the session's box. Replayed by `../../inputLine
 | `trust-*`         | The trust question, before any answer: one full rule, `❯ No, exit` under it, no box.                                       | `absent`                                    |
 | `agents-view-*`   | Left arrow on an empty box (`← for agents`): the agent view's own box. Its placeholder is grey, not dim.                   | `draft` `describe a task for a new session` |
 | `subagent-view-*` | A running subagent's view (↓, ↓, Enter, then ↑ ↑ back into the box): a named box with the dim `Message @general-purpose…`. | `absent`                                    |
-| `elicit-form-*`   | An MCP server's input form (a text field and an enum), made by a throwaway stdio server; never accepted. See below.        | `absent`                                    |
-| `elicit-url-*`    | The same server asking to open a link.                                                                                     | `absent`                                    |
+| `elicit-form-*`   | An MCP server's input form (a text field and an enum), made by a throwaway stdio server; never accepted. See below.        | `absent`; `late-draft`: `dialog`            |
+| `elicit-url-*`    | The same server asking to open a link.                                                                                     | `absent`; `late-draft`: `dialog`            |
+| `question-*`      | claude's own question menu (`AskUserQuestion`), never answered. See below.                                                 | `absent`                                    |
 
 The form captures were started with `--strict-mcp-config --mcp-config <file> --allowedTools
 mcp__asker__ask` in `/tmp/cw-spike/elicit`. `open` is the form as it appears, `typed` with text in
 the field, `enum`, `enum-open` and `buttons` with the focus further down. `late-draft` had a draft
 typed before the form arrived: the form is drawn above the box and reads `dialog`. `late-cleared` is
-that screen after Ctrl+U: the box goes away.
+that screen after Ctrl+U: the box goes away. `elicit-url-late-draft` is the link form over a draft,
+and reads `dialog` too.
+
+The question captures were made in `/tmp/cw-spike/work` with `--strict-mcp-config` and remote
+control off (`--settings '{"remoteControlAtStartup":false}'`), as were the URL and 54-column draft
+ones. `menu` is the menu as it opens, `other` with its free-text row focused, `typed` with a text in
+that row.
 
 A new claude minor gets its own folder of the same captures before it joins `SEND_TESTED_CLAUDE`
 (guard: `../../testedClaude.guard.test.ts`).

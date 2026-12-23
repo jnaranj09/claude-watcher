@@ -104,7 +104,14 @@ describe("the statuses only the operator's door takes", () => {
     { status: 'NeedsAttention', name: 'elicit-form-buttons-120x40' },
     { status: 'NeedsAttention', name: 'elicit-form-late-cleared-120x40' },
     { status: 'NeedsAttention', name: 'elicit-url-open-120x40' },
-    { status: 'NeedsAttention', name: 'elicit-url-open-54x43' }
+    { status: 'NeedsAttention', name: 'elicit-url-open-54x43' },
+    // claude's question menu with `questionOpen` false, as when main lost track of it.
+    { status: 'NeedsAttention', name: 'question-menu-120x40' },
+    { status: 'NeedsAttention', name: 'question-menu-54x43' },
+    { status: 'NeedsAttention', name: 'question-other-120x40' },
+    { status: 'NeedsAttention', name: 'question-other-54x43' },
+    { status: 'NeedsAttention', name: 'question-typed-120x40' },
+    { status: 'NeedsAttention', name: 'question-typed-54x43' }
   ])('$status with $name on screen: nothing is written', async ({ status, name }) => {
     const screen = await capture(name)
     const r = rig(status)
@@ -113,8 +120,13 @@ describe("the statuses only the operator's door takes", () => {
     expect(r.writes).toEqual([])
   })
 
-  it('a form over a box that holds a draft: nothing is written', async () => {
-    const screen = await capture('elicit-form-late-draft-120x40')
+  it.each([
+    'elicit-form-late-draft-120x40',
+    'elicit-form-late-draft-54x43',
+    'elicit-url-late-draft-120x40',
+    'elicit-url-late-draft-54x43'
+  ])('%s, over a box that holds a draft: nothing is written', async (name) => {
+    const screen = await capture(name)
     expect(readInputLine(screen).line).toEqual({ kind: 'dialog' })
     const r = rig('NeedsAttention')
     r.deps.readScreen = (_id, cb) => cb(screen)
