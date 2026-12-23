@@ -20,19 +20,21 @@ export const ActivityIndicator = host('ActivityIndicator')
 export const Image = host('Image')
 
 /** `Keyboard` for tests: `dismissCalls.count` counts `Keyboard.dismiss()` (the focused field let go);
- *  `showKeyboard(true|false)` is the system opening or closing it. */
+ *  `showKeyboard(true|false, screenY)` is the system opening, moving or closing it, `screenY` its top
+ *  edge in the window. */
 export const dismissCalls = { count: 0 }
 type KeyboardListener = () => void
 const keyboardListeners = {
   keyboardDidShow: new Set<KeyboardListener>(),
   keyboardDidHide: new Set<KeyboardListener>()
 }
-let keyboardOpen = false
+let keyboardMetrics: { screenY: number } | undefined
 export const Keyboard = {
   dismiss: (): void => {
     dismissCalls.count += 1
   },
-  isVisible: (): boolean => keyboardOpen,
+  isVisible: (): boolean => keyboardMetrics !== undefined,
+  metrics: (): { screenY: number } | undefined => keyboardMetrics,
   addListener(
     event: keyof typeof keyboardListeners,
     listener: KeyboardListener
@@ -42,8 +44,8 @@ export const Keyboard = {
   }
 }
 /** Test hook: call inside `act`. */
-export function showKeyboard(open: boolean): void {
-  keyboardOpen = open
+export function showKeyboard(open: boolean, screenY = 500): void {
+  keyboardMetrics = open ? { screenY } : undefined
   keyboardListeners[open ? 'keyboardDidShow' : 'keyboardDidHide'].forEach((l) => l())
 }
 

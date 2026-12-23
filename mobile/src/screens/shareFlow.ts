@@ -2,7 +2,8 @@
 // or more files; native copies them into `cache/shared/` and `takeShares` routes to the share
 // screen. The screen lists the desktop's sessions grouped as the session list groups them, and
 // `Upload to <session>` puts each file into that terminal's compose box (uploading it there) and
-// opens the terminal: the path waits in the box until the owner taps Send. Each copy is dropped once
+// opens the terminal in Terminal mode (Chat covers the box): the path waits there until the owner
+// taps Send. Each copy is dropped once
 // its upload ends (`startUploads`); leaving the share screen any other way (✕, back, an alert's tap)
 // drops the share and its copies (`watchShareRoute`).
 import type { RemoteSession } from '@shared/remote/protocol'
@@ -49,7 +50,7 @@ type Upload = (
 
 /**
  * `Upload to <session>`: each file goes into that terminal's compose box and uploads (`upload` is
- * `uploadFile`; tests pass a fake), then the terminal opens. Resolves when every upload has ended.
+ * `uploadFile`; tests pass a fake), then the terminal opens in Terminal mode. Resolves when every upload has ended.
  */
 export function uploadShared(
   terminalId: string,
@@ -64,6 +65,7 @@ export function uploadShared(
   // The copies now belong to their uploads: leaving the share screen here releases none.
   handingOver = true
   try {
+    useNavStore.getState().setMode(terminalId, 'terminal')
     useNavStore.getState().open(terminalId)
   } finally {
     handingOver = false

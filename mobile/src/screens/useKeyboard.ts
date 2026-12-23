@@ -1,4 +1,4 @@
-// Whether the system keyboard is open (Android: `keyboardDidShow` / `keyboardDidHide`).
+// The system keyboard (Android: `keyboardDidShow` / `keyboardDidHide`).
 import { useSyncExternalStore } from 'react'
 import { Keyboard } from 'react-native'
 
@@ -11,8 +11,13 @@ function subscribe(changed: () => void): () => void {
   }
 }
 
-const isOpen = (): boolean => Keyboard.isVisible()
+const topNow = (): number | null => Keyboard.metrics()?.screenY ?? null
+
+/** The keyboard's top edge in the window; null while it is closed. */
+export function useKeyboardTop(): number | null {
+  return useSyncExternalStore(subscribe, topNow)
+}
 
 export function useKeyboardOpen(): boolean {
-  return useSyncExternalStore(subscribe, isOpen)
+  return useKeyboardTop() !== null
 }

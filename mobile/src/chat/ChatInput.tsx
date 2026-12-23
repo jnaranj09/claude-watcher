@@ -37,6 +37,12 @@ function TextProblem({
   onTerminal: () => void
 }): React.JSX.Element {
   const [copyFailed, setCopyFailed] = useState<string | null>(null)
+  // The line was about the text as it was.
+  const [shown, setShown] = useState(text)
+  if (shown !== text) {
+    setShown(text)
+    setCopyFailed(null)
+  }
   return (
     <View accessibilityLiveRegion="polite" style={{ gap: space.xs }}>
       <Text variant="bodySmall" tone="error">

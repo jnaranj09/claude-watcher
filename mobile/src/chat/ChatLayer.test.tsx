@@ -53,6 +53,8 @@ const client = {
 } as unknown as Client
 const onTerminal = vi.fn()
 let tree: ReactTestRenderer | undefined
+/** Where the layer sits in the window, as `measureInWindow` reports it. */
+let rect: { y: number; height: number }
 
 async function render(exitPanel: React.JSX.Element | null = null): Promise<ReactTestRenderer> {
   await act(async () => {
@@ -63,7 +65,10 @@ async function render(exitPanel: React.JSX.Element | null = null): Promise<React
       {
         createNodeMock: (e) =>
           (e.props as { testID?: string }).testID === 'chat-layer'
-            ? { measureInWindow: (cb: (x: number, y: number) => void) => cb(0, 120) }
+            ? {
+                measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) =>
+                  cb(0, rect.y, 400, rect.height)
+              }
             : null
       }
     )
@@ -91,6 +96,7 @@ const board = (c: RemoteSession): void => {
 
 beforeEach(() => {
   calls = []
+  rect = { y: 120, height: 600 }
   onTerminal.mockClear()
   useChatInputStore.setState({ entries: {} })
   useConnectionStore.setState({ ...INITIAL_CONNECTION, state: 'connected' })
@@ -144,30 +150,95 @@ describe('ChatLayer notice', () => {
     expect(notice(t)).toContain(WORDS.noAnswerToSend)
   })
 
-  it('a Stop after a Send result replaces it; a Send after that clears the Stop line', async () => {
+  it('a new Stop or a new Send clears the notice; each result then shows', async () => {
     board(working)
     const t = await render()
     await send(t, 'fix it')
     await answer(() => last('chat.send').fail('input_has_draft'))
     await press(t, WORDS.stop)
-    expect(notice(t)).toContain(WORDS.draftInTerminal)
+    expect(notice(t)).toBe('')
     await answer(() => last('chat.stop').fail('internal'))
     expect(notice(t)).toContain(WORDS.stopFailed)
-    expect(notice(t)).not.toContain(WORDS.draftInTerminal)
     await send(t, 'again')
     expect(notice(t)).toBe('')
     await answer(last('chat.send').ok)
     expect(notice(t)).toBe(WORDS.sentReadsNext)
   })
 
-  it('a Stop answer that lands after a newer Send does not replace it', async () => {
+  it('a Stop that fails while a Send is out, then the Send is refused: the refusal shows', async () => {
+    board(working)
+    const t = await render()
+    await send(t, 'fix it')
+    await press(t, WORDS.stop)
+    await answer(() => last('chat.stop').fail('internal'))
+    expect(notice(t)).toContain(WORDS.stopFailed)
+    await answer(() => last('chat.send').fail('input_has_draft'))
+    expect(notice(t)).toContain(WORDS.draftInTerminal)
+    expect(notice(t)).not.toContain(WORDS.stopFailed)
+  })
+
+  it('a Send that works after a failed Stop shows Sent.', async () => {
+    board(working)
+    const t = await render()
+    await send(t, 'fix it')
+    await press(t, WORDS.stop)
+    await answer(() => last('chat.stop').fail('internal'))
+    await answer(last('chat.send').ok)
+    expect(notice(t)).toBe(WORDS.sentReadsNext)
+  })
+
+  it('a Stop failure that lands after a later Send result shows', async () => {
     board(working)
     const t = await render()
     await press(t, WORDS.stop)
     await send(t, 'fix it')
     await answer(last('chat.send').ok)
     await answer(() => last('chat.stop').fail('internal'))
-    expect(notice(t)).toBe(WORDS.sentReadsNext)
+    expect(notice(t)).toContain(WORDS.stopFailed)
+  })
+
+  it('an edit after a Stop result does not bring the older Send result back', async () => {
+    board(working)
+    const t = await render()
+    await send(t, 'fix it')
+    await answer(() => last('chat.send').fail('input_has_draft'))
+    await press(t, WORDS.stop)
+    await answer(() => last('chat.stop').fail('internal'))
+    act(() => useChatInputStore.getState().setText(T, 'fix it now'))
+    expect(notice(t)).toContain(WORDS.stopFailed)
+  })
+
+  it('a failed Stop line ends when the card leaves Working, and nothing older returns', async () => {
+    board(working)
+    const t = await render()
+    await send(t, 'fix it')
+    await answer(() => last('chat.send').fail('input_has_draft'))
+    await press(t, WORDS.stop)
+    await answer(() => last('chat.stop').fail('internal'))
+    board(idle)
+    expect(notice(t)).toBe('')
+  })
+
+  it('the next message line ends when the card leaves Working', async () => {
+    vi.useFakeTimers()
+    board(working)
+    const t = await render()
+    await press(t, WORDS.stop)
+    await answer(last('chat.stop').ok)
+    await act(async () => void vi.advanceTimersByTime(STOP_BUSY_MS))
+    board(idle)
+    expect(notice(t)).toBe('')
+    board(working)
+    expect(notice(t)).toBe('')
+  })
+
+  it('a Stop failure that lands after the card left Working still shows', async () => {
+    board(working)
+    const t = await render()
+    await press(t, WORDS.stop)
+    board(idle)
+    await answer(() => last('chat.stop').fail('internal'))
+    expect(notice(t)).toContain(WORDS.stopFailed)
   })
 
   it('still Working 2 s after an ok Stop: the next message line, politely', async () => {
@@ -227,13 +298,56 @@ describe('ChatLayer parts', () => {
     act(() => showKeyboard(true))
     expect(host(t, 'chat-status-row')).toHaveLength(1)
   })
+})
 
-  it('makes its own room for the keyboard, measured from where it sits on the screen', async () => {
+describe('ChatLayer keyboard room', () => {
+  const layerOf = (t: ReactTestRenderer): ReactTestInstance =>
+    host(t, 'chat-layer')[0] as ReactTestInstance
+  const room = (t: ReactTestRenderer): unknown =>
+    (layerOf(t).props.style as { paddingBottom: number }).paddingBottom
+  const layout = (t: ReactTestRenderer): void => {
+    act(() => (layerOf(t).props.onLayout as () => void)())
+  }
+  const keyboard = (open: boolean, screenY?: number): void => {
+    act(() => showKeyboard(open, screenY))
+  }
+
+  it('is what the keyboard covers of the layer, and 0 while it is closed', async () => {
     const t = await render()
-    const layer = host(t, 'chat-layer')[0] as ReactTestInstance
-    act(() => (layer.props.onLayout as () => void)())
-    const avoid = t.root.find((n) => String(n.type) === 'KeyboardAvoidingView')
-    expect(avoid.props.behavior).toBe('padding')
-    expect(avoid.props.keyboardVerticalOffset).toBe(120)
+    layout(t)
+    expect(room(t)).toBe(0)
+    keyboard(true, 500)
+    expect(room(t)).toBe(220)
+    keyboard(true, 420)
+    expect(room(t)).toBe(300)
+    keyboard(true, 800)
+    expect(room(t)).toBe(0)
+    keyboard(false)
+    expect(room(t)).toBe(0)
+  })
+
+  it('follows the layer when the connection banner comes and goes with the keyboard open', async () => {
+    const t = await render()
+    layout(t)
+    keyboard(true, 500)
+    // The banner pushes the top down; the bottom stays.
+    rect = { y: 180, height: 540 }
+    layout(t)
+    expect(room(t)).toBe(220)
+    rect = { y: 120, height: 600 }
+    layout(t)
+    expect(room(t)).toBe(220)
+    // A layer whose bottom moved.
+    rect = { y: 120, height: 560 }
+    layout(t)
+    expect(room(t)).toBe(180)
+  })
+
+  it('is padding inside the layer, which keeps its own bottom; RN avoiding view is not used', async () => {
+    const t = await render()
+    layout(t)
+    keyboard(true, 500)
+    expect(layerOf(t).props.style).toMatchObject({ position: 'absolute', bottom: 0 })
+    expect(t.root.findAll((n) => String(n.type) === 'KeyboardAvoidingView')).toEqual([])
   })
 })

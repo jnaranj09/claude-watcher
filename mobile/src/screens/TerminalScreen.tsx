@@ -55,7 +55,7 @@ import { SessionActions } from './SessionActions'
 import { screenStatusLine, showsApproval, subtitleTone } from './sessionModel'
 import { useAction } from './useAction'
 import { useBack } from './useBack'
-import { useKeyboardOpen } from './useKeyboardOpen'
+import { useKeyboardOpen } from './useKeyboard'
 
 export function TerminalScreen({ terminalId }: { terminalId: string }): React.JSX.Element {
   const c = useColors()

@@ -75,8 +75,9 @@ describe('ChatInput', () => {
     const t = await render()
     expect(fields(t)[0]?.props.accessibilityLabel).toBe(WORDS.message)
     expect(fields(t)[0]?.props.multiline).toBe(true)
-    const style = fields(t)[0]?.props.style as { maxHeight: number; paddingVertical: number }
-    expect(style.maxHeight).toBeGreaterThan(0)
+    const style = fields(t)[0]?.props.style as { maxHeight: number }
+    // 4 rows of 24 and 16 above and below.
+    expect(style.maxHeight).toBe(128)
     expect(sendButton(t)).toBeDefined()
   })
 
@@ -131,6 +132,17 @@ describe('ChatInput', () => {
     expect(textIn(t.root)).toContain(WORDS.couldNotCopy)
     await press(buttons(t, WORDS.copy)[0] as ReactTestInstance)
     expect(textIn(t.root)).not.toContain(WORDS.couldNotCopy)
+  })
+
+  it('an edit ends the failed copy line', async () => {
+    clipboard.mockResolvedValueOnce(false)
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const t = await render()
+    type(t, '!ls')
+    await press(buttons(t, WORDS.copy)[0] as ReactTestInstance)
+    type(t, '!ls -a')
+    expect(textIn(t.root)).not.toContain(WORDS.couldNotCopy)
+    expect(textIn(t.root)).toContain(WORDS.sendInTerminal)
   })
 
   it('the problem line is under the whole row, so Send stays level with the field', async () => {

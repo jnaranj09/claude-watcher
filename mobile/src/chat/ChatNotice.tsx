@@ -1,5 +1,5 @@
-// The Chat layer's one notice (spec 2026-12-22 "Phone", "Texts"), above the status row: the newest of
-// the last Send's result (from `useChatInputStore`) and the last Stop's. A failure is a `Banner`;
+// The Chat layer's one notice (spec 2026-12-22 "Phone", "Texts"), above the status row: the result
+// that landed last, a Send's (from `useChatInputStore`) or a Stop's. A failure is a `Banner`;
 // `Sent.` and the Stop's next-message line are plain polite lines. It takes at most a third of the
 // layer and scrolls inside, so Send stays on screen.
 import { useCallback, useEffect, useState } from 'react'
@@ -8,6 +8,7 @@ import { WORDS } from '../copy'
 import { Banner } from '../ui/Banner'
 import { Text } from '../ui/Text'
 import { space } from '../ui/tokens'
+import { selectByTerminal, useBoardStore } from '../screens/boardStore'
 import { sendLine, type Line } from './chatInputLines'
 import { useChatInputStore, type InputPhase } from './chatInputStore'
 
@@ -28,30 +29,47 @@ function sendNotice(phase: InputPhase | undefined): Notice | null {
   }
 }
 
-/** The notice to show, and the two calls `StopButton` makes. A Stop's result stands in front of the
- *  Send's until the next Send starts, which also drops the result of a Stop still unanswered. */
+const phaseOf = (terminalId: string): InputPhase | undefined =>
+  useChatInputStore.getState().entries[terminalId]?.phase
+
+/** The notice to show, and the two calls `StopButton` makes. A new Send or Stop clears the notice; each
+ *  result then takes it as it lands. A Stop's line also ends when the card leaves `Working`. */
 export function useChatNotice(terminalId: string): {
   notice: Notice | null
   onStop: () => void
   onStopResult: (notice: Notice) => void
 } {
   const phase = useChatInputStore((s) => s.entries[terminalId]?.phase)
-  /** The last Stop tap no Send has followed; its `notice` is null until it has something to say. */
-  const [stop, setStop] = useState<{ notice: Notice | null } | null>(null)
+  /** `stop`: the Stop line in front. `hidden`: the Send phase a Stop has cleared or replaced. */
+  const [over, setOver] = useState<{ stop: Notice | null; hidden?: InputPhase | undefined }>({
+    stop: null
+  })
 
-  useEffect(
-    () =>
-      useChatInputStore.subscribe((s, prev) => {
-        const now = s.entries[terminalId]?.phase
-        if (now?.kind === 'sending' && now !== prev.entries[terminalId]?.phase) setStop(null)
-      }),
-    [terminalId]
-  )
+  useEffect(() => {
+    const offSend = useChatInputStore.subscribe((s, prev) => {
+      const now = s.entries[terminalId]?.phase
+      // A Send or its result; `idle` is an edit, which is neither.
+      if (now === prev.entries[terminalId]?.phase || now?.kind === 'idle') return
+      setOver((o) => ({ ...o, stop: null }))
+    })
+    const working = (s: ReturnType<typeof useBoardStore.getState>): boolean =>
+      selectByTerminal(s.sessions, terminalId)?.status === 'Working'
+    const offBoard = useBoardStore.subscribe((s, prev) => {
+      if (working(prev) && !working(s)) setOver((o) => ({ ...o, stop: null }))
+    })
+    return () => {
+      offSend()
+      offBoard()
+    }
+  }, [terminalId])
 
   return {
-    notice: stop?.notice ?? sendNotice(phase),
-    onStop: useCallback(() => setStop({ notice: null }), []),
-    onStopResult: useCallback((notice: Notice) => setStop((s) => (s === null ? s : { notice })), [])
+    notice: over.stop ?? (phase === over.hidden ? null : sendNotice(phase)),
+    onStop: useCallback(() => setOver({ stop: null, hidden: phaseOf(terminalId) }), [terminalId]),
+    onStopResult: useCallback(
+      (stop: Notice) => setOver({ stop, hidden: phaseOf(terminalId) }),
+      [terminalId]
+    )
   }
 }
 
