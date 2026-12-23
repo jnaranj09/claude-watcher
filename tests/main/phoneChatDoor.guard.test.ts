@@ -29,15 +29,18 @@ const ALLOWED: Record<string, readonly string[]> = {
 /** `'operator'` is also a word of memory and goals: there it is no door. */
 const DOOR_WORD_DIRS = ['main/send/', 'main/api/', 'main/remote/', 'main/index.ts', 'main/ipc/']
 
+/** The name a node uses: an identifier, or a string (`ctx['phoneChat']`). `'operator'` counts only as
+ *  a string, and keeps its quotes. */
+function nameOf(node: ts.Node): string | null {
+  if (ts.isStringLiteralLike(node)) return node.text === 'operator' ? "'operator'" : node.text
+  return ts.isIdentifier(node) ? node.text : null
+}
+
 function breaches(file: string, text?: string): string[] {
   const rel = srcRel(file)
   const hits = new Set<string>()
   const visit = (node: ts.Node): void => {
-    const name = ts.isIdentifier(node)
-      ? node.text
-      : ts.isStringLiteralLike(node)
-        ? `'${node.text}'`
-        : null
+    const name = nameOf(node)
     if (name !== null && Object.hasOwn(ALLOWED, name) && !ALLOWED[name]?.includes(rel)) {
       const scoped = name !== "'operator'" || DOOR_WORD_DIRS.some((d) => rel.startsWith(d))
       if (scoped) hits.add(`${rel} → ${name}`)
@@ -61,6 +64,13 @@ describe("only the phone's commands reach the operator door (I3)", () => {
       "core.send(id, text, 'operator')"
     ].join('\n')
     expect(breaches(file, text)).toHaveLength(Object.keys(ALLOWED).length)
+  })
+
+  it('a probe that reaches the door by a string is reported', () => {
+    const file = resolve(SRC, 'main/api/commands/probe.ts')
+    expect(breaches(file, "void ctx['phoneChat'].send(id, 'x')")).toEqual([
+      'main/api/commands/probe.ts → phoneChat'
+    ])
   })
 
   it('no other file of src/main uses them', () => {
