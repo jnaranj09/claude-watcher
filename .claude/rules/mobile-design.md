@@ -58,8 +58,9 @@ control; a screen composes them and lays them out with `View`.
   fades out. Sheets (`Dialog`) and screens never overshoot. **The press hold:** while a finger is down on
   the list, no card moves. While a pull pushes the list down, no card runs its move animation (`PullScroll`
   `onMovingChange`): each would chase every frame's new place and trail the indicator. Reduced motion: springs keep `ReduceMotion.System`, `Dialog` unmounts at
-  once, the pull indicator still follows the finger but does not spin. No RN `Animated`, no
-  `ReduceMotion.Never` or `Always`, `withRepeat` only in `PullIndicator`. Haptics only the pull armed (Light), Allow
+  once, the pull indicator still follows the finger but does not spin, and the
+  activity dots do not jump. No RN `Animated`, no
+  `ReduceMotion.Never` or `Always`, `withRepeat` only in `PullIndicator` and `ActivityDots`. Haptics only the pull armed (Light), Allow
   and Deny (Medium) and a launch that succeeded (Success), all in `mobile/src/ui/haptics.ts`; no other
   press vibrates. Sensor:
   `mobile/src/ui/motion.guard.test.ts`, `mobile/src/ui/tokens.motion.test.ts`,
@@ -113,33 +114,43 @@ control; a screen composes them and lays them out with `View`.
   `mobile/src/ui/SegmentedButton.slide.test.tsx`, `mobile/src/ui/SegmentedButton.press.test.tsx`.
 - **The Chat view (`mobile/src/chat/`) covers the terminal; it never replaces it.** A terminal opens in
   Chat; `Terminal` is one tap away.
-  - Chat writes to claude only through two rpcs, never an `input` frame: `chat.send` (the `Message` box)
-    and `chat.stop` (`Stop`, beside the status row while `Working`, never inside `ChatStatusRow`). Main
-    decides both (ADR 0006). The Chat keyboard never resizes the terminal underneath. The text leaves the box only when main says it was sent. While
-    the card is `NeedsPermission` the box is not drawn and `Answer Claude first.` shows. Sensor:
-    `mobile/src/chat/chatInputStore.invariant.test.ts`.
-  - `Stop` appears where the row's `Terminal` was: for `STOP_ARM_MS` after the card turns Working on
-    this screen a press does nothing, and it looks as usual. Sensor: `mobile/src/chat/StopButton.test.tsx`.
-  - The `Message` field grows to 4 rows and to at most a third of what the keyboard leaves of the
-    layer; a row's height comes from the platform's layout, never `lineHeight * fontScale`, and Send is
-    centred on a one-row field. Sensor: `mobile/src/ui/TextField.maxRows.test.tsx`,
+  - Chat writes to claude only through two rpcs, never an `input` frame: `chat.send` (the message box and
+    `Try again`) and `chat.stop` (`Stop`). Main decides both (ADR 0006). The Chat keyboard never resizes the
+    terminal underneath. While the card is `NeedsPermission` the box takes no typing and says
+    `Answer Claude first.` in gold; a typed text is kept.
+  - **The message box (`ui/MessageBox`, owner's mockups 2026-12-23)** is one rounded box (`shape.xl`): the text on
+    top, small round `ActionButton`s (36 dp drawn, 48 dp touch) bottom right. `Send` is always there, grey
+    until the text can go; `Stop` stands left of it only while `Working`. The text grows to 6 rows and to at
+    most a third of what the keyboard leaves of the layer, then scrolls; a row's height comes from the platform's
+    layout, never `lineHeight * fontScale`. Sensor: `mobile/src/ui/TextField.maxRows.test.tsx`,
     `mobile/src/chat/ChatLayer.test.tsx`, `mobile/src/chat/ChatInput.test.tsx`.
+  - For `STOP_ARM_MS` after the card turns Working on this screen a press on `Stop` does nothing, and it
+    looks as usual. Sensor: `mobile/src/chat/StopButton.test.tsx`.
+  - **A sent message is a pending bubble at once** (`PendingBubble`): the prompt bubble's shape with an outline and
+    no fill, its state under it: `Sending`, `Queued` (only for a text in the page's `queued`), `Not sent` with
+    `Try again` (none when the text may still be in Terminal) and its reason, `No answer. It may have arrived.` It keeps
+    the text; nothing is sent again by itself. A tap puts the text back in the box only for `Not sent` and for `No
+    answer` not labelled `Queued`: a message claude has is never taken back. Sensor:
+    `mobile/src/chat/pending.invariant.test.ts`, `mobile/src/chat/chatTail.invariant.test.ts`.
+  - **The dots (`ui/ActivityDots`) move only with proof** (ADR 0007): `chat.activity` under `CHAT_QUIET_MS`. Then
+    they stand still and faded with `Nothing new for …`; with no answer from main, still and faded with no line. Under
+    reduced motion proof is still dots that are not faded.
+    No dots when disconnected or not `Working`. A message sent while claude works, and every `Queued` one, sits below them. Sensor:
+    `mobile/src/chat/chatTail.invariant.test.ts`.
+  - **No `Terminal` button inside Chat:** the `Chat` / `Terminal` switch is the only way over, and the top bar's
+    subtitle is the only status line. Sensor: `mobile/src/chat/noTerminalButton.invariant.test.tsx`.
   - The Chat layer makes its own room for the keyboard (`useKeyboardRoom`); the screen's
     `KeyboardAvoidingView` is off in Chat. Sharing a file to the app opens that terminal in Terminal
     mode, where the compose box is. Sensor: `mobile/src/screens/TerminalScreen.chatKeyboard.test.tsx`,
     `mobile/src/screens/shareFlow.chatMode.test.ts`.
-  - In Chat mode the Chat layer (view, notice, status row, box) is opaque over everything below the
+  - In Chat mode the Chat layer (view, notice, box) is opaque over everything below the
     switch.
     The terminal under it stays mounted and attached at its size (pointer events off, hidden from
     TalkBack), so its `view`, and so the desktop pty size, never changes by a mode switch.
   - While Chat shows, input is blocked at `send` (`TerminalScreen`), and switching to Chat closes
     the compose box's keyboard and sends the terminal page a `blur` (`TerminalView` `covered`), so
     no key reaches the pty. An attach pick that lands while Chat shows switches to Terminal, where
-    its progress and failure show. Allow and Deny do not show in Chat; on a Needs-you row only, the status
-    row's `Terminal` button hands the operator back to the terminal. Sensor: `mobile/src/chat/ChatView.readOnly.test.tsx`.
-  - The status row reads the card of the terminal's last session (`selectByTerminal`) through
-    `sessionStatusLine`, the helper the screen's subtitle reads, so a `/clear` never shows two
-    sessions. While the desktop does not answer, it shows the grey line with no live mark.
+    its progress and failure show. Allow and Deny do not show in Chat. Sensor: `mobile/src/chat/ChatView.readOnly.test.tsx`.
   - Known limit (owner accepted, 2026-12-17): after `/clear` the card keeps the old session id
     until the new id's first hook, which comes with the next prompt (`session-engine.md`, ST-7).
     Until then Chat shows the old conversation; it follows once the card takes the new id. Prose only.
