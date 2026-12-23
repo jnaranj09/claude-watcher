@@ -12,7 +12,9 @@
 //   3. THE PHONE CHAT VIEW (F17, `src/main/chat/chatAdapter/`): the current branch of the
 //      conversation as chat items, walked backward through `parentUuid` (across a compaction
 //      through the boundary's `logicalParentUuid`). That reader COUNTS what it skips and logs
-//      only the count (`code=chat_lines_skipped count=<n>`), never a value.
+//      only the count (`code=chat_lines_skipped count=<n>`), never a value. It also reads claude's
+//      message queue (`queue-operation` lines) and the messages claude took in the middle of a
+//      turn (`queued_command` attachments).
 //
 // FAIL-CLOSED, DROP-QUIETLY. A transcript holds many entry types the app does not care
 // about, so an unparseable or uninteresting line is simply DROPPED (the chat view counts
@@ -41,7 +43,7 @@ import { z } from 'zod'
  */
 const LooseKey = z.unknown().optional()
 
-const ContentPartSchema = z
+export const ContentPartSchema = z
   .object({
     text: z.string().optional(),
     type: LooseKey,
@@ -68,6 +70,9 @@ export const TranscriptEntrySchema = z
     logicalParentUuid: LooseKey,
     subtype: LooseKey,
     isApiErrorMessage: LooseKey,
+    attachment: LooseKey,
+    operation: LooseKey,
+    content: LooseKey,
     message: z
       .object({
         content: z.union([z.string(), z.array(ContentPartSchema)]).optional()

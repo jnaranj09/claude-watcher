@@ -49,6 +49,8 @@ export default defineConfig(
       'security/semgrep/**',
       // Vendored agent skills (beaf0c7): third-party scripts, not app code.
       '.agents/**',
+      // Sign-off pages archived by the PM tool: a record of what the owner signed, not app code.
+      'docs/history/*/catch-up/*.js',
       // The phone app has its own eslint config, tsconfig and tests (`mobile/`, spec 2026-11-25 §9).
       'mobile/**',
       // The bridge mod's engine tests: typed and run by claude itself (`npm run test:mod`); no

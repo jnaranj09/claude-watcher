@@ -213,7 +213,7 @@ import {
   resolveClaudeOnDisk,
   type LaunchIpc
 } from './ipc/registerLaunchIpc'
-import { createChat, CHAT_NO_SERVICE } from './chat/createChat'
+import { createChat, createChatActivity, CHAT_NO_SERVICE } from './chat/createChat'
 import type { ChatService } from './chat/chatPage'
 import { createSessionHub, hubReducers, type SessionHub } from './hub/sessionHub'
 import { makeCreateWindow } from './window/createWindow'
@@ -1768,7 +1768,8 @@ app
               terminals: terminalManager,
               commands: remoteCommands,
               context: buildCommandContext(),
-              appVersion: app.getVersion()
+              appVersion: app.getVersion(),
+              activity: createChatActivity({ hub, terminals: terminalManager })
             }
     })
 

@@ -28,7 +28,8 @@ export interface TerminalMirror {
    *  `dispose`. Call it from a `flush` callback. */
   serialize(): string
   /** The viewport of the active buffer as cells (character + dim flag), the cursor and whether it
-   *  is hidden: what the guarded send's input-line reader reads (spec 2026-12-21). `null` after
+   *  is hidden: what the guarded send's input-line reader (spec 2026-12-21) and the phone's
+   *  activity signs read. `null` after
    *  `dispose`. Call it from a `flush` callback. */
   readScreen(): ScreenRead | null
   /** Free the parser. Idempotent. */

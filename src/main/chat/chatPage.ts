@@ -129,11 +129,12 @@ function parseCursor(s: string): Cursor | 'invalid' {
 const cursorOf = (sessionId: string, at: { offset: number; uuid: string }): string =>
   `v1.${sessionId}.${at.offset}.${at.uuid}`
 
-const bodyOf = (sessionId: string, page: AdapterPage): ChatPage => ({
+const bodyOf = (sessionId: string, page: AdapterPage, newest: boolean): ChatPage => ({
   sessionId,
   items: page.items,
   earlier: page.earlier === null ? null : cursorOf(sessionId, page.earlier),
-  gap: page.gap
+  gap: page.gap,
+  ...(newest && page.queued.length > 0 ? { queued: page.queued } : {})
 })
 
 /** A live session with no transcript yet: an empty page; a cursor names nothing there. */
@@ -250,7 +251,7 @@ export function createChatService(deps: ChatServiceDeps): ChatService {
     if (hit !== undefined) return { ok: true, body: hit }
     const page = await walk(path, sessionId, cursor ?? { offset: size, uuid: null })
     if (page.stale) return CURSOR_STALE
-    const body = bodyOf(sessionId, page)
+    const body = bodyOf(sessionId, page, cursor === null)
     if (fullyLexed(body)) reads.set(key, body)
     return { ok: true, body }
   }

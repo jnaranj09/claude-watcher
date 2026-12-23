@@ -2,6 +2,7 @@
 // `CHAT_ADAPTER_VERSION`): transcript lines, newest first, → one page of `ChatItem`s of the current
 // branch. Pure: no file I/O (the reader feeds lines), no wall clock (an injected one), no logging
 // (the caller logs `chat_lines_skipped` / `chat_lex_failed` from the callbacks, never a value).
+// Every line read also feeds the queue replay (`queue.ts`), on the walk or not.
 //
 // Walk: start at the newest line with a uuid that is not a sidechain (or at `start.uuid`), then
 // follow `walk.ts`'s step. Lines not on the walk are ignored; a line that fails to parse is counted.
@@ -24,11 +25,13 @@ import {
   CHAT_ADAPTER_VERSION,
   CHAT_LEX_MAX,
   CHAT_PAGE_LEX_MS,
+  CHAT_QUEUED_MAX,
   type ChatItem
 } from '../../../shared/remote/chat'
 import { blocksReserve, cutText, plainBlocks, toBlocks } from './blocks'
 import type { LexCache, LexResult } from './lexCache'
 import { lineParts, type LineItem } from './items'
+import { leavesMain, queueEvent, replayQueue, type QueueEvent } from './queue'
 import { parseLine } from './walk'
 
 export { createLexCache, type LexCache } from './lexCache'
@@ -66,6 +69,9 @@ export interface AdapterPage {
    *  cursor names a line not in the file: Task 5's `cursor_stale`). False on a budget stop, an
    *  oversize line before the start, and a found start whose parent is missing (those are pages). */
   stale: boolean
+  /** The texts claude still holds in its queue as far as the lines read tell, oldest first. It is
+   *  the conversation's queue only on a page read from the newest line. */
+  queued: string[]
 }
 
 /** Room kept for the page's own fields (`sessionId`, `earlier`, `gap`) around the items. */
@@ -96,6 +102,10 @@ interface State {
   bytes: number
   fold: Fold | null
   skipped: number
+  /** Newest first. */
+  queueEvents: QueueEvent[]
+  /** Texts that may still be given room for in `bytes`; 0 on a page that does not send `queued`. */
+  queueRoom: number
 }
 
 type Stop = { earlier: Earlier | null; gap: boolean; stale?: boolean }
@@ -202,6 +212,17 @@ function onWalk(
   return { earlier: null, gap: step.kind === 'broken' }
 }
 
+/** A queue event of one line. A queued text goes out on the newest page, so it takes its room in
+ *  the page's byte cap: the newest `CHAT_QUEUED_MAX` sendable ones, at most what can be sent. */
+function noteQueue(st: State, event: QueueEvent | null): void {
+  if (event === null) return
+  st.queueEvents.push(event)
+  if (event.kind !== 'enqueue' || event.text === null || st.queueRoom === 0) return
+  if (!leavesMain(event.text)) return
+  st.bytes += jsonBytes(event.text) + 1
+  st.queueRoom -= 1
+}
+
 function onLine(st: State, line: ChatLine, end: number, pageBytesMax: number): Stop | null {
   if (!('text' in line)) {
     flushFold(st)
@@ -212,6 +233,7 @@ function onLine(st: State, line: ChatLine, end: number, pageBytesMax: number): S
     st.skipped += 1
     return null
   }
+  noteQueue(st, queueEvent(parsed.entry))
   if (st.want === null && (parsed.uuid === null || parsed.sidechain)) return null
   if (parsed.uuid === null || (st.want !== null && parsed.uuid !== st.want)) return null
   st.want = parsed.uuid
@@ -289,7 +311,9 @@ export async function buildPage(
     picked: [],
     bytes: PAGE_ENVELOPE_BYTES,
     fold: null,
-    skipped: 0
+    skipped: 0,
+    queueEvents: [],
+    queueRoom: start.uuid === null ? CHAT_QUEUED_MAX : 0
   }
   const stop = await walkLines(lines, st, opts)
   if (st.skipped > 0) opts.onSkipped(st.skipped)
@@ -297,6 +321,7 @@ export async function buildPage(
     items: lexAll(st.picked, opts).reverse(),
     earlier: stop.earlier,
     gap: stop.gap,
-    stale: stop.stale === true
+    stale: stop.stale === true,
+    queued: replayQueue(st.queueEvents.reverse())
   }
 }
