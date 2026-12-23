@@ -448,11 +448,11 @@ yet. Prefer turning prose-only rules into sensors.
     release checks: DAST (`tests/e2e/dast.e2e.ts`, CI job `dast`), fuzz targets, signed releases.
 24. **One design source; the code follows it.** Tokens and primitives come from one source and
     only primitives style. _Consensus_. Sensors: `styles/tokens.test.ts`, the spacing and hex
-    guards, the banned-primitive guards. No design file yet, so `design-tokens` and
-    `design-parity` wait for T11 (`design.md` "UI pipeline").
+    guards, the banned-primitive guards, and guards `design-tokens` and `design-parity` against
+    `design/desktop-ui.fig` (`design.md` "UI pipeline").
 25. **UI basics are probed in a real browser.** axe on every opened state, a layout probe, and an
-    action probe (every tap shows feedback). _Consensus_. Sensor: prose only until T12 adds
-    `eslint-plugin-jsx-a11y`, `@axe-core/playwright` and guards `ui-probe`, `action-feedback`.
+    action probe (every tap shows feedback). _Consensus_. Sensors: `eslint-plugin-jsx-a11y`,
+    `@axe-core/playwright`, guards `ui-probe` and `action-feedback` (`design.md` "UI pipeline").
 26. **A change is seen working in the real app.** Tests prove the parts; the seams break only in
     the running app. _Consensus_. Sensor: the drive recipe (`run-app.md`,
     `tests/drive/driveApp.mjs`); the reviewer asks for the drive evidence. Guard `drive-recipe`

@@ -1,0 +1,7 @@
+{
+  "tokens": {},
+  "components": {
+    "ManageDialog": { "component": "ManageDialog/ManageDialogParts" },
+    "Popover": { "component": "Popover/PopoverParts" }
+  }
+}
