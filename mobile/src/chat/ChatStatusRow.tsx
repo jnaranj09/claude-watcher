@@ -1,11 +1,12 @@
-// The Chat view's status row (spec 2026-12-16 "Phone" Status row; D44, E12, G12, I21): the board
+// The Chat layer's status row (spec 2026-12-16 "Phone" Status row; D44, E12, G12, I21): the board
 // card of this terminal, the LAST one in board order (so during the `/clear` moment, the new
 // session's), read through `sessionStatusLine`, the helper the terminal screen's subtitle reads
 // too. Needs you is gold (`needsInk`, with a 2 dp top rule) and offers `Terminal`, which hands the
-// operator back to the terminal to answer (no Allow or Deny in F17). While the desktop does not
+// operator back to the terminal to answer (Chat has no Allow or Deny). While the desktop does not
 // answer, the row says what the subtitle says (`screenStatusLine`) in grey, with no status mark, rule
 // or button: no status is drawn as live (mobile-design.md). No card for the terminal (the session
-// left): no row.
+// left): no row. `Stop` is its neighbour in `ChatLayer`, never inside it: the row's text is only the
+// status.
 import { View } from 'react-native'
 import { WORDS } from '../copy'
 import { useConnectionStore } from '../connection/state'
@@ -37,6 +38,7 @@ export function ChatStatusRow({
     <View
       testID="chat-status-row"
       style={{
+        flex: 1,
         flexDirection: 'row',
         alignItems: 'center',
         gap: space.md,

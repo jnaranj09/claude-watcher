@@ -1,7 +1,7 @@
 // The Chat view of one target (spec 2026-12-16 "Phone": Show more, Scroll and `New messages`,
 // Failed with items held; `### States`; machines M1 and M2). It reads the target's `chatStore`
-// entry; the screen that shows it opens and closes that entry and feeds its mode. Read-only: no
-// control here sends `input` (I15).
+// entry; the screen that shows it opens and closes that entry and feeds its mode. It only shows the
+// conversation: no control here sends anything to claude (the message box and Stop are `ChatLayer`'s).
 //
 // - First load (nothing held, a pull running): a spinner and `Loading the conversation.`.
 // - Failed: the Banner with `Try again` sits above the held items; with nothing held it is the whole
@@ -13,6 +13,7 @@
 //   succeeds or the newest item changes.
 // - Opening, or a new item while at the bottom, scrolls to the bottom; a new item while scrolled up
 //   keeps the list still and shows a `New messages` chip that scrolls down.
+// - A list at the bottom stays there when its viewport shrinks (the keyboard, the notice, the box).
 import { useRef, useState, type ComponentRef } from 'react'
 import {
   ActivityIndicator,
@@ -103,8 +104,8 @@ export function ChatView({ target }: { target: ChatTarget }): React.JSX.Element 
     if (bottom) setChip(false)
   }
 
-  // Opening, and a new item while at the bottom, land at the end.
-  const onContentSize = (): void => {
+  // Opening, a new item and a smaller viewport, while at the bottom, land at the end.
+  const stayAtBottom = (): void => {
     if (atBottom) scroll.current?.scrollToEnd({ animated: false })
   }
 
@@ -149,7 +150,8 @@ export function ChatView({ target }: { target: ChatTarget }): React.JSX.Element 
           ref={scroll}
           onScroll={onScroll}
           scrollEventThrottle={16}
-          onContentSizeChange={onContentSize}
+          onContentSizeChange={stayAtBottom}
+          onLayout={stayAtBottom}
           maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
           contentContainerStyle={{ gap: space.xxl, padding: space.lg }}
         >
