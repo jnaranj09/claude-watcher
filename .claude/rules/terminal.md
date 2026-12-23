@@ -62,7 +62,8 @@ useEffect(() => {
   that never acks pauses the pty, so a sink whose port closes is dropped. Never kill a session pty
   or archive a card from an unmount. Sensor: `src/main/pty/terminalManager.attach.test.ts`,
   `src/main/ipc/terminalOpenCases.test.ts`.
-- **A scripted send writes past the input observer** (`terminalManager.writeSend`): its Enter is
+- **A guarded send (scripted or the phone's Chat) writes past the input observer**
+  (`terminalManager.writeSend`): its Enter is
   never an approval or interrupt key, nor an operator write. Every other write goes through
   `onInput` (`terminalInputHooks`), which notes the time in `pty/operatorInput.ts` (memory only,
   never the bytes; a chunk that is exactly a focus report, `ESC[I` / `ESC[O`, is not counted;

@@ -1,6 +1,6 @@
 ---
 flow: phone-chat
-checked: 2026-12-18 — chat.page and chat.item now declare 500 `internal`; the flow itself is unchanged
+checked: 2026-12-22 — the Chat view is drawn by `ChatLayer`, which adds the message box and Stop (`phone-chat-send.md`); a list at the bottom stays there when its viewport shrinks; a live view's new items also reach the message box; the read flow is unchanged; earlier (2026-12-18), chat.page and chat.item now declare 500 `internal`; the flow itself is unchanged
 covers:
   - src/main/chat/createChat.ts
   - src/main/chat/chatSource.ts
@@ -32,7 +32,8 @@ covers:
 
 # Phone chat: read a conversation from the transcript
 
-The phone's Chat view shows a session's conversation as typed blocks, never HTML. Main reads the
+The phone's Chat view shows a session's conversation as typed blocks, never HTML. A terminal opens
+in it; sending and Stop are in `phone-chat-send.md`. Main reads the
 transcript by session id only (never a path from a hook body, a Past record or the phone), backward,
 one page at a time. A live terminal's `chat.changed { terminalId }` push (the transcript grew,
 coalesced per terminal, sent by `remoteSession.ts`) tells the phone to pull the newest page again;

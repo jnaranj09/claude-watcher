@@ -1,6 +1,6 @@
 ---
 flow: scripted-send
-checked: 2026-12-22 — the first send re-checks the claude version (the launch gate's answer has no known age); earlier, 2026-12-21 residual round: the version refresh runs the non-blocking probe (`readAsync`, one at a time, cancelled by `dispose`) and the doc says from when its 10 minutes count; earlier, final review: the quit's dispose of the core moved into `lifecycle/quitFirstStep.ts` (same order: dispose, then the extractor), the claude version is read again on a timer once it is 10 minutes old, a refusal of the text is `invalid_request`, and a settling send answers its caller before its timer or log runs; earlier, completed: both doors, actors in time order, the two phases and every refusal code; earlier, added the API door (`POST /v1/sessions/{id}/messages`, same adapter and core, the refusal code mapped to 403, 404 or 409) and the quit's dispose of the core; earlier, added the MCP door: `/mcp/sessions` with `send_to_session` for a `Can send to sessions` launch (its own tokens, minted at spawn from the launch's `canSend`), the caller's own session refused before the core, and the ONE core built once in `sendWiring.ts` behind a session id → terminal adapter, reading the screen through the terminal manager; earlier, added the guarded send core (two phases: paste into an empty box, Enter only on exactly the sent text); a throwing dependency settles the send with no further write, and a box still empty at the deadline is left alone (`send_left_in_box`)
+checked: 2026-12-22 — the core has a second door, the phone's `chat.send` (ADR 0006): any card, two more statuses, a room check in front, one more refusal (`input_no_room`); the reader takes the named top border and reads a subagent's view as absent; earlier, the first send re-checks the claude version (the launch gate's answer has no known age); earlier, 2026-12-21 residual round: the version refresh runs the non-blocking probe (`readAsync`, one at a time, cancelled by `dispose`) and the doc says from when its 10 minutes count; earlier, final review: the quit's dispose of the core moved into `lifecycle/quitFirstStep.ts` (same order: dispose, then the extractor), the claude version is read again on a timer once it is 10 minutes old, a refusal of the text is `invalid_request`, and a settling send answers its caller before its timer or log runs; earlier, completed: both doors, actors in time order, the two phases and every refusal code; earlier, added the API door (`POST /v1/sessions/{id}/messages`, same adapter and core, the refusal code mapped to 403, 404 or 409) and the quit's dispose of the core; earlier, added the MCP door: `/mcp/sessions` with `send_to_session` for a `Can send to sessions` launch (its own tokens, minted at spawn from the launch's `canSend`), the caller's own session refused before the core, and the ONE core built once in `sendWiring.ts` behind a session id → terminal adapter, reading the screen through the terminal manager; earlier, added the guarded send core (two phases: paste into an empty box, Enter only on exactly the sent text); a throwing dependency settles the send with no further write, and a box still empty at the deadline is left alone (`send_left_in_box`)
 covers:
   - src/shared/schemas/send.ts
   - src/main/send/inputLine.ts
@@ -13,12 +13,15 @@ covers:
   - src/main/send/sessionsMcp.ts
   - src/main/send/sessionsLaunch.ts
   - src/main/api/commands/sessionsSend.ts
+  - src/main/send/roomCheck.ts
   - src/main/lifecycle/quitFirstStep.ts
 ---
 
-# Scripted send: one line into a scripted card
+# Guarded send: one line into a card
 
-A send carries one line of text into a card the operator marked `Scripted` (ADR 0005). In time
+A send carries one line of text into a card: from a program only into one the operator marked
+`Scripted` (ADR 0005), from the paired phone into any card (ADR 0006; its screens and its Stop are
+in `phone-chat-send.md`). In time
 order: caller → door → the one core (`src/main/send/sendWiring.ts`) → the terminal's screen mirror
 (`readScreen`) → the pty writer (`writeSend`) → claude.
 
@@ -30,16 +33,22 @@ order: caller → door → the one core (`src/main/send/sendWiring.ts`) → the 
   `send_to_session` tool at spawn. The tool checks its arguments, refuses the caller's own session,
   and answers `Sent.` or `Not sent: <code>. <line>.`, never the text.
 
-Both check the text against the same rule first (one plain line, 1 to 500 characters; a refusal
-is `invalid_request`, never the text) and hand the session id to one adapter, which finds the terminal
-the session runs in and calls the one guarded send.
+- **Phone:** `chat.send` takes a terminal id and the text. It goes through the `operator` door,
+  after the room check: a text the screen cannot show in full is `input_no_room` and nothing is
+  written.
+
+All three check the text against the same rule first (one plain line, 1 to 500 characters; a refusal
+is `invalid_request`, never the text). HTTP and MCP then hand the session id to one adapter, which
+finds the terminal the session runs in and calls the one guarded send through its default,
+`scripted` door.
 
 ## 2. The core, in two phases
 
 Each screen read and the write it decides happen in one `readScreen` callback.
 
-- **Before a read:** no send already in flight on this terminal, a live card, `Scripted`, a tested
-  claude (major.minor), a free status with no question open, no operator key in the last 500 ms.
+- **Before a read:** no send already in flight on this terminal, a live card, `Scripted` (not asked
+  of the phone's door), a tested claude (major.minor), a free status with no question open (the
+  phone's door also takes `Connecting` and `NeedsAttention`), no operator key in the last 500 ms.
   The claude version is the launch gate's answer, which it keeps for the run, so it may be days
   old: the first send starts a refresh through the non-blocking probe on a timer, and so does a
   send ten minutes after the last refresh answered (claude updates itself). No send waits for
@@ -65,7 +74,8 @@ writes nothing more.
 | `invalid_request`      | the text or body breaks the rule                                          | 400  |
 | `cannot_send_to_self`  | MCP only: the target is the caller's own session                          | —    |
 | `session_not_found`    | no terminal runs that session id                                          | 404  |
-| `session_not_scripted` | the card was not launched as `Scripted`                                   | 403  |
+| `session_not_scripted` | API and MCP: the card was not launched as `Scripted`                      | 403  |
+| `input_no_room`        | phone only: the text would not fit on the screen; nothing is written      | —    |
 | `session_not_live`     | the card or terminal is gone, or the app is quitting                      | 409  |
 | `claude_untested`      | the installed claude is untested, or its version cannot be read           | 409  |
 | `input_not_ready`      | not a free status, a question or dialog is open, or no input box is drawn | 409  |
@@ -84,6 +94,7 @@ flowchart LR
   tool --> adapter[session to terminal]
   adapter --> guard
   body[send request body] --> rule[text rule]
+  phone[chat.send rpc] --> adapter
   body --> api[sessions.send]
   api --> adapter
   screen[mirror screen] --> reader[input-line reader]
@@ -99,6 +110,7 @@ flowchart LR
 | -------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------- |
 | spawn    | a token, config and the tool only for a launch that can send                 | `src/main/send/sessionsLaunch.ts:sessionsSpawnExtras`       |
 | tool     | strict args, own session refused, one fixed line per refusal code            | `src/main/send/sessionsTools.ts:createSessionsTools`        |
+| phone    | the phone's door, by terminal id, after the room check                       | `src/main/remote/commands/chatSend.ts:chatSendCommand`      |
 | adapter  | session id to terminal via the hub; the one core, built once                 | `src/main/send/sendWiring.ts:createSendWiring`              |
 | api      | maps the answer to 202, 403, 404 or 409                                      | `src/main/api/commands/sessionsSend.ts:sessionsSendCommand` |
 | body     | strict `{ text }`, nothing else rides it                                     | `src/shared/schemas/send.ts:SessionsSendBodySchema`         |

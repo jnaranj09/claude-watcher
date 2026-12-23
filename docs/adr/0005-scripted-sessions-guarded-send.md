@@ -1,6 +1,6 @@
 # 0005 — Scripted sessions: a caller may type a message into a card the operator marked
 
-Status: accepted (2026-12-21), with the F18 spec; decisions 2, 5 and 6 amended for the phone by ADR 0006
+Status: accepted (2026-12-21), with the F18 spec; decisions 2, 3, 5 and 6 amended for the phone by ADR 0006
 
 ## Context
 
@@ -33,7 +33,8 @@ rejected idea.
    claude's input box empty (one row, the cursor right after the prompt), main pastes, and main
    presses Enter only when the box shows exactly the sent text and no operator write since the
    paste. Otherwise it refuses with a code.
-   The core never answers a permission prompt, a question or a `Needs you` ask.
+   The core never answers a permission prompt, a question or a `Needs you` ask. (ADR 0006: the
+   phone's Send may answer a `Needs you` ask, never a permission prompt or a question menu.)
    - A box still empty at the deadline answers `send_left_in_box` (not to be retried): the paste
      may still be queued in the pty and land later.
    - An installed claude whose major.minor is untested, or whose version cannot be read, is
@@ -44,7 +45,8 @@ rejected idea.
 5. Every other rule stands: the template create still runs only the operator's prompt; a card
    that is not `Scripted` takes no caller text; the wire stays state-only for every other route.
 6. A card's `scripted` flag is state, so the board, the local API and the paired phone carry it
-   (remote protocol 8). The phone has no send of its own.
+   (remote protocol 8). The phone has no send of its own
+   (changed by ADR 0006: it has one, and the protocol is now 9).
 
 ## Consequences
 

@@ -118,7 +118,12 @@ control; a screen composes them and lays them out with `View`.
     decides both (ADR 0006). The Chat keyboard never resizes the terminal underneath. The text leaves the box only when main says it was sent. While
     the card is `NeedsPermission` the box is not drawn and `Answer Claude first.` shows. Sensor:
     `mobile/src/chat/chatInputStore.invariant.test.ts`.
-  - In Chat mode the view and its status row are an opaque layer over everything below the switch.
+  - The Chat layer makes its own room for the keyboard (`useKeyboardRoom`); the screen's
+    `KeyboardAvoidingView` is off in Chat. Sharing a file to the app opens that terminal in Terminal
+    mode, where the compose box is. Sensor: `mobile/src/screens/TerminalScreen.chatKeyboard.test.tsx`,
+    `mobile/src/screens/shareFlow.chatMode.test.ts`.
+  - In Chat mode the Chat layer (view, notice, status row, box) is opaque over everything below the
+    switch.
     The terminal under it stays mounted and attached at its size (pointer events off, hidden from
     TalkBack), so its `view`, and so the desktop pty size, never changes by a mode switch.
   - While Chat shows, input is blocked at `send` (`TerminalScreen`), and switching to Chat closes

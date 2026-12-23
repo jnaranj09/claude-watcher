@@ -1,6 +1,6 @@
 # 0006 — The paired phone may send into any card, and stop a turn
 
-Status: proposed (2026-12-22), with the F22 spec. Amends ADR 0005, decisions 2, 5 and 6, for the
+Status: accepted (2026-12-22), with the F22 spec. Amends ADR 0005, decisions 2, 3, 5 and 6, for the
 phone only.
 
 ## Context
@@ -27,13 +27,14 @@ The owner decided on 2026-12-22 that the phone's Send works on any card.
      open (it sets that status and no question flag), only the screen read stands between the text and
      that screen. On claude 2.1.357 those screens and the trust question draw no input box, or, with a
      draft typed before the form arrived, a dialog over the box.
-2. Only the phone's commands `chat.send` and `chat.stop` reach the operator door. No request can name a
-   door.
+2. Only the phone's command `chat.send` reaches the operator door, and only its command `chat.stop`
+   reaches Stop. No request can name a door.
 3. `chat.stop` writes one Esc, only while the card is `Working` with no question open, no list or dialog is
    on screen, and nobody typed in that terminal in the last 2 seconds. A second Esc on an idle claude
    clears the operator's draft (its "esc again" state lasts 892 ms on 2.1.356), and an Esc on an open list
    closes only the list.
-4. The phone keeps the text unless main says it was sent, and never sends again by itself.
+4. The phone keeps the text unless main says it was sent or the terminal is gone, and never sends again
+   by itself.
 5. While Chat shows, the phone's keyboard does not change the terminal's size, and main refuses a text
    that cannot be drawn in full there: the core confirms only what it can see.
 6. The remote protocol goes to 9.
@@ -42,4 +43,5 @@ The owner decided on 2026-12-22 that the phone's Send works on any card.
 
 - API and MCP callers gain nothing.
 - A stolen, unlocked, paired phone can already type into every terminal; this adds no new reach.
-- Chat depends on the claude versions the core is tested with (`claude_untested`). Terminal always works.
+- Chat's Send depends on the claude versions the core is tested with (`claude_untested`). Terminal
+  always works.

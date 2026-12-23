@@ -1,6 +1,7 @@
 // How much of a view the keyboard covers, for padding inside it. Both edges are read in the window,
-// so it stays right when something above the view (the connection banner) comes or goes while the
-// keyboard is open; React Native's `KeyboardAvoidingView` does not recompute then.
+// so the caller passes no offset. React Native's `KeyboardAvoidingView` needs the view's offset
+// passed in, and does not recompute when that offset changes (the connection banner above the view
+// comes or goes while the keyboard is open).
 import { useRef, useState, type ComponentRef, type RefObject } from 'react'
 import type { View } from 'react-native'
 import { useKeyboardTop } from '../screens/useKeyboard'
