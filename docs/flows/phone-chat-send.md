@@ -1,11 +1,14 @@
 ---
 flow: phone-chat-send
-checked: 2026-12-22 — the phone: `Stop` waits 600 ms after the card turns Working, the field's height is capped by the layer, and a send with no page loaded is judged by the first one: `Sent.` ends when its newest prompt or command is the message (node rows; diagram unchanged); Stop now writes its Esc only over claude's own input box (said in the intro; diagram unchanged); earlier, the box's text is also dropped when the terminal is gone; new: the phone's Chat Send and Stop (ADR 0006, spec F22)
+checked: 2026-12-23 — the status row and the Terminal buttons are gone, `Stop` and `Send` sit in the box, and a sent text leaves the box at the tap and waits as a pending bubble (ADR 0007, spec F23); main's side is unchanged
 covers:
   - mobile/src/chat/ChatLayer.tsx
   - mobile/src/chat/ChatInput.tsx
   - mobile/src/chat/ChatNotice.tsx
   - mobile/src/chat/StopButton.tsx
+  - mobile/src/chat/ChatTail.tsx
+  - mobile/src/chat/PendingBubble.tsx
+  - mobile/src/chat/chatTail.ts
   - mobile/src/chat/chatInputStore.ts
   - mobile/src/chat/chatInputLines.ts
   - mobile/src/chat/useKeyboardRoom.ts
@@ -19,12 +22,16 @@ covers:
 
 # Phone chat: Send and Stop
 
-The Chat layer lies over the live terminal: the conversation (`phone-chat.md`), one notice, the
-status row with `Stop` beside it, and the message box. Chat sends no `input` frame: it has two rpcs
-(`phone-rpc.md`), and main decides both at the moment it writes. The phone empties the box only on
-an ok answer, keeps the text otherwise (a snapshot without the terminal drops it: the terminal is
-gone) and never sends again by itself. The keyboard of Chat takes
-room inside the layer only, so the terminal under it, and so the pty, keeps its size.
+The Chat layer lies over the live terminal: the conversation (`phone-chat.md`) with its tail, Stop's
+notice, and the message box with `Stop` and `Send` inside. Chat sends no `input` frame: it has two rpcs
+(`phone-rpc.md`), and main decides both at the moment it writes. The keyboard of Chat takes room inside
+the layer only, so the terminal under it, and so the pty, keeps its size.
+
+A tap on `Send` moves the text from the box to a pending bubble: `Sending`, then no label or `Queued`
+(only when the newest page's `queued` has the text). It ends when the conversation shows the message.
+A refusal says `Not sent`, with its reason and `Try again`; no answer says
+`No answer. It may have arrived.`; a tap on either puts the text back in the box. The phone never sends
+again by itself, and a snapshot without the terminal drops the list: the terminal is gone.
 
 `chat.send` goes through the phone's door of the guarded send (`scripted-send.md`): any card, after
 the room check. `chat.stop` writes one Esc, only into a `Working` card with no question open, claude's
@@ -40,9 +47,12 @@ flowchart LR
   box --> store[chatInputStore]
   store --> send[chat.send rpc]
   button --> stoprpc[chat.stop rpc]
-  store --> notice
+  store --> tail[ChatTail]
+  tail --> bubble[PendingBubble]
+  bubble --> store
+  bubble --> lines[words per code]
   button --> notice
-  notice --> lines[words per code]
+  button --> lines
   send --> wiring[send wiring]
   stoprpc --> wiring
   wiring --> fits[room check]
@@ -54,13 +64,15 @@ flowchart LR
 | ------- | --------------------------------------------------------------------- | ------------------------------------------------------ |
 | layer   | the opaque layer of Chat mode, top to bottom                          | `mobile/src/chat/ChatLayer.tsx:ChatLayer`              |
 | room    | how much of the layer the keyboard covers, as padding inside it       | `mobile/src/chat/useKeyboardRoom.ts:useKeyboardRoom`   |
-| box     | `Message` and `Send`; why a text cannot go from Chat                  | `mobile/src/chat/ChatInput.tsx:ChatInput`              |
+| box     | the box with `Stop` and `Send`; why a text cannot go from Chat        | `mobile/src/chat/ChatInput.tsx:ChatInput`              |
 | button  | `Stop` while `Working`; deaf for 600 ms as it appears, busy up to 2 s | `mobile/src/chat/StopButton.tsx:StopButton`            |
-| notice  | the one result shown: a failure, `Sent.`, or the next-message line    | `mobile/src/chat/ChatNotice.tsx:useChatNotice`         |
-| store   | per terminal, the text and where its Send stands; in memory only      | `mobile/src/chat/chatInputStore.ts:useChatInputStore`  |
+| notice  | what a Stop says: a failure, or the next-message line                 | `mobile/src/chat/ChatNotice.tsx:useChatNotice`         |
+| store   | per terminal, the box's text and the pending messages; in memory only | `mobile/src/chat/chatInputStore.ts:useChatInputStore`  |
+| tail    | what stands after the last item: bubbles and claude's dots            | `mobile/src/chat/ChatTail.tsx:ChatTail`                |
+| bubble  | one pending message, its state, its reason and `Try again`            | `mobile/src/chat/PendingBubble.tsx:PendingBubble`      |
 | send    | strict body, then the phone's door                                    | `src/main/remote/commands/chatSend.ts:chatSendCommand` |
 | stoprpc | strict body, then Stop                                                | `src/main/remote/commands/chatStop.ts:chatStopCommand` |
-| lines   | the line for each refusal code, and whether it offers `Terminal`      | `mobile/src/chat/chatInputLines.ts:sendLine`           |
+| lines   | the reason for each refusal code; none when `Try again` says enough   | `mobile/src/chat/chatInputLines.ts:sendReason`         |
 | wiring  | the one send core and Stop, on the same cards and terminals           | `src/main/send/sendWiring.ts:createSendWiring`         |
 | fits    | `input_no_room` when the box could not be drawn in full with the text | `src/main/send/roomCheck.ts:fitsOnScreen`              |
 | core    | checks, paste, Enter only on exactly the text                         | `src/main/send/guardedSend.ts:createGuardedSend`       |
