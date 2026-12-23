@@ -86,13 +86,4 @@ describe('TextField maxRows', () => {
     )
     expect(hidden).toHaveLength(1)
   })
-
-  it.each([
-    { line: type.bodyLarge.lineHeight, want: type.bodyLarge.lineHeight + FRAME },
-    { line: 12, want: size.field }
-  ])('reports the height of a one-row field for a $line dp line', ({ line, want }) => {
-    const onOneRowHeight = vi.fn()
-    layLine(render({ maxRows: 4, onOneRowHeight }), line)
-    expect(onOneRowHeight).toHaveBeenLastCalledWith(want)
-  })
 })

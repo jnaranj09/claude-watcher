@@ -28,6 +28,10 @@ describe('motion tokens', () => {
     expect(motion.dialogFromScale).toBe(0.92)
     expect(motion.dialogLeaveScale).toBe(0.96)
     expect(motion.refreshMin).toBe(900)
+    expect(motion.dotCycle).toBe(1200)
+    expect(motion.dotRise).toBe(6)
+    expect(motion.dotStagger).toBe(150)
+    expect(motion.dotLow).toBe(0.5)
   })
 
   it('waits for a resync as long as an rpc', () => {
@@ -53,7 +57,11 @@ describe('motion tokens', () => {
         'dialogFromScale',
         'dialogLeaveScale',
         'refreshMin',
-        'resyncTimeout'
+        'resyncTimeout',
+        'dotCycle',
+        'dotRise',
+        'dotStagger',
+        'dotLow'
       ].sort()
     )
   })

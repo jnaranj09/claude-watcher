@@ -1,19 +1,17 @@
-// Stop claude's turn (spec 2026-12-22 "Phone", "Texts"): the neighbour of the status row, drawn only
+// Stop claude's turn (spec 2026-12-23 "Phone", "Texts"): the round button left of Send, drawn only
 // while connected and the card is `Working`; main decides the rest. Busy from the tap until the card
 // leaves Working, or `STOP_BUSY_MS` when it stays. An ok Stop still Working after that means claude
-// started the next queued message. Keep it mounted while the row is hidden: it owns the timer.
-// It appears where the status row's `Terminal` was, so for `STOP_ARM_MS` after the card turns
-// Working on this screen a press does nothing: a tap meant for `Terminal` must not stop claude.
+// started the next queued message. Keep it mounted while the box says a note: it owns the timer.
+// It appears beside Send as the card turns Working, so for `STOP_ARM_MS` after that on this screen
+// a press does nothing: a tap aimed near Send must not stop claude.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { View } from 'react-native'
+import stopPng from '../../assets/icons/stop.png'
 import { WORDS } from '../copy'
 import { RpcError } from '../connection/rpc'
 import { useConnectionStore } from '../connection/state'
 import { selectByTerminal, useBoardStore } from '../screens/boardStore'
 import { useClient } from '../screens/ClientContext'
-import { Button } from '../ui/Button'
-import { useColors } from '../ui/theme'
-import { size, space } from '../ui/tokens'
+import { ActionButton } from '../ui/ActionButton'
 import { stopLine } from './chatInputLines'
 import type { Notice } from './ChatNotice'
 
@@ -36,7 +34,6 @@ export function StopButton({
   onStop,
   onResult
 }: StopButtonProps): React.JSX.Element | null {
-  const c = useColors()
   const client = useClient()
   const connected = useConnectionStore((s) => s.state === 'connected')
   const working = useBoardStore(
@@ -88,17 +85,12 @@ export function StopButton({
 
   if (!connected || !working) return null
   return (
-    <View
-      style={{
-        justifyContent: 'center',
-        paddingVertical: space.sm,
-        paddingRight: space.lg,
-        backgroundColor: c.surf,
-        borderTopWidth: size.hairline,
-        borderTopColor: c.outlineVar
-      }}
-    >
-      <Button label={WORDS.stop} variant="outlined" busy={busy} onPress={() => void stop()} />
-    </View>
+    <ActionButton
+      icon={stopPng}
+      label={WORDS.stop}
+      tone="neutral"
+      busy={busy}
+      onPress={() => void stop()}
+    />
   )
 }

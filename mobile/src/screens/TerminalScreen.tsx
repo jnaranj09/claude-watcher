@@ -14,8 +14,8 @@
 // shows no key reaches the pty (I15). The keyboard of Chat is the layer's to make room for: this
 // screen's room is off in Chat, and until that keyboard is gone (spec 2026-12-22 "Phone", R8). The
 // Chat view's store entry lives as long as this screen. The card is the LAST one for the terminal
-// (`selectByTerminal`), so during a `/clear` the title, the status and the Chat status row name one
-// session (I21).
+// (`selectByTerminal`), so during a `/clear` the title, the status and Chat's Stop and dots follow
+// one session (I21).
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Keyboard, KeyboardAvoidingView, View } from 'react-native'
 import type { ChatTarget } from '@shared/remote/chat'
@@ -264,14 +264,7 @@ export function TerminalScreen({ terminalId }: { terminalId: string }): React.JS
             disabled={!inputOn}
           />
         </View>
-        {chat ? (
-          <ChatLayer
-            terminalId={terminalId}
-            target={target}
-            exitPanel={exitPanel}
-            onTerminal={() => switchMode('terminal')}
-          />
-        ) : null}
+        {chat ? <ChatLayer terminalId={terminalId} target={target} exitPanel={exitPanel} /> : null}
       </View>
       <View style={{ height: insets.bottom, backgroundColor: c.surf }} />
       <AttachSheet

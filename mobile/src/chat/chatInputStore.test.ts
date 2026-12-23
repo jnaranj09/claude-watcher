@@ -1,4 +1,4 @@
-// The message box (spec 2026-12-22 M1): one test per row, on the real board and chat bindings.
+// The message box (spec 2026-12-23 M1), on the real board and chat bindings.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ChatItem } from '@shared/remote/chat'
 import type { MainFrame, RemoteSession } from '@shared/remote/protocol'
@@ -8,7 +8,7 @@ import { INITIAL_CONNECTION, useConnectionStore } from '../connection/state'
 import { bindBoard } from '../screens/boardBinding'
 import { useBoardStore } from '../screens/boardStore'
 import { bindChat } from './chatBinding'
-import { useChatInputStore, type InputPhase } from './chatInputStore'
+import { useChatInputStore, type PendingMessage } from './chatInputStore'
 import { chatKey, useChatStore } from './chatStore'
 
 const T = 't1'
@@ -51,7 +51,9 @@ const client = {
 const emit = (frame: MainFrame): void => listeners.forEach((l) => l(frame))
 const store = (): ReturnType<typeof useChatInputStore.getState> => useChatInputStore.getState()
 const textNow = (): string | undefined => store().entries[T]?.text
-const phaseNow = (): InputPhase | undefined => store().entries[T]?.phase
+const pending = (): PendingMessage[] => store().entries[T]?.pending ?? []
+const last = (): PendingMessage | undefined => pending().at(-1)
+const kindNow = (): string | undefined => last()?.state.kind
 const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 0))
 
 /** A page landed: it names the session and gives its items. */
@@ -59,7 +61,8 @@ const showItems = (items: ChatItem[]): void =>
   useChatStore.setState((s) => {
     const entry = s.entries[KEY]
     if (entry === undefined) throw new Error('no chat entry')
-    return { entries: { ...s.entries, [KEY]: { ...entry, sessionId: 's1', items } } }
+    const landed = { ...entry, sessionId: 's1', items, landed: entry.landed + 1 }
+    return { entries: { ...s.entries, [KEY]: landed } }
   })
 
 /** The view opened anew, its first page still on the way. */
@@ -105,8 +108,8 @@ describe('M1: Send', () => {
     expect(calls.map((c) => [c.command, c.input])).toEqual([
       ['chat.send', { body: { terminalId: T, text: 'fix it' } }]
     ])
-    expect(phaseNow()).toEqual({ kind: 'sending', text: 'fix it' })
-    expect(textNow()).toBe('fix it')
+    expect(last()).toMatchObject({ text: 'fix it', state: { kind: 'sending' } })
+    expect(textNow()).toBe('')
   })
 
   it('a second tap while sending makes no request', () => {
@@ -120,7 +123,7 @@ describe('M1: Send', () => {
     for (const text of ['', '   ', '!ls', 'a'.repeat(501)]) {
       tap(text)
       expect(textNow() ?? '').toBe(text)
-      expect(phaseNow()?.kind ?? 'idle').toBe('idle')
+      expect(pending()).toEqual([])
     }
     expect(calls).toHaveLength(0)
   })
@@ -135,8 +138,8 @@ describe('M1: Send', () => {
     tap('fix it')
     await answerOk()
     expect(textNow()).toBe('')
-    expect(phaseNow()).toEqual({ kind: 'sent', text: 'fix it', working: true })
-    expect(store().entries[T]?.after).toBe('i1')
+    expect(last()).toMatchObject({ text: 'fix it', working: true, state: { kind: 'sent' } })
+    expect(last()?.after).toBe('i1')
   })
 
   it('working is what the card was at the tap, and after is null with no item', async () => {
@@ -144,27 +147,27 @@ describe('M1: Send', () => {
     tap('fix it')
     emit({ type: 'state.snapshot', sessions: [card] })
     await answerOk()
-    expect(phaseNow()).toEqual({ kind: 'sent', text: 'fix it', working: false })
-    expect(store().entries[T]?.after).toBeNull()
+    expect(last()).toMatchObject({ text: 'fix it', working: false, state: { kind: 'sent' } })
+    expect(last()?.after).toBeNull()
   })
 
   it('an edit made while sending survives the ok', async () => {
     tap('fix it')
     store().setText(T, 'fix it and test')
-    expect(phaseNow()).toEqual({ kind: 'sending', text: 'fix it' })
+    expect(last()).toMatchObject({ text: 'fix it', state: { kind: 'sending' } })
     await answerOk()
     expect(textNow()).toBe('fix it and test')
-    expect(phaseNow()).toMatchObject({ kind: 'sent', text: 'fix it' })
+    expect(last()).toMatchObject({ text: 'fix it', state: { kind: 'sent' } })
   })
 
-  it('a refusal keeps the text and its code; a new Send goes out again', async () => {
+  it('a refusal keeps the text and its code; Try again goes out again', async () => {
     tap('fix it')
     await fail(new RpcError('input_has_draft', 409))
-    expect(phaseNow()).toEqual({ kind: 'refused', code: 'input_has_draft' })
-    expect(textNow()).toBe('fix it')
-    void store().send(T, client)
+    expect(last()?.state).toEqual({ kind: 'refused', code: 'input_has_draft' })
+    expect(last()?.text).toBe('fix it')
+    void store().retry(T, last()?.id ?? 0, client)
     expect(calls).toHaveLength(2)
-    expect(phaseNow()).toEqual({ kind: 'sending', text: 'fix it' })
+    expect(last()).toMatchObject({ text: 'fix it', state: { kind: 'sending' } })
   })
 
   it.each([
@@ -174,30 +177,28 @@ describe('M1: Send', () => {
   ])('%s is unknown: the text stays and nothing is sent again', async (_name, error) => {
     tap('fix it')
     await fail(error)
-    expect(phaseNow()).toEqual({ kind: 'unknown' })
-    expect(textNow()).toBe('fix it')
+    expect(last()?.state).toEqual({ kind: 'unknown' })
+    expect(last()?.text).toBe('fix it')
     expect(calls).toHaveLength(1)
   })
 
   it.each([
     ['refused', new RpcError('input_recent', 409)],
     ['unknown', new RpcError('rpc_timeout', null)]
-  ])('an edit ends %s', async (_name, error) => {
+  ])('an edit of the box leaves a %s message', async (kind, error) => {
     tap('fix it')
     await fail(error)
-    store().setText(T, 'fix it')
-    expect(phaseNow()?.kind).not.toBe('idle')
     store().setText(T, 'fix it now')
-    expect(phaseNow()).toEqual({ kind: 'idle' })
+    expect(kindNow()).toBe(kind)
   })
 })
 
-describe('M1: the sent line', () => {
-  it('ends on an edit', async () => {
+describe('M1: the sent message', () => {
+  it('stays on an edit of the box', async () => {
     tap('fix it')
     await answerOk()
     store().setText(T, 'n')
-    expect(phaseNow()).toEqual({ kind: 'idle' })
+    expect(kindNow()).toBe('sent')
   })
 
   it('ends when a newer prompt with the sent text shows, whitespace collapsed', async () => {
@@ -205,7 +206,7 @@ describe('M1: the sent line', () => {
     tap('  fix   it ')
     await answerOk()
     showItems([prompt('p1', 'earlier'), prompt('p2', 'fix it')])
-    expect(phaseNow()).toEqual({ kind: 'idle' })
+    expect(pending()).toEqual([])
   })
 
   it('stays for other new items and for an older prompt with the same text', async () => {
@@ -213,21 +214,21 @@ describe('M1: the sent line', () => {
     tap('fix it')
     await answerOk()
     showItems([prompt('p1', 'fix it'), prompt('p2', 'other'), { kind: 'interrupted', id: 'i' }])
-    expect(phaseNow()?.kind).toBe('sent')
+    expect(kindNow()).toBe('sent')
   })
 
   it('ends at once when the message showed before the ok', async () => {
     tap('fix it')
     showItems([prompt('p1', 'fix it')])
     await answerOk()
-    expect(phaseNow()).toEqual({ kind: 'idle' })
+    expect(pending()).toEqual([])
   })
 
   it('ends when a newer command item is the sent slash command, argument or not', async () => {
     tap(' /review  the diff ')
     await answerOk()
     showItems([command('c1', '/review')])
-    expect(phaseNow()).toEqual({ kind: 'idle' })
+    expect(pending()).toEqual([])
   })
 
   it('stays for another newer command and for an older run of the same one', async () => {
@@ -235,7 +236,7 @@ describe('M1: the sent line', () => {
     tap('/review the diff')
     await answerOk()
     showItems([command('c1', '/review'), command('c2', '/reviewer'), command('c3', '/clear')])
-    expect(phaseNow()?.kind).toBe('sent')
+    expect(kindNow()).toBe('sent')
   })
 
   it('stays when Show more loads an older prompt with the same text', async () => {
@@ -243,7 +244,7 @@ describe('M1: the sent line', () => {
     tap('fix it')
     await answerOk()
     showItems([prompt('p0', 'fix it'), { kind: 'interrupted', id: 'i1' }])
-    expect(phaseNow()?.kind).toBe('sent')
+    expect(kindNow()).toBe('sent')
   })
 
   it.each<[string, string, ChatItem, ChatItem]>([
@@ -265,9 +266,9 @@ describe('M1: the sent line', () => {
       tap(text)
       await answerOk()
       showItems([older, answer, tools('t2')])
-      expect(phaseNow()?.kind).toBe('sent')
+      expect(kindNow()).toBe('sent')
       showItems([older, answer, tools('t2'), sent])
-      expect(phaseNow()).toEqual({ kind: 'idle' })
+      expect(pending()).toEqual([])
     }
   )
 
@@ -276,7 +277,7 @@ describe('M1: the sent line', () => {
     tap('fix it')
     await answerOk()
     showItems([prompt('p9', 'fix it')])
-    expect(phaseNow()).toEqual({ kind: 'idle' })
+    expect(pending()).toEqual([])
   })
 })
 
@@ -306,9 +307,9 @@ describe('M1: sent with no page loaded at the tap', () => {
       unload()
       tap('continue')
       await first(old)
-      expect(phaseNow()?.kind).toBe('sent')
+      expect(kindNow()).toBe('sent')
       showItems([...old, prompt('p3', 'continue')])
-      expect(phaseNow()).toEqual({ kind: 'idle' })
+      expect(pending()).toEqual([])
     }
   )
 
@@ -318,7 +319,7 @@ describe('M1: sent with no page loaded at the tap', () => {
       unload()
       tap('continue')
       await first([prompt('p1', 'other'), prompt('p2', 'continue'), answer])
-      expect(phaseNow()).toEqual({ kind: 'idle' })
+      expect(pending()).toEqual([])
     }
   )
 
@@ -327,7 +328,7 @@ describe('M1: sent with no page loaded at the tap', () => {
     tap('/review the diff')
     await answerOk()
     showItems([prompt('p1', 'other'), command('c1', '/review')])
-    expect(phaseNow()).toEqual({ kind: 'idle' })
+    expect(pending()).toEqual([])
   })
 
   it('an empty first page is the baseline', async () => {
@@ -335,18 +336,9 @@ describe('M1: sent with no page loaded at the tap', () => {
     tap('continue')
     await answerOk()
     showItems([])
-    expect(phaseNow()?.kind).toBe('sent')
+    expect(kindNow()).toBe('sent')
     showItems([prompt('p1', 'continue')])
-    expect(phaseNow()).toEqual({ kind: 'idle' })
-  })
-
-  it('the first page keeps the same phase object, so it is no new result', async () => {
-    unload()
-    tap('continue')
-    await answerOk()
-    const sent = phaseNow()
-    showItems([prompt('p1', 'other')])
-    expect(phaseNow()).toBe(sent)
+    expect(pending()).toEqual([])
   })
 
   it('a view opened anew, with no page yet, sets no baseline', async () => {
@@ -355,7 +347,7 @@ describe('M1: sent with no page loaded at the tap', () => {
     await answerOk()
     unload()
     showItems([prompt('p1', 'continue'), prompt('p2', 'other')])
-    expect(phaseNow()?.kind).toBe('sent')
+    expect(kindNow()).toBe('sent')
   })
 })
 
@@ -397,7 +389,7 @@ describe('M1: what drops a box', () => {
     tap('two')
     calls[1]?.resolve({ sent: true })
     await settle()
-    expect(phaseNow()).toEqual({ kind: 'sending', text: 'two' })
-    expect(textNow()).toBe('two')
+    expect(pending()).toMatchObject([{ text: 'two', state: { kind: 'sending' } }])
+    expect(textNow()).toBe('')
   })
 })

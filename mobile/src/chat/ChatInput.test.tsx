@@ -1,4 +1,4 @@
-// The Chat message box (spec 2026-12-22 "Phone", "Texts"): when Send is off, what a refused text
+// The Chat message box (spec 2026-12-23 "Phone", "Texts"): when Send is off, what a refused text
 // offers, and the line that takes the field's place while claude waits for an answer.
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -30,14 +30,13 @@ const card = (status: string): RemoteSession => ({
 })
 
 const request = vi.fn(() => new Promise<unknown>(() => undefined))
-const onTerminal = vi.fn()
 let tree: ReactTestRenderer | undefined
 
 async function render(): Promise<ReactTestRenderer> {
   await act(async () => {
     tree = create(
       <ClientProvider value={{ request } as unknown as Client}>
-        <ChatInput terminalId={T} onTerminal={onTerminal} />
+        <ChatInput terminalId={T} stop={null} />
       </ClientProvider>
     )
   })
@@ -59,7 +58,6 @@ const type = (t: ReactTestRenderer, text: string): void => {
 
 beforeEach(() => {
   request.mockClear()
-  onTerminal.mockClear()
   clipboard.mockReset().mockResolvedValue(true)
   useChatInputStore.setState({ entries: {} })
   useConnectionStore.setState({ ...INITIAL_CONNECTION, state: 'connected' })
@@ -71,13 +69,13 @@ afterEach(() => {
 })
 
 describe('ChatInput', () => {
-  it('a field named Message, up to 4 rows, and Send', async () => {
+  it('a field named Message, up to 6 rows, and Send', async () => {
     const t = await render()
     expect(fields(t)[0]?.props.accessibilityLabel).toBe(WORDS.message)
     expect(fields(t)[0]?.props.multiline).toBe(true)
     const style = fields(t)[0]?.props.style as { maxHeight: number }
-    // 4 rows of 24, 16 above and below, and the border.
-    expect(style.maxHeight).toBe(130)
+    // 6 rows of 24, and 12 above and below to reach the touch target.
+    expect(style.maxHeight).toBe(168)
     expect(sendButton(t)).toBeDefined()
   })
 
@@ -112,15 +110,13 @@ describe('ChatInput', () => {
   it.each([
     ['too long', 'a'.repeat(501), WORDS.tooLongForChat],
     ['a leading !', '!ls', WORDS.sendInTerminal]
-  ])('%s: Send off, the reason with Copy and Terminal', async (_n, text, reason) => {
+  ])('%s: Send off, the reason with Copy', async (_n, text, reason) => {
     const t = await render()
     type(t, text)
     expect(sendButton(t).props.disabled).toBe(true)
     expect(textIn(t.root)).toContain(reason)
     await press(buttons(t, WORDS.copy)[0] as ReactTestInstance)
     expect(clipboard).toHaveBeenCalledWith(text)
-    await press(buttons(t, WORDS.terminal)[0] as ReactTestInstance)
-    expect(onTerminal).toHaveBeenCalledTimes(1)
   })
 
   it('a copy the clipboard refuses says so', async () => {
@@ -145,36 +141,23 @@ describe('ChatInput', () => {
     expect(textIn(t.root)).toContain(WORDS.sendInTerminal)
   })
 
-  it('Send is centred on a one-row field of the height the platform gives it', async () => {
-    const t = await render()
-    const probe = t.root.find((n) => String(n.type) === 'Text' && n.props.onLayout !== undefined)
-    act(() =>
-      (probe.props.onLayout as (e: unknown) => void)({ nativeEvent: { layout: { height: 40 } } })
-    )
-    const box = t.root.find((n) => n.props.testID === 'chat-send-box' && typeof n.type === 'string')
-    // 40 of text, 16 above and below, and the border.
-    expect(box.props.style).toEqual({ height: 74, justifyContent: 'center' })
-  })
-
-  it('the problem line is under the whole row, so Send stays level with the field', async () => {
+  it('the problem line is under the box, not in it', async () => {
     const t = await render()
     type(t, '!ls')
-    const row = t.root.find(
-      (n) => n.props.testID === 'chat-input-row' && typeof n.type === 'string'
-    )
-    expect(textIn(row)).not.toContain(WORDS.sendInTerminal)
-    expect(row.findAll((n) => String(n.type) === 'TextInput')).toHaveLength(1)
+    const box = t.root.find((n) => n.props.testID === 'chat-box' && typeof n.type === 'string')
+    expect(textIn(box)).not.toContain(WORDS.sendInTerminal)
+    expect(box.findAll((n) => String(n.type) === 'TextInput')).toHaveLength(1)
   })
 
   it.each([
     ['an empty box', '', WORDS.answerClaudeFirst],
     ['a kept text', 'fix it', WORDS.answerClaudeFirstKept]
-  ])('NeedsPermission with %s: no field, one line', async (_n, text, line) => {
+  ])('NeedsPermission with %s: no field, one line, Send off', async (_n, text, line) => {
     useChatInputStore.getState().setText(T, text)
     useBoardStore.getState().applySnapshot([card('NeedsPermission')])
     const t = await render()
     expect(fields(t)).toEqual([])
-    expect(buttons(t, WORDS.send)).toEqual([])
+    expect(sendButton(t).props.disabled).toBe(true)
     expect(textIn(t.root)).toBe(line)
   })
 

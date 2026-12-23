@@ -4,7 +4,7 @@
 // does not scale large text linearly. The label is also the TalkBack name. `bare` is the field
 // inside a box that draws its own frame (`MessageBox`). Never a bare `TextInput` in a screen
 // (mobile-design.md).
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { TextInput, useWindowDimensions, View } from 'react-native'
 import { Text } from './Text'
 import { useColors } from './theme'
@@ -23,12 +23,10 @@ export interface TextFieldProps {
   maxRows?: number
   /** With `maxRows`: a second limit on the height. One row always shows. */
   maxHeight?: number
-  /** With `maxRows`: the height of the field with one row, for what stands beside it. */
-  onOneRowHeight?: (height: number) => void
   testID?: string
   /** No label row and no frame: the label is the placeholder. It takes the room of its rows only,
-   *  and reaches a touch target by padding that its margins give back. `helper`, `error` and
-   *  `onOneRowHeight` do not apply. */
+   *  and reaches a touch target by padding that its margins give back. `helper` and `error` do
+   *  not apply. */
   bare?: boolean
 }
 
@@ -115,14 +113,12 @@ function FramedField({
   autoFocus = false,
   maxRows,
   maxHeight = Infinity,
-  onOneRowHeight,
   testID
 }: TextFieldProps): React.JSX.Element {
   const c = useColors()
   const { row, probe } = useRowHeight()
   const frame = 2 * space.lg + 2 * (error === undefined ? size.hairline : size.outlineFocus)
   const oneRow = Math.max(size.field, row + frame)
-  useEffect(() => onOneRowHeight?.(oneRow), [oneRow, onOneRowHeight])
   const rows =
     maxRows === undefined
       ? null

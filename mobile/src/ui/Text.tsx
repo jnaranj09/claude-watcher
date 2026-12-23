@@ -9,6 +9,8 @@ export interface TextProps extends Omit<NativeTextProps, 'style' | 'allowFontSca
   variant?: TypeName
   tone?: keyof ColorRoles
   mono?: boolean
+  /** For lines that wrap in a column that hugs the right edge. */
+  align?: 'right'
   children?: ReactNode
   /** A handle to the text, for a screen that moves TalkBack focus to it. */
   ref?: Ref<ComponentRef<typeof NativeText>>
@@ -18,6 +20,7 @@ export function Text({
   variant = 'bodyMedium',
   tone = 'on',
   mono = false,
+  align,
   children,
   ...rest
 }: TextProps): React.JSX.Element {
@@ -25,7 +28,12 @@ export function Text({
   return (
     <NativeText
       {...rest}
-      style={[type[variant], { color: colors[tone] }, mono ? { fontFamily: monoFamily } : null]}
+      style={[
+        type[variant],
+        { color: colors[tone] },
+        mono ? { fontFamily: monoFamily } : null,
+        align === undefined ? null : { textAlign: align }
+      ]}
     >
       {children}
     </NativeText>

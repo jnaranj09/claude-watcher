@@ -1,5 +1,5 @@
-// The Chat layer (spec 2026-12-22 "Phone"): one notice at a time, the newest of Send and Stop; Stop
-// beside the status row; the Idle row gives its height up to the keyboard; its own keyboard room.
+// The Chat layer (spec 2026-12-23 "Phone"): the notice is Stop's result only; Stop is in the
+// message box; its own keyboard room.
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { Text as NativeText } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -53,7 +53,6 @@ const client = {
       })
     })
 } as unknown as Client
-const onTerminal = vi.fn()
 let tree: ReactTestRenderer | undefined
 /** Where the layer sits in the window, as `measureInWindow` reports it. */
 let rect: { y: number; height: number }
@@ -62,7 +61,7 @@ async function render(exitPanel: React.JSX.Element | null = null): Promise<React
   await act(async () => {
     tree = create(
       <ClientProvider value={client}>
-        <ChatLayer terminalId={T} target={target} exitPanel={exitPanel} onTerminal={onTerminal} />
+        <ChatLayer terminalId={T} target={target} exitPanel={exitPanel} />
       </ClientProvider>,
       {
         createNodeMock: (e) =>
@@ -99,7 +98,6 @@ const board = (c: RemoteSession): void => {
 beforeEach(() => {
   calls = []
   rect = { y: 120, height: 600 }
-  onTerminal.mockClear()
   useChatInputStore.setState({ entries: {} })
   useConnectionStore.setState({ ...INITIAL_CONNECTION, state: 'connected' })
   useBoardStore.getState().applySnapshot([idle])
@@ -112,62 +110,25 @@ afterEach(() => {
 })
 
 describe('ChatLayer notice', () => {
-  it('Sent. is a polite live region', async () => {
-    const t = await render()
-    await send(t, 'fix it')
-    expect(notice(t)).toBe('')
-    await answer(last('chat.send').ok)
-    expect(notice(t)).toBe(WORDS.sent)
-    const line = (host(t, 'chat-notice')[0] as ReactTestInstance).find(
-      (n) => n.type === NativeText && textIn(n) === WORDS.sent
-    )
-    expect(line.props.accessibilityLiveRegion).toBe('polite')
-  })
-
-  it('a send while Working says claude reads it next', async () => {
+  it('a Send leaves the notice; a new Stop clears it, and its result then shows', async () => {
+    vi.useFakeTimers()
     board(working)
     const t = await render()
-    await send(t, 'fix it')
-    await answer(last('chat.send').ok)
-    expect(notice(t)).toBe(WORDS.sentReadsNext)
-  })
-
-  it('a refusal is an alert banner with Terminal', async () => {
-    const t = await render()
+    await press(t, WORDS.stop)
+    await answer(() => last('chat.stop').fail('internal'))
     await send(t, 'fix it')
     await answer(() => last('chat.send').fail('input_has_draft'))
-    expect(notice(t)).toContain(WORDS.draftInTerminal)
-    const banner = (host(t, 'chat-notice')[0] as ReactTestInstance).find(
-      (n) => String(n.type) === 'View' && n.props.accessibilityRole === 'alert'
-    )
-    const action = banner.find((n) => String(n.type) === 'Pressable')
-    act(() => (action.props.onPress as () => void)())
-    expect(onTerminal).toHaveBeenCalledTimes(1)
-  })
-
-  it('no answer says to check Terminal', async () => {
-    const t = await render()
-    await send(t, 'fix it')
-    await answer(() => last('chat.send').fail('rpc_timeout'))
-    expect(notice(t)).toContain(WORDS.noAnswerToSend)
-  })
-
-  it('a new Stop or a new Send clears the notice; each result then shows', async () => {
-    board(working)
-    const t = await render()
-    await send(t, 'fix it')
-    await answer(() => last('chat.send').fail('input_has_draft'))
+    expect(notice(t)).toBe(`!${WORDS.stopFailed}`)
+    await act(async () => void vi.advanceTimersByTime(STOP_BUSY_MS))
     await press(t, WORDS.stop)
     expect(notice(t)).toBe('')
-    await answer(() => last('chat.stop').fail('internal'))
-    expect(notice(t)).toContain(WORDS.stopFailed)
-    await send(t, 'again')
-    expect(notice(t)).toBe('')
-    await answer(last('chat.send').ok)
-    expect(notice(t)).toBe(WORDS.sentReadsNext)
+    await answer(() => last('chat.stop').fail('rpc_timeout'))
+    expect(notice(t)).toBe(`!${WORDS.stopFailed}`)
   })
 
-  it('a Stop that fails while a Send is out, then the Send is refused: the refusal shows', async () => {
+  it('a Stop that fails while a Send is out, then the Send is refused: both show', async () => {
+    const link = { request: () => new Promise(() => undefined), onFrame: () => () => undefined }
+    act(() => useChatStore.getState().open(chatKey(target), target, link as unknown as Client))
     board(working)
     const t = await render()
     await send(t, 'fix it')
@@ -175,11 +136,12 @@ describe('ChatLayer notice', () => {
     await answer(() => last('chat.stop').fail('internal'))
     expect(notice(t)).toContain(WORDS.stopFailed)
     await answer(() => last('chat.send').fail('input_has_draft'))
-    expect(notice(t)).toContain(WORDS.draftInTerminal)
-    expect(notice(t)).not.toContain(WORDS.stopFailed)
+    expect(textIn(t.root)).toContain(WORDS.draftInTerminal)
+    expect(notice(t)).toContain(WORDS.stopFailed)
+    act(() => useChatStore.getState().close(chatKey(target)))
   })
 
-  it('the first page of the conversation does not replace a failed Stop line with Sent.', async () => {
+  it('the first page of the conversation leaves a failed Stop line', async () => {
     const key = chatKey(target)
     const link = { request: () => new Promise(() => undefined), onFrame: () => () => undefined }
     const unbind = bindChat(link as unknown as Client)
@@ -195,23 +157,14 @@ describe('ChatLayer notice', () => {
         const entry = s.entries[key]
         if (entry === undefined) throw new Error('no chat entry')
         const items = [{ kind: 'prompt' as const, id: 'p1', text: 'other', cut: false }]
-        return { entries: { ...s.entries, [key]: { ...entry, sessionId: 's1', items } } }
+        const landed = { ...entry, sessionId: 's1', items, landed: entry.landed + 1 }
+        return { entries: { ...s.entries, [key]: landed } }
       })
     )
-    expect(useChatInputStore.getState().entries[T]?.after).toBe('p1')
+    expect(useChatInputStore.getState().entries[T]?.pending[0]?.after).toBe('p1')
     expect(notice(t)).toContain(WORDS.stopFailed)
     unbind()
     act(() => useChatStore.getState().close(key))
-  })
-
-  it('a Send that works after a failed Stop shows Sent.', async () => {
-    board(working)
-    const t = await render()
-    await send(t, 'fix it')
-    await press(t, WORDS.stop)
-    await answer(() => last('chat.stop').fail('internal'))
-    await answer(last('chat.send').ok)
-    expect(notice(t)).toBe(WORDS.sentReadsNext)
   })
 
   it('a Stop failure that lands after a later Send result shows', async () => {
@@ -288,42 +241,30 @@ describe('ChatLayer notice', () => {
 })
 
 describe('ChatLayer parts', () => {
-  it('Stop is beside the status row, never inside it', async () => {
+  it('Stop is in the message box, left of Send', async () => {
     board(working)
     const t = await render()
-    const row = host(t, 'chat-status-row')[0] as ReactTestInstance
-    expect(textIn(row)).toBe(WORDS.working)
-    expect(buttons(t, WORDS.stop)).toHaveLength(1)
-    expect(row.findAll((n) => n.props.accessibilityLabel === WORDS.stop)).toEqual([])
+    const actions = host(t, 'chat-box-actions')[0] as ReactTestInstance
+    const names = actions
+      .findAll((n) => String(n.type) === 'Pressable')
+      .map((n) => n.props.accessibilityLabel as string)
+    expect(names).toEqual([WORDS.stop, WORDS.send])
   })
 
-  it('the exit panel takes the place of the status row, Stop and the box', async () => {
+  it('Stop stays mounted while the box says its note, so that it still arms late', async () => {
+    board(card('NeedsPermission', 'needs-you'))
+    const t = await render()
+    board(working)
+    await press(t, WORDS.stop)
+    expect(calls).toEqual([])
+  })
+
+  it('the exit panel takes the place of the box and its buttons', async () => {
     board(working)
     const t = await render(<NativeText>gone</NativeText>)
     expect(textIn(t.root)).toContain('gone')
-    expect(host(t, 'chat-status-row')).toEqual([])
     expect(buttons(t, WORDS.stop)).toEqual([])
     expect(t.root.findAll((n) => String(n.type) === 'TextInput')).toEqual([])
-  })
-
-  it('with the keyboard open an Idle status row hides; Working and Needs you stay', async () => {
-    const t = await render()
-    act(() => showKeyboard(true))
-    expect(host(t, 'chat-status-row')).toEqual([])
-    board(working)
-    expect(host(t, 'chat-status-row')).toHaveLength(1)
-    board(card('NeedsPermission', 'needs-you'))
-    expect(host(t, 'chat-status-row')).toHaveLength(1)
-    board(idle)
-    act(() => showKeyboard(false))
-    expect(host(t, 'chat-status-row')).toHaveLength(1)
-  })
-
-  it('offline, the grey status line stays with the keyboard open', async () => {
-    useConnectionStore.setState({ ...INITIAL_CONNECTION, state: 'connecting' })
-    const t = await render()
-    act(() => showKeyboard(true))
-    expect(host(t, 'chat-status-row')).toHaveLength(1)
   })
 })
 
@@ -335,7 +276,8 @@ describe('ChatLayer field height', () => {
       (body.props.onLayout as (e: unknown) => void)({ nativeEvent: { layout: { height: 270 } } })
     )
     const field = t.root.find((n) => String(n.type) === 'TextInput')
-    expect((field.props.style as { maxHeight: number }).maxHeight).toBe(90)
+    // A third of 270 for the text, and 12 above and below to reach the touch target.
+    expect((field.props.style as { maxHeight: number }).maxHeight).toBe(114)
   })
 })
 

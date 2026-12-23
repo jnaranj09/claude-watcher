@@ -1,4 +1,4 @@
-// Stop beside the status row (spec 2026-12-22 "Phone", "Texts"): only while connected and Working,
+// The Stop button (spec 2026-12-23 "Phone", "Texts"): only while connected and Working,
 // busy until the card leaves Working or 2 s pass, and what an answer says.
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -136,16 +136,16 @@ describe('StopButton', () => {
     expect(busy(t)).toBe(false)
   })
 
-  it.each<[RpcFailureCode, string, boolean]>([
-    ['stop_menu_open', WORDS.stopMenuOpen, true],
-    ['stop_recent', WORDS.stopFailedRetry, false],
-    ['internal', WORDS.stopFailed, false],
-    ['rpc_timeout', WORDS.stopFailed, false]
-  ])('%s says its line, at once and only once', async (code, line, terminal) => {
+  it.each<[RpcFailureCode, string]>([
+    ['stop_menu_open', WORDS.stopMenuOpen],
+    ['stop_recent', WORDS.stopFailedRetry],
+    ['internal', WORDS.stopFailed],
+    ['rpc_timeout', WORDS.stopFailed]
+  ])('%s says its line, at once and only once', async (code, line) => {
     const t = await render()
     await press(t)
     await act(async () => answer.fail(code))
-    expect(onResult.mock.calls).toEqual([[{ kind: 'failed', line: { line, terminal } }]])
+    expect(onResult.mock.calls).toEqual([[{ kind: 'failed', line }]])
     await pass(STOP_BUSY_MS)
     expect(onResult).toHaveBeenCalledTimes(1)
   })
