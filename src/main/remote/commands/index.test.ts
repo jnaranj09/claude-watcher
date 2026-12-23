@@ -24,7 +24,9 @@ describe('remoteCommands', () => {
       'sessions.tag',
       'past.tag',
       'chat.page',
-      'chat.item'
+      'chat.item',
+      'chat.send',
+      'chat.stop'
     ])
   })
   it('includes the existing templates.list and workspaces.list objects as they are', () => {

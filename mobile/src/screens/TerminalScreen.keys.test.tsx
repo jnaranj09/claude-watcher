@@ -8,6 +8,7 @@ import type { Client } from '../connection/client'
 import { INITIAL_CONNECTION, useConnectionStore } from '../connection/state'
 import { useBoardStore } from './boardStore'
 import { ClientProvider } from './ClientContext'
+import { useNavStore } from './navStore'
 import { TerminalScreen } from './TerminalScreen'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -63,6 +64,7 @@ const pressable = (tree: ReactTestRenderer, label: string) =>
 
 beforeEach(() => {
   sent = []
+  useNavStore.getState().setMode(T, 'terminal')
   useConnectionStore.setState({ ...INITIAL_CONNECTION, state: 'connected' })
   useBoardStore.getState().applySnapshot([card])
 })
