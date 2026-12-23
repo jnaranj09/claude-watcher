@@ -241,6 +241,16 @@ describe('a message that was not sent', () => {
     expect((row.props.style as { marginTop: number }).marginTop).toBe(space.sm)
   })
 
+  it('the reason, which stands on that target, lets a touch through', async () => {
+    await render()
+    await send('fix it')
+    await fail('input_has_draft')
+    const passThrough = tail().findAll(
+      (n) => String(n.type) === 'View' && n.props.pointerEvents === 'none'
+    )
+    expect(passThrough.map(textIn)).toContain(WORDS.draftInTerminal)
+  })
+
   it('a tap on the bubble puts the text back, and its TalkBack hint says so', async () => {
     await render()
     await send('fix it')

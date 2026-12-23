@@ -125,10 +125,13 @@ export function PendingBubble({
           )}
           {retry ? <TryAgain enabled={retryable} onPress={() => onRetry(message.id)} /> : null}
         </View>
+        {/* The line stands on the lower part of `Try again`'s target: a touch goes through it. */}
         {reason === null ? null : (
-          <Text variant="bodySmall" tone="onVar" align="right">
-            {reason}
-          </Text>
+          <View pointerEvents="none">
+            <Text variant="bodySmall" tone="onVar" align="right">
+              {reason}
+            </Text>
+          </View>
         )}
         {hint ? (
           <Text variant="bodySmall" tone="onVar" align="right">
