@@ -19,7 +19,11 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-async function answerFor(status: string, text: string, live: boolean) {
+async function answerFor(
+  status: string,
+  text: string,
+  live: boolean
+): Promise<{ result: unknown; seen: string[] }> {
   const lines: string[] = []
   for (const method of ['log', 'info', 'warn', 'error', 'debug'] as const) {
     vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {

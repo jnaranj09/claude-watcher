@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
 import { createGuardedSend, type GuardedSendDeps, type SendResult } from './guardedSend'
-import { createFakeClaude } from './test/fakeClaude'
+import { createFakeClaude, type FakeClaude } from './test/fakeClaude'
 import { RIG_TERMINAL } from './test/coreRig'
 
 const TEXT = 'please also run the tests'
@@ -21,7 +21,14 @@ const eventArb = fc.constantFrom<Event>('step', 'draw', 'openDialog', 'key', 'ti
 const beforeArb = fc.constantFrom<Event>('step', 'draw', 'openDialog', 'key', 'quiet')
 const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
 
-function world(width: number) {
+interface World {
+  fake: FakeClaude
+  deps: GuardedSendDeps
+  reads: Array<() => void>
+  run: (e: Event) => void
+}
+
+function world(width: number): World {
   let t = 10_000
   let nextId = 0
   const timers = new Map<number, { at: number; fn: () => void }>()
@@ -77,7 +84,7 @@ function world(width: number) {
 }
 
 /** One send through the phone's door under `schedule`, then claude catches up until it settles. */
-async function drive(w: ReturnType<typeof world>, schedule: readonly Event[]): Promise<SendResult> {
+async function drive(w: World, schedule: readonly Event[]): Promise<SendResult> {
   const core = createGuardedSend(w.deps)
   let result: SendResult | null = null
   void core.send(RIG_TERMINAL, TEXT, 'operator').then((r) => (result = r))
