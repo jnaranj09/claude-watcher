@@ -1,0 +1,31 @@
+# Sign-off: epic 5 2026-12-23-phone-chat-new-message-box-pending-messa, repo /home/jnaranjo/personal/github/claude-watcher/claude-watcher, round 1, head 7a92133d750b
+
+- accepted | r1 | Size stays Medium, although phone and desktop get one new message type and one new field. Both apps ship together and must have the same version. If wrong: less review than a Large task gets. | note:
+- accepted | r2 | Proof that claude does something is a change of what its screen says: text, tool output or token count. Measured: claude redraws its spinner every second even when the API is stuck. If wrong: dots move while claude is stuck. | note:
+- accepted | r3 | The dots stop after 10 seconds without proof. Measured: the longest gap while a reply streams is 2 seconds. If wrong: one number to change. | note:
+- accepted | r4 | The line says Nothing new for 20s, not No activity for 20s. In deep thinking claude's screen shows nothing new for 48 seconds and more, the same as a stuck API. If wrong: one text to change. | note:
+- accepted | r5 | Queued comes from claude's own queue lines in the transcript. If wrong: a message shows with no label instead of Queued. | note:
+- accepted | r6 | I approved the spec, ADR 0007 and the nine rules for the tests, after a design review with 24 findings, all fixed. If wrong: words or small behaviour to change after your first test on the phone. | note:
+- accepted | r7 | I approved the plan: seven tasks, the rule tests first, desktop and phone built side by side. If wrong: rework inside this branch. | note:
+- accepted | r8 | I approved the six new rule test files, and settled five small gaps they showed, such as when a bubble goes away. If wrong: a bubble stays too long or ends too early. No text is sent twice. | note:
+- accepted | r9 | ESLint now skips the archived sign-off pages under docs/history. The page script of the last epic made npm run lint fail on main, and it is a signed record. If wrong: a script put there is not linted. | note:
+- accepted | r10 | Same text queued twice, and claude takes the first in the middle of a turn: the second can still lose its Queued label. That record looks the same as a message pulled back on the desktop. No message is lost or sent twice. | note:
+- accepted | f49 | A queued shell command such as !ls is remembered too long, so a later equal message could say Queued too long. Accepted: it never happened in your transcripts. | note:
+- accepted | f60 | Unused code stays: the framed text field has a several-rows mode that no screen uses now. TextField.maxRows.test.tsx tests it, so removing it needs your OK to change that test. | note:
+- accepted | f61 | The locked ChatView.sync.test.tsx still says in a comment and in a test title that the status row is back. Only words, and only you may edit a locked file. | note:
+- accepted | f64 | The same status row words in ChatView.sync.test.tsx, found by a second reviewer. | note:
+- accepted | f65 | The test motion.guard.test.ts names its rule after the pull indicator only, but the dots repeat too. The check works, only the name is old. Renaming it needs your OK to change that test. | note:
+- accepted | f68 | One sentence in the spec stood in the wrong place. It is moved. The spec is not in the repo. | note:
+- accepted | f46 | A reviewer wanted the rule for when a send may start in one place only. The copies agree today, so it is an idea for later, not a fault. | note:
+- accepted | f47 | The new box, buttons and dots are missing in design/phone-ui.pen. Rejected only for its form: it is true. Pencil was not connected, so the update is on your next steps. | note:
+- accepted | f57 | Try again has no fix for a lost last word. It shows whole in every screenshot. | note:
+- accepted | f58 | One line of the phone design rules lost its indent. The formatter writes it that way. | note:
+- accepted | u1 | After Enter, the message box keeps one empty row until the next key. Chat sends one line only, so Enter types a space. Accept leaves it so. | note:
+- accepted | u2 | Older bug, not from this change: Show more jumps to the start of the loaded messages, so you lose your place. Accept leaves it for a new task. | note:
+- accepted | u3 | A Send right after the phone opens a session can be refused with: Claude is not ready for a message. Check Terminal. Claude is redrawing its screen then, and Try again works. Seen in a test only. Accept leaves it so. | note:
+- accepted | u4 | The first full gate run was red: threatModel.guard.test.ts hit its 5 second limit while 16 test workers ran at once. Alone it takes half a second, here and on main. The whole gate with 6 workers, same tests and limits, is green. Accept means that is fine. | note:
+- accepted | q1 | Is it right that the dots stand still during long deep thinking, although claude does work then? | note:
+- accepted | q2 | What happens to the bubbles when Android closes the app? They are in memory only: a message that claude has shows as normal, one that was not sent is lost with its text. | note:
+- accepted | q3 | What if a new claude version changes its screen or its queue lines? The dots stand still and Queued is missing. Sending is refused with a reason when the desktop does not find claude's input box, as before this change. | note:
+
+- do merge | merge pm/2026-12-23-phone-chat-new-message-box-pending-messa into main
